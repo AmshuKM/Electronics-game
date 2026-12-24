@@ -9,6 +9,32 @@
 </head>
 <body>
   <canvas id="mat" aria-hidden="true"></canvas>
+  <header id="top">
+    <h1>The living house</h1>
+    <dl id="readouts">
+      <div><dt>battery</dt><dd id="volts"></dd></div>
+      <div><dt>current</dt><dd id="amps"></dd></div>
+      <div><dt>bulb power</dt><dd id="watts"></dd></div>
+    </dl>
+    <button type="button" class="chip" id="again">Start over</button>
+  </header>
+  <main>
+    <section id="tags" aria-label="The mat"></section>
+    <div id="dock">
+      <section id="card" aria-labelledby="title">
+        <h2 id="title" tabindex="-1"></h2>
+        <p id="body"></p>
+        <p id="message" role="status" aria-live="polite"></p>
+        <div id="fixes"></div>
+        <div id="choices"></div>
+        <button type="button" id="stuck">Stuck?</button>
+      </section>
+    </div>
+    <section id="shelf" aria-label="Spare parts">
+      <p id="holding" hidden><span id="held"></span><button type="button" id="put-back">Put it back</button></p>
+      <div id="tray"></div>
+    </section>
+  </main>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -1,0 +1,97 @@
+// Real buttons that sit on the posts and parts, so the mat works by keyboard, touch and screen reader.
+import { showVolts, type Action, type Game } from '../game/game';
+import { COLS, post, ROWS, type Placed, type PostId } from '../mat/board';
+import type { MatView, Spot } from '../scene/matView';
+import type { Hands } from './hands';
+import { button } from './panel';
+
+const place = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number) as [number, number];
+const nameOf = (g: Game, p: PostId) => { const [r, c] = place(p); return g.gadget.labels[p] ? `Post ${g.gadget.labels[p]}` : `Post, row ${r + 1}, column ${c + 1}`; };
+
+interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLElement; move: HTMLButtonElement; placed: Placed }
+
+export function createTags(view: MatView, tap: (spot: Spot) => void, send: (a: Action) => void) {
+  const layer = document.getElementById('tags')!;
+  const posts = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS)).map(p => {
+    const main = button('', 'post', () => tap({ post: p })), pill = document.createElement('span');
+    pill.className = 'pill';
+    main.append(pill);
+    layer.append(main);
+    return { p, main, pill };
+  });
+  const parts = new Map<string, PartTag>();
+
+  function makePart(placed: Placed): PartTag {
+    const id = placed.part.id, root = document.createElement('div'), tools = document.createElement('span');
+    root.className = `part ${placed.part.kind}`;
+    const main = button('', 'pill', () => tap({ part: id }));
+    const move = button('Move', 'pill small move', () => { tools.hidden = !tools.hidden; });
+    move.hidden = placed.part.kind !== 'switch';
+    tools.append(button('Lift off', 'pill small', () => send({ type: 'lift', id })), button('Turn round', 'pill small', () => send({ type: 'turn', id })));
+    tools.hidden = true;
+    root.append(main, move, tools);
+    layer.append(root);
+    return { root, main, tools, move, placed };
+  }
+
+  function show(g: Game, h: Hands) {
+    layer.classList.toggle('placing', !!h.holding);
+    for (const { p, main, pill } of posts) {
+      const label = g.gadget.labels[p], volts = g.shown[p], reading = volts === undefined ? '' : `${showVolts(volts)} V`;
+      const unit = document.createElement('span'); // dropped on small screens, where labels sit close together
+      unit.className = 'unit';
+      unit.textContent = ' V';
+      const number = volts === undefined ? '' : showVolts(volts);
+      pill.replaceChildren(label && number ? `${label} ${number}` : label || number, ...(number ? [unit] : []));
+      pill.hidden = !pill.textContent;
+      main.classList.toggle('labelled', !!label);
+      main.classList.toggle('live', !!reading && Math.abs(volts!) >= 0.05);
+      main.classList.toggle('dead', !!reading && Math.abs(volts!) < 0.05);
+      main.classList.toggle('first', h.first === p);
+      const [row, col] = place(p);
+      // the pill goes below when a part comes down onto this post from above
+      main.classList.toggle('below', row > 0 && g.board.placed.some(q => q.part.kind !== 'wire' && [q.a, q.b].includes(p) && [q.a, q.b].includes(post(row - 1, col))));
+      main.setAttribute('aria-label', `${nameOf(g, p)}${reading ? `, ${reading}` : ''}${h.first === p ? ', chosen' : ''}`);
+    }
+
+    const seen = new Set(g.board.placed.map(p => p.part.id));
+    for (const [id, tag] of parts) if (!seen.has(id)) { tag.root.remove(); parts.delete(id); }
+    for (const placed of g.board.placed) {
+      const { part } = placed;
+      let tag = parts.get(part.id);
+      if (!tag) parts.set(part.id, (tag = makePart(placed)));
+      tag.placed = placed;
+      const ends = `from ${nameOf(g, placed.a)} to ${nameOf(g, placed.b)}`;
+      tag.main.textContent = part.kind === 'switch' ? `Switch: ${part.on ? 'on' : 'off'}` : part.fault && g.did.has('blamed') ? 'Snapped' : part.name;
+      tag.main.setAttribute('aria-label', `${tag.main.textContent === 'Snapped' ? 'Snapped wire' : tag.main.textContent}, ${ends}`);
+      tag.root.classList.toggle('match', h.holding?.kind === part.kind);
+      tag.root.classList.toggle('told', !!part.fault && g.did.has('blamed'));
+      if (part.kind !== 'switch') tag.tools.hidden = h.selected !== part.id;
+      else if (h.holding) tag.tools.hidden = true;
+    }
+    follow();
+  }
+
+  /** Keeps every label on its own post or part. */
+  function follow() {
+    const first = view.where({ post: post(1, 0) }), across = view.where({ post: post(1, 1) }), down = view.where({ post: post(2, 0) });
+    if (!first || !across || !down) return;
+    const wide = across.x - first.x, tall = down.y - first.y;
+    layer.style.setProperty('--post', `${Math.max(32, Math.min(44, wide * 0.8, tall * 0.9))}px`);
+    for (const { p, main } of posts) move(main, view.where({ post: p }));
+    for (const { root, placed } of parts.values()) {
+      const at = view.where({ part: placed.part.id });
+      if (!at) continue;
+      const [ar, ac] = place(placed.a), [br, bc] = place(placed.b);
+      if (placed.part.kind !== 'wire') {
+        if (ac === bc) at.x += (ac < COLS / 2 ? 1 : -1) * wide * (placed.part.kind === 'pack' ? 0.98 : 0.62);
+        else if (ar === br) at.y += tall * 0.55;
+      } else if (root.classList.contains('told')) at.y -= tall * 0.42; // don't cover the break
+      move(root, at);
+    }
+  }
+  const move = (el: HTMLElement, at: { x: number; y: number } | null) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`; };
+  view.onFrame(follow);
+
+  return { show };
+}

@@ -87,7 +87,7 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
   const rest = METER.clone().add(new Vector3(-0.35, 0.02, 1.62));
   const tip = rest.clone(), goal = rest.clone(), mark = new Object3D(), up = new Vector3(0, 1, 0), v = new Vector3();
   const listeners: (() => void)[] = [];
-  let free: Rect | null = null, flow = 0, last = performance.now(), settled = false, leadFrom = '';
+  let free: Rect | null = null, aim: Rect | null = null, sized = '', flow = 0, last = performance.now(), settled = false, leadFrom = '';
   const wake = () => { settled = false; };
 
   function show(game: Game) {
@@ -140,16 +140,24 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
   }
 
   function frame(rect: Rect) {
-    free = rect;
-    renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / innerHeight;
+    const size = `${innerWidth}x${innerHeight}`;
+    aim = rect;
+    if (!free || calm || size !== sized) {
+      sized = size;
+      renderer.setSize(innerWidth, innerHeight, false);
+      camera.aspect = innerWidth / innerHeight;
+      point((free = rect));
+    }
+    wake();
+  }
+
+  function point(rect: Rect) {
     const t = Math.tan((camera.fov * Math.PI) / 360), halfWidth = WIDTH / 2 + 0.45, halfHeight = (DEPTH / 2 + 0.3) * Math.sin(PITCH) + 0.3;
     const distance = Math.max((halfWidth * innerHeight) / (rect.width * t), (halfHeight * innerHeight) / (rect.height * t)) + 1.2;
     camera.position.set(0, Math.sin(PITCH) * distance, Math.cos(PITCH) * distance);
     camera.lookAt(0, 0, 0);
     camera.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - (rect.x + rect.width / 2), innerHeight / 2 - (rect.y + rect.height / 2), innerWidth, innerHeight);
     camera.updateMatrixWorld();
-    wake();
   }
 
   function where(spot: Spot) {
@@ -212,6 +220,12 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
     const flowing = !calm && [...shown.values()].some(s => Math.abs(s.amps) >= 0.0005);
     if (!free || (settled && !flowing)) return; // nothing is changing, so don't drain a phone's battery
     settled = tip.distanceTo(goal) < 0.002;
+    if (aim && aim !== free) {
+      const from = free, to = aim, k = ease(9), part = (n: keyof Rect) => from[n] + (to[n] - from[n]) * k;
+      const there = (['x', 'y', 'width', 'height'] as const).every(n => Math.abs(to[n] - from[n]) < 0.5);
+      point((free = there ? to : { x: part('x'), y: part('y'), width: part('width'), height: part('height') }));
+      if (!there) settled = false;
+    }
 
     flow += dt * DOT_SPEED;
     let brightest: Shown | null = null;
@@ -240,7 +254,7 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
       probe.group.updateMatrixWorld();
       const e = probe.tail.getWorldPosition(new Vector3());
       redLead.geometry.dispose();
-      redLead.geometry = tube(through([METER.x + 0.3, 0.12, METER.z + 0.88], [METER.x + 0.35, 0.08, METER.z + 1.5], [(METER.x + e.x) / 2 + 0.2, 0.35, (METER.z + 1.7 + e.z) / 2], [e.x, e.y, e.z]), 0.028, 40);
+      redLead.geometry = tube(through([METER.x - 0.55, 0.12, METER.z + 0.55], [METER.x - 0.85, 0.08, METER.z + 0.75], [(METER.x - 0.85 + e.x) / 2, 0.45, (METER.z + 0.9 + e.z) / 2], [e.x, e.y, e.z]), 0.028, 40);
     }
     placeMarks();
     scene.updateMatrixWorld();
