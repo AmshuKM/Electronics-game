@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Living house mockup</title>
+<meta name="claude:search" content="A clickable mockup of a game for learning electronics. A small 3D room sits in the dark because its reading lamp is broken. You open the lamp into its circuit, measure voltage with a meter, find the snapped wire, replace it and light the room. Painterly dollhouse look, like a repair puzzle or circuit simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Londrina+Solid:wght@400;900&display=swap" rel="stylesheet">
+<style>
+/* A night subject: one palette in both themes. --lamp (0..1) is driven by the circuit. */
+:root{color-scheme:light;--lamp:0;--dusk:#1b383f;--lit:#f2cf74;--paper:#fffdf5;--ink:#17302f;--tomato:#d63f2b;--teal:#1d6a68;--mustard:#e9b02e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;
+  background:color-mix(in oklab,var(--lit) calc(var(--lamp)*100%),var(--dusk))}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+h1,h2,.sign,.tool,.gauge b{font-family:"Londrina Solid","Arial Narrow",sans-serif;font-weight:400;letter-spacing:.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--mustard);outline-offset:3px}
+
+header{position:fixed;inset:16px 16px auto;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;pointer-events:none}
+header>*{pointer-events:auto}
+.sign{margin:0;padding:7px 16px 8px;font-size:26px;line-height:1;background:var(--tomato);color:#fff;border-radius:6px 14px 7px 13px;box-shadow:inset 0 0 0 2px #ffffff38,0 3px 0 #8f2416}
+.chip{min-height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--paper);box-shadow:0 3px 0 #0004}
+.chip:hover{background:#fff1c9}
+.gap{flex:1}
+.gauges{display:flex;gap:8px}
+.gauge{padding:6px 14px 7px;background:var(--paper);border-radius:9px;box-shadow:0 3px 0 #0004;font-size:14px;line-height:1.15}
+.gauge b{display:block;font-size:25px;line-height:1.05;font-variant-numeric:tabular-nums}
+
+#dock{position:fixed;right:20px;bottom:20px;width:min(372px,calc(100vw - 32px))}
+#card{background:var(--paper);border-radius:22px 18px 24px 17px;padding:22px 24px 24px;box-shadow:0 5px 0 #0003,0 20px 44px #0004}
+#card h2{margin:0 0 8px;font-size:33px;line-height:1.02}
+#card p{margin:0 0 12px}
+#card small{display:block;font-size:14px;color:#46605e}
+#say:empty{display:none}
+#say{padding:10px 14px;border-radius:10px;background:#ffe9b0}
+#acts{display:grid;gap:9px}
+#acts:not(:empty){margin-top:16px}
+.act{min-height:46px;padding:9px 16px;text-align:left;border:2px solid var(--ink);border-radius:12px 10px 13px 9px;background:#fff}
+.act:hover{background:#fff1c9}
+.act.main{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700;text-align:center}
+.act.main:hover{background:#144f4e}
+
+#tray{position:fixed;bottom:20px;display:flex;gap:10px;transform:translateX(-50%)}
+.tool{width:104px;padding:8px 6px 9px;border:0;border-radius:20px 17px 22px 16px;background:var(--paper);font-size:19px;line-height:1.05;box-shadow:0 5px 0 #0004;transition:transform .16s}
+.tool svg{display:block;width:62px;height:54px;margin:0 auto 3px}
+.tool:hover{transform:translateY(-5px)}
+.tool[aria-pressed=true]{box-shadow:0 5px 0 #0004,inset 0 0 0 3px var(--teal)}
+
+.tag{position:fixed;left:0;top:0;min-height:32px;padding:3px 12px;border:2px solid var(--ink);border-radius:16px;background:var(--paper);font-size:15px;line-height:1.3;white-space:nowrap;will-change:transform}
+.tag::after{content:"";position:absolute;inset:-8px}
+.tag:disabled{color:var(--ink);cursor:default;border-color:transparent;background:#fffdf5d9}
+.tag:not(:disabled):hover{background:#fff1c9}
+.tag.go{background:var(--mustard)}
+.tag.hot{background:#ffc94d}.tag.cold{background:#cfdedd}
+.tag[hidden],[hidden]{display:none!important}
+@media(max-width:820px){
+  header{inset:10px 10px auto;gap:7px}
+  .sign{font-size:20px;padding:6px 10px}.chip{padding:0 12px}
+  [data-view=bench] .sign{display:none}
+  .gauges{order:9;width:100%}.gauge{padding:4px 10px 5px;font-size:13px}.gauge b{font-size:20px}
+  #dock{right:10px;left:10px;bottom:10px;width:auto}
+  #card{padding:15px 18px 17px;max-height:46vh;overflow:auto}#card h2{font-size:26px}
+  #tray{position:static;transform:none;justify-content:center;margin-bottom:12px}
+  .tool{width:88px;font-size:17px}.tool svg{width:46px;height:40px}
+  .tag{font-size:13px;padding:2px 9px;min-height:28px}
+}
+@media(prefers-reduced-motion:reduce){.tool{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 class="sign">The living house</h1>
+  <button class="chip" id="back" hidden>Back to the room</button>
+  <div class="gauges" id="gauges" hidden>
+    <div class="gauge"><b id="gV"></b>battery</div>
+    <div class="gauge"><b id="gI"></b>current</div>
+    <div class="gauge"><b id="gP"></b>bulb power</div>
+  </div>
+  <span class="gap"></span>
+  <button class="chip" id="sound" aria-pressed="true">Sound on</button>
+  <button class="chip" id="reset">Start over</button>
+</header>
+<div id="dock">
+  <div id="tray"></div>
+  <section id="card" aria-live="polite">
+    <h2 id="title">The reading lamp won't turn on</h2>
+    <div id="body"><p>Everything in this house has stopped working. Open something up, find out why, and it comes back to life.</p><p>Start with the lamp beside the armchair.</p></div>
+    <div id="say"></div>
+    <div id="acts"></div>
+  </section>
+</div>
+<div id="tags"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script>
+if(!self.THREE)document.querySelector('#say').textContent='The 3D scene needs an internet connection the first time. Connect, then reload this page.';
+else{
+const $=s=>document.querySelector(s),T=THREE,V3=(x,y,z)=>new T.Vector3(x,y,z);
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const mix=(a,b,t)=>a+(b-a)*t,clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ease=t=>t*t*(3-2*t);
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+/* ---------- the circuit: battery, switch, wire B to C, bulb ---------- */
+// shortcut: the bulb is a fixed 60 ohm resistor; use a real filament curve or CircuitJS once circuits vary
+const solve=(V,on,ok)=>{const live=on&&ok,I=live?V/60:0;return{A:V,B:on?V:0,C:live?V:0,D:0,I,P:V*I}};
+{const s=solve(6,true,false),f=solve(6,true,true),h=solve(3,true,true);
+ console.assert(s.B===6&&s.C===0&&s.I===0,'broken wire: push stops between B and C');
+ console.assert(f.C===6&&Math.abs(f.I-.1)<1e-9,'mended: 100 mA');
+ console.assert(Math.abs(h.P/f.P-.25)<1e-9,'half the voltage gives a quarter of the power');
+ console.assert(solve(6,false,true).B===0,'switch off: nothing past the switch')}
+
+const S={};
+const fresh=()=>Object.assign(S,{view:'room',step:'start',on:false,ok:false,snapped:false,V:6,seen:{},probe:null});
+fresh();
+
+/* ---------- renderer ---------- */
+const gl=new T.WebGLRenderer({antialias:true,alpha:true});
+gl.setPixelRatio(Math.min(devicePixelRatio,2));gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;
+gl.toneMapping=T.ACESFilmicToneMapping;
+document.body.prepend(gl.domElement);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(24,1,.1,90),room=new T.Group(),bench=new T.Group();
+scene.add(room,bench);
+
+/* ---------- painted materials ---------- */
+const canvasTex=(w,h,draw,rep)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;if(rep){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep,rep)}return t};
+const strokes=(g,w,h,col,{n=420,ang=.5,wob=.5,v=.07,len=46}={})=>{
+  const base=new T.Color(col),c=new T.Color();g.fillStyle=col;g.fillRect(0,0,w,h);g.lineCap='round';
+  for(let i=0;i<n;i++){c.copy(base).offsetHSL((rnd()-.5)*.03,(rnd()-.5)*.1,(rnd()-.5)*2*v);
+    const x=rnd()*w,y=rnd()*h,a=ang+(rnd()-.5)*wob*2,l=len*(.4+rnd());g.strokeStyle='#'+c.getHexString();g.globalAlpha=.42;g.lineWidth=3+rnd()*8;
+    for(const dx of[-w,0,w])for(const dy of[-h,0,h]){g.beginPath();g.moveTo(x+dx,y+dy);g.quadraticCurveTo(x+dx+Math.cos(a)*l/2+4,y+dy+Math.sin(a)*l/2-4,x+dx+Math.cos(a)*l,y+dy+Math.sin(a)*l);g.stroke()}}
+  g.globalAlpha=1};
+const cache={};
+const paint=(col,o={})=>cache[col+JSON.stringify(o)]??=new T.MeshStandardMaterial({map:canvasTex(256,256,(g,w,h)=>strokes(g,w,h,col,o),o.rep??.6),roughness:o.rough??.86,metalness:o.metal??0});
+const brass=new T.MeshStandardMaterial({color:'#d9a441',roughness:.32,metalness:.75}),steel=new T.MeshStandardMaterial({color:'#c9ced0',roughness:.3,metalness:.8});
+
+const mesh=(g,m,x=0,y=0,z=0,p=room)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o};
+const outline=(w,h,k)=>{const s=new T.Shape(),x=w/2,y=h/2;s.moveTo(-x+k,-y);s.lineTo(x-k,-y);s.quadraticCurveTo(x,-y,x,-y+k);s.lineTo(x,y-k);s.quadraticCurveTo(x,y,x-k,y);s.lineTo(-x+k,y);s.quadraticCurveTo(-x,y,-x,y-k);s.lineTo(-x,-y+k);s.quadraticCurveTo(-x,-y,-x+k,-y);return s};
+const rbox=(w,h,d,r=.06,k=r*1.6)=>{const g=new T.ExtrudeGeometry(outline(w-2*r,h-2*r,Math.min(k,(w-2*r)/2,(h-2*r)/2)),{depth:d-2*r,bevelThickness:r,bevelSize:r,bevelSegments:3,curveSegments:6});return g.translate(0,0,r-d/2)};
+const lathe=(pts,n=40)=>new T.LatheGeometry(pts.map(p=>new T.Vector2(...p)),n);
+const cyl=(a,b,h,n=28)=>new T.CylinderGeometry(a,b,h,n),ball=(r,n=28)=>new T.SphereGeometry(r,n,Math.ceil(n*.7));
+const tube=(pts,r,m,p)=>{const c=new T.CatmullRomCurve3(pts.map(q=>V3(...q)));const o=mesh(new T.TubeGeometry(c,40,r,10),m,0,0,0,p);o.curve=c;return o};
+const glowTex=canvasTex(128,128,(g,w)=>{const r=g.createRadialGradient(w/2,w/2,0,w/2,w/2,w/2);r.addColorStop(0,'rgba(255,236,190,1)');r.addColorStop(.25,'rgba(255,205,120,.45)');r.addColorStop(1,'rgba(255,180,80,0)');g.fillStyle=r;g.fillRect(0,0,w,w)});
+
+/* ---------- the room ---------- */
+const floorTex=canvasTex(1024,1024,(g,w,h)=>{strokes(g,w,h,'#b9793f',{n:900,ang:0,wob:.06,v:.07,len:150});
+  for(let i=0;i<9;i++){const y=i*h/9;g.fillStyle=`rgba(${rnd()>.5?'255,220,160':'70,30,10'},${.05+rnd()*.12})`;g.fillRect(0,y,w,h/9);g.fillStyle='rgba(60,28,10,.6)';g.fillRect(0,y,w,4);
+    for(let j=0;j<2;j++){const x=(rnd()*.5+j*.5)*w;g.fillRect(x,y,4,h/9)}}});
+mesh(rbox(8.4,.5,6.4,.1),paint('#8a5a35'),0,-.27,0);
+{const f=mesh(new T.PlaneGeometry(8,6),new T.MeshStandardMaterial({map:floorTex,roughness:.7}),0,.001,0);f.rotation.x=-Math.PI/2}
+{const m=new T.MeshBasicMaterial({map:canvasTex(256,256,(g,w)=>{const r=g.createRadialGradient(w/2,w/2,w*.18,w/2,w/2,w/2);r.addColorStop(0,'rgba(8,20,22,.75)');r.addColorStop(1,'rgba(8,20,22,0)');g.fillStyle=r;g.fillRect(0,0,w,w)}),transparent:true,depthWrite:false});
+ const s=new T.Mesh(new T.PlaneGeometry(13,11),m);s.rotation.x=-Math.PI/2;s.position.set(-.5,-.75,.3);room.add(s)}
+
+const paper=new T.MeshStandardMaterial({roughness:.92,map:canvasTex(512,512,(g,w,h)=>{strokes(g,w,h,'#dd8b70',{n:700,ang:1.4,wob:.5,v:.035});
+  // wallpaper motif: little circuit loops
+  g.lineWidth=5;g.strokeStyle='rgba(255,232,205,.5)';g.fillStyle='rgba(150,52,40,.55)';
+  for(const[x,y]of[[128,128],[384,384]]){g.beginPath();g.roundRect(x-44,y-60,88,120,40);g.stroke();g.beginPath();g.arc(x,y-60,13,0,7);g.fill();g.beginPath();g.arc(x,y+60,9,0,7);g.fill()}
+  for(const[x,y]of[[384,128],[128,384]]){g.beginPath();for(let i=0;i<4;i++){const a=i*Math.PI/4;g.moveTo(x-Math.cos(a)*24,y-Math.sin(a)*24);g.lineTo(x+Math.cos(a)*24,y+Math.sin(a)*24)}g.stroke()}},.62)});
+const plaster=paint('#f0dcc0'),white=paint('#f4ead6',{v:.03});
+const wall=(w,h,hole)=>{const s=outline(w,h,.05);if(hole){const[x,y,a,b]=hole,p=new T.Path();p.moveTo(x,y);p.lineTo(x,y+b);p.lineTo(x+a,y+b);p.lineTo(x+a,y);p.closePath();s.holes.push(p)}return new T.ExtrudeGeometry(s,{depth:.22,bevelEnabled:false})};
+const H=4.9,WX=-1.75,WY=2.95,WW=2.3,WH=2.4;
+mesh(wall(8.2,H,[WX-WW/2,WY-WH/2-H/2,WW,WH]),[paper,plaster],0,H/2,-3.2);
+{const l=mesh(wall(6.2,H),[paper,plaster],-4.2,H/2,.0);l.rotation.y=Math.PI/2}
+for(const[w,x,z,r]of[[8,0,-2.94,0],[6,-3.94,0,Math.PI/2]]){const b=mesh(rbox(w,.38,.1,.03),white,x,.2,z);b.rotation.y=r;const c=mesh(rbox(w,.09,.12,.03),white,x,1.32,z);c.rotation.y=r}
+
+// window, with a painted night outside
+{const sky=canvasTex(512,512,(g,w,h)=>{const s=g.createLinearGradient(0,0,0,h);s.addColorStop(0,'#1c4a63');s.addColorStop(1,'#77a6a6');g.fillStyle=s;g.fillRect(0,0,w,h);
+   for(let i=0;i<46;i++){g.fillStyle=`rgba(255,250,225,${.4+rnd()*.6})`;g.beginPath();g.arc(rnd()*w,rnd()*h*.6,1+rnd()*2.2,0,7);g.fill()}
+   g.fillStyle='#fdf3cf';g.beginPath();g.arc(360,130,46,0,7);g.fill();g.fillStyle='#e9dcae';g.beginPath();g.arc(348,120,9,0,7);g.arc(376,146,6,0,7);g.fill();
+   g.fillStyle='#35686a';g.beginPath();g.moveTo(0,370);g.quadraticCurveTo(140,280,300,370);g.quadraticCurveTo(420,310,512,350);g.lineTo(512,512);g.lineTo(0,512);g.fill();
+   g.fillStyle='#1e4549';g.beginPath();g.moveTo(0,440);g.lineTo(60,440);g.lineTo(60,390);g.lineTo(105,345);g.lineTo(150,390);g.lineTo(150,440);g.quadraticCurveTo(330,380,512,440);g.lineTo(512,512);g.lineTo(0,512);g.fill()});
+ const s=new T.Mesh(new T.PlaneGeometry(WW+.5,WH+.5),new T.MeshBasicMaterial({map:sky,toneMapped:false}));s.position.set(WX,WY,-3.5);room.add(s);
+ const f=(w,h,x,y)=>mesh(rbox(w,h,.16,.03),white,WX+x,WY+y,-3);
+ f(WW+.3,.16,0,WH/2);f(WW+.5,.18,0,-WH/2);f(.16,WH,-WW/2,0);f(.16,WH,WW/2,0);f(.07,WH,0,0);f(WW,.07,0,.25);
+ for(const d of[-1,1]){const g=new T.PlaneGeometry(.85,3.1,30,1),a=g.attributes.position;for(let i=0;i<a.count;i++)a.setZ(i,Math.sin(a.getX(i)*24)*.07);g.computeVertexNormals();
+   const c=mesh(g,paint('#e0a52c',{ang:1.5,wob:.1}),WX+d*(WW/2+.3),WY-.2,-2.8);c.material.side=T.DoubleSide}
+ const r=mesh(cyl(.045,.045,3.9),brass,WX,WY+1.42,-2.8);r.rotation.z=Math.PI/2}
+
+// rug
+{const m=new T.MeshStandardMaterial({roughness:.95,map:canvasTex(512,512,(g,w)=>{strokes(g,w,w,'#1f6d6a',{n:500,wob:3});for(const[r,c]of[[238,'#f0dcb4'],[212,'#c9402d'],[170,'#f0dcb4'],[152,'#1f6d6a'],[84,'#e0a52c'],[62,'#1f6d6a']]){g.fillStyle=c;g.globalAlpha=.86;g.beginPath();g.arc(w/2,w/2,r,0,7);g.fill()}g.globalAlpha=1})});
+ const r=mesh(cyl(1,1,.05,56),[paint('#c9402d'),m,m],-.55,.03,.95);r.scale.set(2.15,1,1.5)}
+
+// armchair
+{const c=new T.Group();c.position.set(-.05,0,-1.35);c.rotation.y=.22;room.add(c);const m=paint('#1f6d6a',{v:.05}),d=paint('#195a58',{v:.05});
+ mesh(rbox(1.75,.5,1.4,.14),m,0,.62,0,c);mesh(rbox(1.35,.3,1.2,.13),paint('#2a807b',{v:.05}),0,.95,.12,c);
+ const b=mesh(rbox(1.75,1.75,.42,.18),m,0,1.45,-.6,c);b.rotation.x=-.14;
+ for(const x of[-.86,.86]){mesh(rbox(.36,.72,1.4,.16),d,x,1.02,.03,c);for(const z of[-.5,.55])mesh(cyl(.07,.045,.4),paint('#7a4a27'),x*.86,.2,z,c)}
+ const p=mesh(rbox(.75,.7,.24,.11),paint('#e0a52c'),-.25,1.4,-.2,c);p.rotation.set(-.25,.1,.28)}
+
+// side table and the lamp body
+const LX=1.75,LZ=-1.2,LY=1.52;
+mesh(cyl(.72,.72,.09,40),paint('#93592e'),LX,LY-.05,LZ);mesh(cyl(.07,.07,1.4),paint('#7a4a27'),LX,.75,LZ);mesh(cyl(.42,.5,.08,32),paint('#7a4a27'),LX,.06,LZ);
+{const b=mesh(rbox(.5,.09,.36,.02),paint('#c9402d'),LX-.36,LY+.05,LZ+.3);b.rotation.y=.5;const c=mesh(rbox(.44,.08,.32,.02),paint('#f0dcb4'),LX-.36,LY+.13,LZ+.3);c.rotation.y=.2}
+const lamp=new T.Group();lamp.position.set(LX+.1,LY,LZ-.05);room.add(lamp);
+const enamel=paint('#d63f2b',{rough:.34,v:.03});
+mesh(lathe([[0,0],[.4,0],[.42,.05],[.38,.16],[.2,.25],[.07,.32],[0,.32]]),enamel,0,0,0,lamp);
+mesh(cyl(.035,.035,.72),brass,0,.62,0,lamp);
+const shadeMat=new T.MeshStandardMaterial({map:canvasTex(256,256,(g,w,h)=>strokes(g,w,h,'#f3dfb3',{ang:1.5,wob:.1,v:.04})),emissive:'#ffb65c',emissiveIntensity:0,side:T.DoubleSide,roughness:.9});
+const shade=new T.Group();lamp.add(shade);
+mesh(lathe([[.78,.86],[.76,.88],[.42,1.66],[.4,1.68]]),shadeMat,0,0,0,shade);
+for(const[r,y]of[[.78,.86],[.41,1.67]]){const o=mesh(new T.TorusGeometry(r,.022,8,48),enamel,0,y,0,shade);o.rotation.x=Math.PI/2}
+
+// radio on a cabinet, a shelf of books, a clock, a plant
+const radio=new T.Group();
+{const w=paint('#93592e',{ang:0,wob:.1});const c=new T.Group();c.position.set(-3.3,0,.75);c.rotation.y=Math.PI/2;room.add(c);
+ mesh(rbox(2.2,.95,.95,.06),w,0,.72,0,c);for(const x of[-.5,.5]){mesh(rbox(.96,.74,.05,.02),paint('#a9693a',{ang:0,wob:.1}),x,.72,.48,c);mesh(ball(.05),brass,x*.25,.75,.54,c)}
+ for(const x of[-.9,.9])for(const z of[-.3,.3])mesh(cyl(.06,.04,.3),paint('#7a4a27'),x,.13,z,c);
+ radio.position.set(-.35,1.2,.02);c.add(radio);mesh(rbox(1.15,.72,.42,.12),paint('#e9b02e',{rough:.4,v:.03}),0,.37,0,radio);
+ const face=mesh(new T.CircleGeometry(.25,32),new T.MeshStandardMaterial({map:canvasTex(128,128,(g,s)=>{g.fillStyle='#5a3219';g.fillRect(0,0,s,s);g.fillStyle='#d9b06a';for(let y=8;y<s;y+=14)g.fillRect(0,y,s,5)}),roughness:.9}),-.24,.37,.216,radio);face.castShadow=false;
+ mesh(rbox(.42,.2,.03,.01),paint('#f0dcb4'),.27,.5,.21,radio);for(const x of[.14,.4])mesh(cyl(.07,.07,.08),paint('#7a2417'),x,.22,.23,radio).rotation.x=Math.PI/2;
+ mesh(cyl(.012,.012,1),steel,.42,1.1,-.1,radio).rotation.z=-.35;
+ mesh(lathe([[0,0],[.13,0],[.2,.2],[.1,.42],[.13,.5]]),paint('#1f6d6a',{rough:.4}),.72,1.2,0,c)}
+{mesh(rbox(.42,.09,2.3,.03),paint('#93592e'),-3.72,3.3,.75);let z=-.28;const cs=['#c9402d','#1f6d6a','#e0a52c','#f0dcb4','#345d7a','#8c3a55'];
+ for(let i=0;z<1.45;i++){const w=.1+rnd()*.1,h=.5+rnd()*.28;const b=mesh(rbox(.32,h,w,.02),paint(cs[i%6]),-3.72,3.35+h/2,z+w/2);if(i===7){b.rotation.x=.18;z+=.12}z+=w+.012}}
+const clock=new T.Group();clock.position.set(1.95,3.85,-2.93);room.add(clock);
+{const c=mesh(cyl(.44,.44,.1,40),paint('#1f6d6a',{rough:.4}),0,0,0,clock);c.rotation.x=Math.PI/2;mesh(new T.CircleGeometry(.36,40),white,0,0,.06,clock);
+ for(let i=0;i<12;i++){const a=i*Math.PI/6;mesh(new T.BoxGeometry(.02,i%3?.04:.08,.01),paint('#17302f'),Math.sin(a)*.3,Math.cos(a)*.3,.065,clock).rotation.z=-a}
+ for(const[l,a]of[[.2,-1],[.28,.9]]){const h=mesh(new T.BoxGeometry(.028,l,.012),paint('#c9402d'),Math.sin(-a)*l/2,Math.cos(a)*l/2,.075,clock);h.rotation.z=a}}
+{mesh(rbox(.95,1.15,.07,.03),paint('#93592e'),3.2,3.2,-2.93);mesh(new T.PlaneGeometry(.75,.95),new T.MeshStandardMaterial({roughness:.9,map:canvasTex(256,320,(g,w,h)=>{strokes(g,w,h,'#f0dcb4',{n:200});g.fillStyle='#c9402d';g.beginPath();g.arc(170,100,46,0,7);g.fill();g.fillStyle='#1f6d6a';g.beginPath();g.moveTo(0,240);g.quadraticCurveTo(90,140,256,230);g.lineTo(256,320);g.lineTo(0,320);g.fill();g.fillStyle='#e0a52c';g.beginPath();g.moveTo(0,290);g.quadraticCurveTo(150,220,256,290);g.lineTo(256,320);g.lineTo(0,320);g.fill()})}),3.2,3.2,-2.88)}
+{const p=new T.Group();p.position.set(3.3,0,-2.2);room.add(p);mesh(lathe([[0,0],[.3,0],[.4,.6],[.45,.62],[.45,.7],[.36,.7],[.34,.6],[0,.6]]),paint('#f0dcb4'),0,0,0,p);
+ const leaf=paint('#3f8a4c',{v:.09});for(let i=0;i<13;i++){const l=.55+rnd()*.55,u=.6+rnd()*.7,g=new T.Group();g.position.y=.6;g.rotation.y=i*2.4;p.add(g);
+  const o=mesh(ball(1,16),leaf,Math.sin(u)*l,Math.cos(u)*l+.1,0,g);o.scale.set(.13,l*.62,.035);o.rotation.z=-u;mesh(cyl(.015,.02,l),leaf,Math.sin(u)*l*.45,Math.cos(u)*l*.45,0,g).rotation.z=-u}}
+
+// the cat
+const cat=new T.Group();cat.position.set(-1,.06,1.25);cat.rotation.y=.5;room.add(cat);
+const fur=paint('#dc8a3c',{v:.07,rep:1.4}),stripe=paint('#a8561f'),cream=paint('#f6dfb8');
+mesh(ball(.5),fur,0,.25,0,cat).scale.set(1.12,.6,.86);
+const head=new T.Group();head.position.set(.44,.3,.3);cat.add(head);
+{const h=mesh(ball(.25),fur,0,0,0,head);h.scale.set(1.08,.9,.95);for(const x of[-.15,.15]){const e=mesh(new T.ConeGeometry(.09,.17,4),fur,x,.24,0,head);e.rotation.z=-x*1.4}
+ const m=mesh(ball(.1),cream,0,-.07,.2,head);m.scale.set(1.2,.7,.6);mesh(ball(.024),stripe,0,-.02,.265,head)}
+const eyesOpen=new T.Group(),eyesShut=new T.Group();head.add(eyesOpen,eyesShut);
+for(const x of[-.1,.1]){mesh(ball(.034),new T.MeshStandardMaterial({color:'#12201c',roughness:.15}),x,.045,.222,eyesOpen);const l=mesh(new T.TorusGeometry(.036,.009,6,12,Math.PI),stripe,x,.045,.226,eyesShut);l.rotation.z=Math.PI}
+const tail=new T.Group();tail.position.set(-.45,.12,.15);cat.add(tail);tube([[0,0,0],[-.05,0,.3],[.2,0,.45],[.48,.02,.42]],.075,fur,tail);
+
+/* ---------- lights ---------- */
+const hemi=new T.HemisphereLight('#8fc0d6','#2b3a3a',.9),fill=new T.DirectionalLight('#8fb8d8',.55);fill.position.set(6,8,9);
+const moon=new T.SpotLight('#a9d6f5',420,26,.34,.35,2);moon.position.set(WX-2.4,8.6,-10.5);moon.target.position.set(-.5,0,.9);moon.castShadow=true;moon.shadow.mapSize.set(2048,2048);moon.shadow.bias=-.0006;moon.shadow.camera.near=3;
+const bulbLight=new T.PointLight('#ffb768',0,0,2);bulbLight.castShadow=true;bulbLight.shadow.mapSize.set(1024,1024);bulbLight.shadow.bias=-.004;bulbLight.shadow.radius=5;bulbLight.shadow.camera.near=.06;
+const bounce=new T.PointLight('#ffc98a',0,0,1.4);bounce.position.set(1.4,3.6,2.6);
+const work=new T.SpotLight('#fff3df',0,14,.42,.7,2);work.castShadow=true;work.shadow.mapSize.set(1024,1024);work.shadow.bias=-.0008;
+scene.add(hemi,fill,moon,moon.target,bulbLight,bounce,work,work.target);
+
+/* ---------- the opened lamp, laid out on a mat ---------- */
+const YAW=.62;bench.position.set(1.15,2.75,1.55);bench.rotation.y=YAW;bench.scale.setScalar(.5);
+const flat=new T.Group();bench.add(flat);
+{const b=mesh(rbox(6.9,4.7,.26,.09,.3),paint('#c98d52',{ang:0,wob:.08}),0,-.17,0,flat);b.rotation.x=-Math.PI/2;
+ const m=mesh(new T.PlaneGeometry(6.4,4.2),new T.MeshStandardMaterial({roughness:.9,map:canvasTex(1024,672,(g,w,h)=>{strokes(g,w,h,'#23706b',{n:900,v:.022,wob:3});g.strokeStyle='rgba(235,245,225,.2)';g.lineWidth=2;g.beginPath();for(let x=32;x<w;x+=64){g.moveTo(x,16);g.lineTo(x,h-16)}for(let y=16;y<h;y+=64){g.moveTo(16,y);g.lineTo(w-16,y)}g.stroke();g.lineWidth=4;g.strokeStyle='rgba(235,245,225,.4)';g.strokeRect(16,16,w-32,h-32)})}),0,-.035,0,flat);m.rotation.x=-Math.PI/2}
+const POST={A:V3(-1.45,.12,-1.4),B:V3(.72,.12,-1.4),C:V3(2.25,.12,-.85),D:V3(2.25,.12,1.4)};
+const red=new T.MeshStandardMaterial({color:'#d63f2b',roughness:.4}),dark=new T.MeshStandardMaterial({color:'#223b46',roughness:.45});
+const R=.062;
+const w1=tube([[-2.3,.2,-.55],[-2.25,.12,-1.1],[-1.9,.08,-1.38],[-1.45,.1,-1.4],[-1.1,.12,-1.4],[-.72,.14,-1.4]],R,red,flat);
+const w1b=tube([[.28,.14,-1.4],[.5,.12,-1.4],[.72,.1,-1.4]],R,red,flat);
+const w2=tube([[.72,.1,-1.4],[1.05,.2,-1.52],[1.55,.24,-1.5],[2,.2,-1.22],[2.25,.1,-.85]],R,red,flat);
+const w2b=tube([[2.25,.1,-.85],[2.25,.14,-.62],[2.25,.16,-.4]],R,red,flat);
+const w3=tube([[2.25,.16,.5],[2.25,.12,.95],[2.25,.1,1.4],[1.75,.08,1.72],[.4,.07,1.68],[-1.2,.07,1.72],[-2,.09,1.6],[-2.3,.2,1.05]],R,dark,flat);
+// the same wire, snapped, with copper showing
+const snapped=new T.Group();flat.add(snapped);
+{const c=w2.curve,cut=(a,b)=>[0,.25,.5,.75,1].map(t=>c.getPointAt(mix(a,b,t)).toArray());
+ tube(cut(0,.42),R,red,snapped);tube(cut(.62,1),R,red,snapped);
+ const cu=new T.MeshStandardMaterial({color:'#e08a4a',roughness:.35,metalness:.7});
+ for(const[t,d]of[[.42,1],[.62,-1]])for(let i=0;i<6;i++){const p=c.getPointAt(t),n=c.getTangentAt(t).multiplyScalar(d*.13),j=()=>(rnd()-.5)*.13;tube([p.toArray(),[p.x+n.x*.5+j()*.3,p.y+n.y*.5+j()*.3,p.z+n.z*.5+j()*.3],[p.x+n.x+j(),p.y+n.y+Math.abs(j()),p.z+n.z+j()]],.011,cu,snapped)}}
+for(const k in POST){const g=new T.Group();g.position.set(POST[k].x,0,POST[k].z);flat.add(g);mesh(cyl(.13,.16,.12),brass,0,.03,0,g);mesh(ball(.12),brass,0,.14,0,g);g.act=()=>probe(k)}
+
+// battery packs
+const part=(x,z)=>{const g=new T.Group();g.home=V3(x,0,z);bench.add(g);return g};
+const pack=part(-2.3,.25),cells=[];
+{mesh(rbox(1.2,.3,1.75,.07),paint('#26363a',{v:.03}),0,.12,0,pack);
+ for(let i=0;i<4;i++){const c=new T.Group();c.position.set(-.42+i*.28,.3,0);c.rotation.x=(i%2?1:-1)*Math.PI/2;pack.add(c);cells.push(c);
+  mesh(cyl(.135,.135,1.3),paint('#e9b02e',{rough:.35,v:.03}),0,0,0,c);mesh(cyl(.138,.138,.34),paint('#d63f2b',{rough:.35,v:.03}),0,.48,0,c);mesh(cyl(.05,.05,.1),steel,0,.69,0,c)}}
+// switch
+const sw=part(-.22,-1.4);sw.act=()=>toggle();
+mesh(rbox(1,.24,.66,.08),paint('#f0dcb4',{v:.03}),0,.12,0,sw);const lever=new T.Group();lever.position.y=.25;sw.add(lever);mesh(rbox(.56,.17,.36,.07),enamel,0,.05,0,lever);
+// bulb: this same bulb sits in the lamp when it is closed
+const bulb=part(2.25,.05);
+mesh(lathe([[0,0],[.42,0],[.44,.06],[.34,.24],[.26,.26],[0,.26]]),white,0,0,0,bulb).castShadow=false;mesh(cyl(.21,.21,.2),brass,0,.33,0,bulb).castShadow=false;
+const glass=mesh(lathe([[.17,.4],[.2,.5],[.36,.74],[.4,.95],[.33,1.18],[.17,1.31],[0,1.35]]),new T.MeshStandardMaterial({color:'#fff6e0',transparent:true,opacity:.3,roughness:.08,metalness:.1,emissive:'#ffb24d',emissiveIntensity:0,depthWrite:false}),0,0,0,bulb);glass.castShadow=glass.receiveShadow=false;
+const hotMat=new T.MeshStandardMaterial({color:'#6b5544',emissive:'#ffcf7a',emissiveIntensity:0,roughness:.5});
+for(const[p,r]of[[[[-.09,.42,0],[-.13,.75,0],[-.17,.92,0]],.012],[[[.09,.42,0],[.13,.75,0],[.17,.92,0]],.012],[[[-.17,.92,0],[-.1,1,.03],[-.05,.9,-.03],[.02,1,.03],[.08,.9,-.03],[.17,.92,0]],.022]])tube(p,r,hotMat,bulb).castShadow=false;
+const glow=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:0}));glow.position.y=.92;bulb.add(glow);
+
+// meter, lead and probe
+const meter=new T.Group();meter.position.set(-.05,.1,.35);flat.add(meter);
+{const b=mesh(rbox(1.35,1.7,.34,.1,.2),paint('#e9b02e',{rough:.45,v:.03}),0,.08,0,meter);b.rotation.x=-Math.PI/2;mesh(cyl(.24,.26,.1,32),paint('#26363a'),0,.3,.36,meter);const n=mesh(new T.BoxGeometry(.05,.03,.2),paint('#f4ead6'),-.05,.36,.28,meter);n.rotation.y=.4}
+const lcd=canvasTex(256,112,()=>{});{const s=mesh(new T.PlaneGeometry(1.06,.48),new T.MeshStandardMaterial({map:lcd,roughness:.35,emissive:'#fff',emissiveMap:lcd,emissiveIntensity:.35}),0,.256,-.42,meter);s.rotation.x=-Math.PI/2;s.castShadow=false}
+const SEG={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abcdfg','-':'g'};
+const showLcd=v=>{const g=lcd.image.getContext('2d');g.fillStyle='#c5d3b0';g.fillRect(0,0,256,112);g.fillStyle='#1c2a22';const txt=v==null?'--':v.toFixed(1);let x=txt.length<3?92:58;
+  for(const ch of txt){if(ch==='.'){g.fillRect(x-8,84,10,10);x+=8;continue}const w=44,h=76,y=18,t=9,q={a:[x+4,y,w-8,t],g:[x+4,y+h/2-t/2,w-8,t],d:[x+4,y+h-t,w-8,t],f:[x,y+4,t,h/2-6],b:[x+w-t,y+4,t,h/2-6],e:[x,y+h/2+2,t,h/2-6],c:[x+w-t,y+h/2+2,t,h/2-6]};for(const s of SEG[ch])g.fillRect(...q[s]);x+=w+16}
+  g.font='700 34px "Atkinson Hyperlegible",sans-serif';g.fillText('V',206,92);lcd.needsUpdate=true};
+showLcd(null);
+const wand=new T.Group();flat.add(wand);{const i=new T.Group();i.rotation.set(-.5,0,-.55);wand.add(i);mesh(new T.ConeGeometry(.035,.34,12),steel,0,.17,0,i).rotation.x=Math.PI;mesh(cyl(.085,.06,.95,20),red,0,.8,0,i);mesh(cyl(.12,.12,.06,20),red,0,.42,0,i);wand.end=new T.Object3D();wand.end.position.y=1.27;i.add(wand.end)}
+const REST=V3(1.05,.02,.75),lead=mesh(new T.BufferGeometry(),red,0,0,0,flat);
+tube([[-.35,.12,1.2],[-.6,.05,1.45],[-1.3,.05,1.35],[-1.75,.12,1.2]],.035,dark,flat);
+
+// dots that show current moving round the loop
+const loop=[w1,w1b,w2,w2b,w3].map(o=>({c:o.curve,l:o.curve.getLength()})),LEN=loop.reduce((a,o)=>a+o.l,0),N=34;
+const dots=new T.InstancedMesh(ball(.095,14),new T.MeshBasicMaterial({color:'#ffe48a',toneMapped:false}),N);flat.add(dots);dots.frustumCulled=false;
+const tmp=new T.Object3D();
+
+/* ---------- sound ---------- */
+let audio,sound=true;
+const note=(f,d=.08,type='square',v=.05,at=0)=>{if(!sound)return;try{audio??=new AudioContext();const t=audio.currentTime+at,o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+d)}catch{}};
+const click=()=>{note(190,.04);note(90,.07,'triangle',.12)},tick=()=>note(1250,.05,'sine',.06),chord=()=>[262,330,392,523].forEach((f,i)=>note(f,1.6,'sine',.06,i*.09));
+
+/* ---------- story ---------- */
+const ICON={
+ meter:'<svg viewBox="0 0 62 54" fill="none" stroke="#17302f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M14 5q0-3 3-3h20q3 0 3 3v40q0 4-3 4H17q-3 0-3-4z" fill="#e9b02e"/><path d="M19 8h16v11H19z" fill="#c5d3b0"/><circle cx="27" cy="33" r="7" fill="#fffdf5"/><path d="M27 33l4-4M34 49q12 6 15-8"/><path d="M46 41l4-24 5 1-4 24z" fill="#d63f2b"/><path d="M53 17l1-9"/></svg>',
+ wire:'<svg viewBox="0 0 62 54" fill="none" stroke-linecap="round"><g stroke="#17302f" stroke-width="10"><path d="M9 45q-4-34 22-34t20 20-20 14-12-14 14-8"/></g><g stroke="#d63f2b" stroke-width="5.4"><path d="M9 45q-4-34 22-34t20 20-20 14-12-14 14-8"/></g><path d="M9 46v5M34 23l5-1" stroke="#e08a4a" stroke-width="3.4"/></svg>',
+ pack:n=>`<svg viewBox="0 0 62 54" stroke="#17302f" stroke-width="2.4" stroke-linejoin="round">${Array.from({length:n},(_,i)=>{const x=31-n*6.5+i*13;return`<path d="M${x+4} 4h5v5h-5z" fill="#c9ced0"/><path d="M${x} 9h13v36H${x}z" fill="#e9b02e"/><path d="M${x} 9h13v11H${x}z" fill="#d63f2b"/>`}).join('')}<path d="M${27-n*6.5} 42h${n*13+8}v8H${27-n*6.5}z" fill="#26363a"/></svg>`};
+const TOOLS={meter:['Meter',ICON.meter,()=>say('Touch it to a brass post: A, B, C or D.')],
+ wire:['New wire',ICON.wire,()=>fit()],p6:['6 V pack',ICON.pack(4),()=>swap(6)],p3:['3 V pack',ICON.pack(2),()=>swap(3)]};
+const tray=(...ids)=>{$('#tray').innerHTML=ids.map(i=>`<button class="tool" id="t-${i}">${TOOLS[i][1]}${TOOLS[i][0]}</button>`).join('');for(const i of ids){const b=$('#t-'+i);b.onclick=TOOLS[i][2];if(i[0]==='p')b.setAttribute('aria-pressed',S.V===+i[1])}};
+const say=t=>$('#say').textContent=t;
+const card=(title,body,acts=[])=>{$('#title').textContent=title;$('#body').innerHTML=body;say('');$('#acts').replaceChildren(...acts.map(([t,f,main])=>{const b=document.createElement('button');b.className='act'+(main?' main':'');b.textContent=t;b.onclick=f;return b}))};
+
+const STEP={
+ start(){tray();card("The reading lamp won't turn on",'<p>Everything in this house has stopped working. Open something up, find out why, and it comes back to life.</p><p>Start with the lamp beside the armchair.</p>',[['Open the lamp',openLamp,1]])},
+ switch(){tray();card('Three parts and some wire',"<p>That's all this lamp is. The battery pushes, the switch lets the push through, and the bulb glows.</p><p>Press the switch and see what happens.</p>")},
+ measure(){tray('meter');card('Nothing. So where does the push stop?',"<p>Something is broken where you can't see it.</p><p>Your meter reads <b>voltage</b>: how hard the battery is pushing at one spot. Touch it to all four brass posts.</p>")},
+ blame(){tray('meter');card('B has 6 V. C has nothing.','<p>The push gets as far as B, then disappears before C. Which piece is to blame?</p>',[['Battery pack',()=>blame('pack')],['Switch',()=>blame('sw')],['Wire from B to C',()=>blame('wire')],['Bulb',()=>blame('bulb')]])},
+ off(){tray();card('A snapped wire','<p>The red plastic looked fine, but the copper inside had broken. You found it without seeing it.</p><p>Switch the lamp off before you swap the wire. It’s a good habit for any repair.</p>')},
+ mend(){tray('wire');card('Fit a new wire','<p>The switch is off, so it’s safe to work. Pick up the new wire.</p>')},
+ power(){tray();card('Try the switch again','<p>The loop is whole again: battery, switch, wire, bulb, and back to the battery.</p>')},
+ works(){tray();card('Let there be lamp','<p>The dots show <b>current</b>: 100 mA going out of the battery, through the bulb and back.</p><p>It has to be a full loop. Break it anywhere and everything stops at once.</p>',[['What if I change the battery?',()=>go('guess'),1]])},
+ guess(){S.on=true;tray();card('Guess before you look','<p>Here’s a pack with half the batteries: 3 V in place of 6 V. How bright will the bulb be?</p>',[['Just as bright',()=>guess(0)],['Half as bright',()=>guess(0)],['Much dimmer than half',()=>guess(1)]])},
+ done(){tray();card('The lamp works again','<p>You found the fault by measuring, not guessing. That’s how real repairs go: follow the push until it stops.</p><p>The radio is next. It isn’t in this mockup.</p>',[['Open the lamp again',openLamp,1]])},
+ play(){tray('p6','p3');card('Take your time','<p>Flip the switch, swap the packs and watch the numbers at the top.</p>',[['Put the lamp back together',closeLamp,1]])}
+};
+const go=s=>{S.step=s;STEP[s]();tags()};
+function openLamp(){S.view='bench';note(420,.12,'triangle',.08);go(S.ok?'play':S.snapped?(S.on?'off':'mend'):S.on?'measure':'switch')}
+function closeLamp(){S.view='room';S.probe=null;showLcd(null);if(S.ok){S.V=6;S.on=true}note(300,.12,'triangle',.08);go(S.ok?'done':'start')}
+function toggle(){
+  if(S.view!=='bench')return;
+  if(S.step==='measure'||S.step==='blame')return say('Leave the switch on while you measure. With it off, no push gets past it.');
+  if(S.step==='guess')return say('Make your guess first.');
+  S.on=!S.on;click();
+  if(S.step==='switch')setTimeout(()=>S.step==='switch'&&go('measure'),650);
+  else if(S.step==='off')go('mend');
+  else if(S.step==='mend')go('off');
+  else if(S.step==='power'){chord();go('works')}
+  tags()}
+function probe(k){
+  if(S.view!=='bench'||!$('#t-meter'))return;
+  S.probe=k;tick();const v=solve(S.V,S.on,S.ok)[k];S.seen[k]=v;setTimeout(()=>S.probe===k&&showLcd(v),calm?0:260);
+  if(S.step==='measure'){say({A:'6 V at A. The battery is pushing.',B:'6 V at B. The switch lets it through.',C:'0 V at C. No push here.',D:'0 V at D. This side goes back to the battery, so 0 is right.'}[k]);
+    if(Object.keys(S.seen).length===4)setTimeout(()=>S.step==='measure'&&go('blame'),1500)}
+  tags()}
+function blame(p){
+  if(S.step!=='blame')return;
+  if(p!=='wire'){note(150,.16,'sawtooth',.04);return say({pack:'Not the battery. A reads 6 V, so it’s pushing just fine.',sw:'Not the switch. The push goes in at A and comes out at B.',bulb:'The bulb might be fine. C reads 0 V, so no push has reached it yet.'}[p])}
+  S.snapped=true;S.probe=null;showLcd(null);note(660,.2,'triangle',.08);go('off')}
+function fit(){if(S.step!=='mend')return;S.ok=true;S.snapped=false;fitT=calm?1:0;tick();go('power')}
+function swap(v){if(S.V===v)return;S.V=v;swapT=calm?1:0;click();tray('p6','p3');tags()}
+function guess(right){swap(3);S.step='answer';
+  card(right?'Much dimmer. You called it.':'Dimmer than that','<p>Half the push moves half the current: 50 mA.</p><p>Bulb power is push times current, and both have halved. So the bulb gets a <b>quarter</b> of the power.</p><p>Swap the packs to compare.</p><small>A real filament changes as it cools, so a real bulb would differ a little.</small>',[['Put the lamp back together',closeLamp,1]]);tags()}
+
+/* ---------- labels that sit on things ---------- */
+const TAGS=[
+ ['lamp','room',lamp,V3(0,2.05,0),()=>openLamp()],
+ ['radio','room',radio,V3(0,1.05,0),()=>say('The radio isn’t in this mockup. In the full game it opens up too.')],
+ ['clock','room',clock,V3(0,.72,0),()=>say('The clock isn’t in this mockup. In the full game it opens up too.')],
+ ['A','bench',flat,V3(-1.45,.3,-1.86),()=>probe('A')],['B','bench',flat,V3(.55,.3,-1.86),()=>probe('B')],['C','bench',flat,V3(2.85,.3,-.95),()=>probe('C')],['D','bench',flat,V3(2.8,.3,1.4),()=>probe('D')],
+ ['pack','bench',flat,V3(-2.3,.1,1.95),()=>blame('pack')],['sw','bench',flat,V3(-.22,.1,-.83),()=>toggle()],['wire','bench',flat,V3(2.02,.3,-1.98),()=>blame('wire')],['bulb','bench',flat,V3(1.5,.2,.62),()=>blame('bulb')]
+].map(([id,view,obj,at,f])=>{const el=document.createElement('button');el.className='tag';el.onclick=f;$('#tags').append(el);return{id,view,obj,at,el}});
+function tags(){
+  const r=solve(S.V,S.on,S.ok),bn=S.view==='bench',mt=!!$('#t-meter');document.body.dataset.view=S.view;
+  $('#gauges').hidden=$('#back').hidden=!bn;$('#gV').textContent=S.V+' V';$('#gI').textContent=Math.round(r.I*1000)+' mA';$('#gP').textContent=r.P.toFixed(2)+' W';
+  for(const t of TAGS){const e=t.el,id=t.id;t.show=t.view===S.view;let txt=id,cls='tag',dis=false;
+    if(id==='lamp'){txt=S.ok?'Reading lamp':'Broken lamp';cls+=S.ok?'':' go'}
+    else if(id==='radio')txt='Radio';else if(id==='clock')txt='Clock';
+    else if(id.length===1){const v=S.seen[id];t.show&&=mt;txt=v==null?id:`${id}: ${v} V`;cls+=v==null?' go':v?' hot':' cold'}
+    else if(id==='sw'){txt=S.on?'Switch: on':'Switch: off';cls+=['switch','off','power'].includes(S.step)?' go':''}
+    else{txt={pack:S.V+' V battery pack',wire:S.snapped?'Snapped':'Wire',bulb:'Bulb'}[id];dis=S.step!=='blame';if(id==='wire')t.show&&=S.step==='blame'||S.snapped}
+    e.textContent=txt;e.className=cls;e.disabled=dis}}
+
+/* ---------- camera and loop ---------- */
+const VIEW={room:{at:V3(-.25,1.95,-.2),pitch:.44,hw:5.75,hh:3.75},bench:{at:bench.position.clone().add(V3(0,.05,0)),pitch:.98,hw:1.88,hh:1.42}};
+let open=0,g=0,yaw=0,tilt=0,fitT=1,swapT=1,flow=0,leadKey='',free=null,last=performance.now();
+const measureFree=()=>{const W=innerWidth,H=innerHeight,d=$('#dock').getBoundingClientRect(),top=$('header').getBoundingClientRect().bottom,narrow=W<=820;
+  return narrow?{x:0,y:top,w:W,h:Math.max(120,d.top-top)}:{x:0,y:top-20,w:d.left,h:H-top+10-($('#tray').childElementCount?110:0)}};
+const size=()=>{gl.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;free=null};
+addEventListener('resize',size);size();
+const p=V3(),q=V3(),lampLocal=V3(),shown=REST.clone(),want=V3();
+function frame(now){
+  requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;const k=calm?1:1-Math.exp(-dt*6);
+  open=calm?+(S.view==='bench'):clamp(open+(S.view==='bench'?dt:-dt)/1.15);const o=ease(open);
+  const r=solve(S.V,S.on,S.ok),lv=r.P/.6;g+=(lv-g)*(calm?1:1-Math.exp(-dt*(lv>g?4:9)));
+  document.documentElement.style.setProperty('--lamp',Math.sqrt(g).toFixed(3));
+
+  // parts travel between the lamp and the mat
+  bench.updateMatrixWorld();lamp.getWorldPosition(p);lampLocal.copy(bench.worldToLocal(p));
+  flat.visible=o>.01;flat.position.copy(lampLocal).multiplyScalar(1-o);flat.scale.setScalar(Math.max(.02,o));
+  [[pack,.1,.12],[sw,.2,.12],[bulb,0,1]].forEach(([b,d,s])=>{const t=ease(clamp((open-d)/(1-d-.1)));b.position.set(mix(lampLocal.x,b.home.x,t),mix(lampLocal.y+(b===bulb?1.35:.2),0,t)+Math.sin(t*Math.PI)*1.1,mix(lampLocal.z,b.home.z,t));b.scale.setScalar(mix(s,1,t));b.visible=b===bulb||t>.02});
+  shade.position.y=o*.5;shade.rotation.z=o*.12;
+  swapT=clamp(swapT+dt/.4);pack.position.y+=Math.sin(swapT*Math.PI)*.5;cells.forEach((c,i)=>c.visible=(swapT<.5?S.V===3:S.V===6)||i===1||i===2);
+  lever.rotation.z+=((S.on?-.2:.2)-lever.rotation.z)*(calm?1:1-Math.exp(-dt*22));
+  fitT=clamp(fitT+dt/.6);w2.visible=!S.snapped;w2.position.y=(1-ease(fitT))*1.4;snapped.visible=S.snapped;
+
+  // meter probe and its lead
+  const useMeter=!!$('#t-meter');want.copy(S.probe?POST[S.probe]:REST);if(S.probe)want.y=.27;shown.lerp(want,calm?1:1-Math.exp(-dt*11));wand.position.copy(shown);if(S.probe)wand.position.y+=Math.min(.6,shown.distanceTo(want)*.5);
+  wand.visible=lead.visible=useMeter;const key=wand.position.toArray().map(n=>n.toFixed(2)).join();
+  if(useMeter&&key!==leadKey){leadKey=key;flat.updateMatrixWorld();wand.end.getWorldPosition(p);flat.worldToLocal(p);const e=p.clone();lead.geometry.dispose();lead.geometry=new T.TubeGeometry(new T.CatmullRomCurve3([V3(.3,.15,1.2),V3(.75,.1,1.42),V3(mix(1.2,e.x,.5),.35,mix(1.3,e.z,.35)),e]),28,.035,8)}
+
+  // current
+  dots.visible=r.I>0&&fitT===1;if(dots.visible){if(!calm)flow+=dt*r.I*11;for(let i=0;i<N;i++){let s=(flow+i*LEN/N)%LEN;for(const c of loop){if(s<=c.l){c.c.getPointAt(clamp(s/c.l),tmp.position);break}s-=c.l}tmp.updateMatrix();dots.setMatrixAt(i,tmp.matrix)}dots.instanceMatrix.needsUpdate=true}
+
+  // light: everything follows the bulb's power
+  hotMat.emissiveIntensity=g*9;glass.material.emissiveIntensity=g*1.5;glow.material.opacity=Math.min(1,Math.sqrt(g)*.9);glow.scale.setScalar(mix(2.6,5.2,g)*mix(.8,1,o));
+  shadeMat.emissiveIntensity=g*1.05*(1-o);glow.getWorldPosition(bulbLight.position);
+  bulbLight.intensity=g*mix(17,2.6,o);bounce.intensity=g*mix(15,9,o);
+  hemi.intensity=mix(.95,.5,o)+g*.5;fill.intensity=mix(.6,.18,o)+g*.35;moon.intensity=mix(430,170,o)*(1-g*.55);
+  work.intensity=o*mix(62,34,g);work.position.copy(bench.position).add(q.set(-1.2,5.2,1.6));work.target.position.copy(bench.position);
+
+  // cat
+  const awake=g>.5;eyesOpen.visible=awake;eyesShut.visible=!awake;head.position.y+=((awake?.46:.3)-head.position.y)*k*.6;head.rotation.y+=((awake?.35:0)-head.rotation.y)*k*.6;if(!calm){cat.scale.y=1+Math.sin(now/900)*.012;tail.rotation.y=awake?Math.sin(now/420)*.22:0}
+
+  // camera frames whatever space the card leaves free
+  const f=measureFree();if(!free||calm)free=f;else for(const n in f)free[n]+=(f[n]-free[n])*k;
+  const W=innerWidth,Hh=innerHeight,a=VIEW.room,b=VIEW.bench,t=Math.tan(cam.fov*Math.PI/360),dist=v=>Math.max(v.hw*Hh/(free.w*t),v.hh*Hh/(free.h*t));
+  const D=mix(dist(a),dist(b),o),pt=clamp(mix(a.pitch,b.pitch,o)+tilt,.15,1.35),yw=YAW+yaw;p.lerpVectors(a.at,b.at,o);
+  cam.position.set(p.x+Math.sin(yw)*Math.cos(pt)*D,p.y+Math.sin(pt)*D,p.z+Math.cos(yw)*Math.cos(pt)*D);cam.lookAt(p);
+  cam.setViewOffset(W,Hh,W/2-(free.x+free.w/2),Hh/2-(free.y+free.h/2),W,Hh);cam.updateMatrixWorld();
+  $('#tray').style.left=W>820?free.w/2+'px':'';
+
+  scene.updateMatrixWorld();
+  for(const n of TAGS){const vis=n.show&&(n.view==='bench'?o>.93:o<.07);n.el.hidden=!vis;if(vis){p.copy(n.at).applyMatrix4(n.obj.matrixWorld).project(cam);const w=n.el.offsetWidth/2;n.el.style.transform=`translate(${clamp((p.x+1)/2*W,w+6,W-w-6)}px,${(1-p.y)/2*Hh}px) translate(-50%,-50%)`}}
+  gl.render(scene,cam)}
+
+/* ---------- pointer: drag to look around, tap to touch ---------- */
+const ray=new T.Raycaster(),c=gl.domElement;let down=null;
+c.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,yaw,tilt,moved:false};c.setPointerCapture(e.pointerId)});
+c.addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.hypot(dx,dy)>6)down.moved=true;if(down.moved){yaw=clamp(down.yaw-dx*.004,-.5,.5);tilt=clamp(down.tilt+dy*.003,-.25,.35)}});
+c.addEventListener('pointercancel',()=>down=null);
+c.addEventListener('pointerup',e=>{const d=down;down=null;if(!d||d.moved)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
+  const hit=ray.intersectObjects([room,bench],true).find(h=>{for(let n=h.object;n;n=n.parent)if(!n.visible)return false;return true});for(let n=hit?.object;n;n=n.parent)if(n.act){n.act();break}});
+lamp.act=()=>S.view==='room'&&openLamp();pack.act=()=>blame('pack');bulb.act=()=>S.view==='room'?openLamp():blame('bulb');w2.act=()=>blame('wire');
+
+$('#back').onclick=closeLamp;
+$('#reset').onclick=()=>{fresh();showLcd(null);yaw=tilt=0;go('start')};
+$('#sound').onclick=e=>{sound=!sound;e.target.textContent=sound?'Sound on':'Sound off';e.target.setAttribute('aria-pressed',sound)};
+go('start');requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
