@@ -1,0 +1,69 @@
+import { expect, test } from 'vitest';
+import { canPlace, lift, place, post, press, resetFuse, settle, swap, turn, withSwitches, type Board, type Part } from './board';
+
+const empty: Board = { placed: [], fuse: 'ok' };
+const pack: Part = { id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 };
+const wire = (id: string, fault?: 'open'): Part => ({ id, name: 'Wire', kind: 'wire', ...(fault && { fault }) });
+const bulb: Part = { id: 'bulb', name: 'Bulb', kind: 'bulb', ohms: 60 };
+const sw: Part = { id: 'sw', name: 'Switch', kind: 'switch', on: false };
+const P = post(1, 0), N = post(2, 0), X = post(1, 1), Y = post(2, 1);
+// pack P-N, switch P-X, bulb X-Y, wire Y-N
+const loop = place(place(place(place(empty, pack, P, N), sw, P, X), bulb, X, Y), wire('w'), Y, N);
+const bulbAmps = (b: Board) => settle(b).reading!.amps('bulb');
+
+test('placing rules', () => {
+  expect(canPlace(empty, bulb, P, P)).toBe('same-post');
+  expect(canPlace(empty, bulb, post(0, 0), post(0, 2))).toBe('too-far');
+  expect(canPlace(empty, bulb, post(0, 0), post(1, 1))).toBe('too-far');
+  expect(canPlace(empty, wire('w'), post(0, 0), post(3, 4))).toBe('ok');
+  expect(canPlace(loop, { ...bulb, id: 'b2' }, Y, X)).toBe('taken');
+  expect(canPlace(loop, wire('w2'), X, Y)).toBe('ok');       // a wire may bridge a part
+  expect(canPlace(loop, wire('w2'), N, Y)).toBe('taken');    // but not lie on another wire
+  expect(() => place(empty, bulb, P, P)).toThrow();
+});
+
+test('switch opens and closes the loop', () => {
+  expect(bulbAmps(loop)).toBeCloseTo(0, 6);
+  expect(bulbAmps(press(loop, 'sw'))).toBeCloseTo(0.0998, 3);
+  expect(bulbAmps(withSwitches(loop, true))).toBeCloseTo(0.0998, 3);
+});
+
+test('a fault travels with its part, and swapping cures it', () => {
+  const bad = swap(withSwitches(loop, true), 'w', wire('bad', 'open'));
+  expect(bulbAmps(bad)).toBeCloseTo(0, 6);
+  expect(bulbAmps(place(lift(bad, 'bad'), wire('bad', 'open'), N, Y))).toBeCloseTo(0, 6);
+  expect(bulbAmps(swap(bad, 'bad', wire('new')))).toBeCloseTo(0.0998, 3);
+});
+
+test('turning the pack round moves its minus side', () => {
+  const r = settle(turn(withSwitches(loop, true), 'pack')).reading!;
+  expect(r.volts(P)).toBe(0);
+  expect(r.volts(N)).toBeCloseTo(5.99, 2);
+});
+
+test('a short pops the fuse, even with the switch off, and again after a reset', () => {
+  const first = settle(place(loop, wire('short'), P, N));
+  expect(first.popped).toBe(true);
+  expect(first.board.fuse).toBe('popped');
+  expect(first.reading!.volts(P)).toBe(0);
+  expect(settle(first.board).popped).toBe(false);            // already popped: nothing new happens
+  expect(settle(resetFuse(first.board)).popped).toBe(true);
+  expect(settle(resetFuse(lift(first.board, 'short'))).popped).toBe(false);
+});
+
+test('an unsolvable circuit is reported, not hidden', () => {
+  expect(settle(loop, () => null).reading).toBeNull();
+});
+
+test('boards are never changed in place', () => {
+  const before = JSON.stringify(loop);
+  press(loop, 'sw'); lift(loop, 'bulb'); turn(loop, 'pack'); settle(place(loop, wire('short'), P, N));
+  expect(JSON.stringify(loop)).toBe(before);
+});
+
+test('two mismatched packs side by side pop the fuse, whichever came first', () => {
+  const small: Part = { id: 'small', name: '3 V pack', kind: 'pack', volts: 3 };
+  const link = (b: Board) => place(place(b, wire('l1'), P, X), wire('l2'), N, Y);
+  expect(settle(link(place(place(empty, pack, P, N), small, X, Y))).popped).toBe(true);
+  expect(settle(link(place(place(empty, small, P, N), pack, X, Y))).popped).toBe(true);
+});
