@@ -35,6 +35,7 @@ export function createTags(view: MatView, tap: (spot: Spot) => void, send: (a: A
   }
 
   function show(g: Game, h: Hands) {
+    const active = document.activeElement, had = [...parts.values()].find(t => t.root.contains(active));
     layer.classList.toggle('placing', !!h.holding);
     for (const { p, main, pill } of posts) {
       const label = g.gadget.labels[p], volts = g.shown[p], reading = volts === undefined ? '' : `${showVolts(volts)} V`;
@@ -68,6 +69,12 @@ export function createTags(view: MatView, tap: (spot: Spot) => void, send: (a: A
       tag.root.classList.toggle('told', !!part.fault && g.did.has('blamed'));
       if (part.kind !== 'switch') tag.tools.hidden = h.selected !== part.id;
       else if (h.holding) tag.tools.hidden = true;
+    }
+    // if the button they were on has gone, move to whatever is there now rather than losing their place
+    if (had && active && (!active.isConnected || active.closest('[hidden]'))) {
+      const { part, a, b } = had.placed;
+      const now = parts.get(part.id) ?? [...parts.values()].find(t => t.placed.a === a && t.placed.b === b);
+      (now?.main ?? posts.find(p => p.p === a)!.main).focus({ preventScroll: true });
     }
     follow();
   }

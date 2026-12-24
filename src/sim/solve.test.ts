@@ -66,3 +66,9 @@ test('awkward circuits give plain zeros, never errors', () => {
 test('a short is a large current, not a failure', () => {
   expect(run(pack(6), wire('w', 'P', 'N')).amps('pack')).toBeGreaterThan(50);
 });
+
+test('a circuit not joined to the meter reads 0, but still carries its own current', () => {
+  const s = run(pack(6), { ...pack(3, 'X', 'Y'), id: 'other' }, r('bulb', 'X', 'Y', 60));
+  expect(s.volts('X')).toBe(0); expect(s.volts('Y')).toBe(0);
+  mA(s.amps('bulb'), 50); mA(s.amps('other'), 50);
+});

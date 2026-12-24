@@ -1,6 +1,6 @@
 // The reading lamp: its parts, its hidden fault and its story.
-import { showVolts, type Action, type Gadget, type Game, type Spare } from '../game/game';
-import { post, settle, withSwitches, type Board, type Part } from '../mat/board';
+import { bulbWatts, showVolts, type Action, type Gadget, type Game, type Spare } from '../game/game';
+import { canPlace, place, post, settle, swap, withSwitches, type Board, type Part } from '../mat/board';
 
 const A = post(0, 1), B = post(0, 2), C = post(1, 4), D = post(2, 4);
 const PLUS = post(1, 0), MINUS = post(2, 0);
@@ -14,7 +14,21 @@ const lit = (board: Board): boolean => {
 const fixed = (board: Board): boolean => lit(withSwitches(board, true)) && !lit(withSwitches(board, false));
 const onMat = (g: Game, id: string) => g.board.placed.some(p => p.part.id === id);
 const switchOn = (g: Game) => g.board.placed.some(p => p.part.kind === 'switch' && p.part.on);
-const litOnSmallPack = (g: Game) => lit(g.board) && g.board.placed.some(p => p.part.kind === 'pack' && p.part.volts === 3);
+const lying = (board: Board, id: string, a: string, b: string) => board.placed.some(p => p.part.id === id && p.a === a && p.b === b);
+/** Every part where it was at the start, and nothing added. Only the switch may have changed. */
+const asFound = (board: Board) => board.placed.length === lamp.start.length && lamp.start.every(s => lying(board, s.part.id, s.a, s.b));
+/** The 3 V pack has to be the one doing the work, not just lying on the mat. */
+const litOnSmallPack = (g: Game) => {
+  const working = g.board.placed.flatMap(({ part }) => (part.kind === 'pack' && Math.abs(g.reading?.amps(part.id) ?? 0) > 0.001 ? [part.volts] : []));
+  return lit(g.board) && working.length === 1 && working[0] === 3;
+};
+
+/** What would finish the repair from here, so the instructions always fit the mat. */
+function repair(g: Game): 'swap' | 'join' | 'muddled' {
+  const wire: Part = { id: 'imagined', name: 'Wire', kind: 'wire' };
+  if (onMat(g, 'old-wire')) return fixed(swap(g.board, 'old-wire', wire)) ? 'swap' : 'muddled';
+  return canPlace(g.board, wire, B, C) === 'ok' && fixed(place(g.board, wire, B, C)) ? 'join' : 'muddled';
+}
 
 // Not crypto.randomUUID(): browsers hide it when a phone opens the dev server over the home network.
 type Fresh = Part extends infer P ? (P extends Part ? Omit<P, 'id'> : never) : never;
@@ -43,9 +57,12 @@ export const lamp: Gadget = {
   ],
   lit,
   fixed,
-  warmth: g => {
-    const watts = g.board.placed.reduce((sum, { part }) => sum + (part.kind === 'bulb' ? (g.reading?.amps(part.id) ?? 0) ** 2 * part.ohms : 0), 0);
-    return Math.min(1, watts / FULL_POWER);
+  warmth: g => Math.min(1, bulbWatts(g) / FULL_POWER),
+  notice: g => {
+    const { [A]: a, [B]: b, [C]: c, [D]: d } = g.shown;
+    const live = (v?: number) => v !== undefined && v > 0.5, dead = (v?: number) => v !== undefined && Math.abs(v) < 0.05;
+    if (!live(b) || !dead(c) || !lying(g.board, 'old-wire', B, C)) return [];
+    return live(a) && dead(d) ? ['found', 'traced'] : ['found'];
   },
   steps: [
     {
@@ -57,21 +74,23 @@ export const lamp: Gadget = {
     },
     {
       id: 'measure',
-      title: 'Nothing. So where does the push stop?',
-      body: "Something is broken where you can't see it. Your meter reads **voltage**: how hard the battery is pushing at one spot. Touch it to A, B, C and D.",
+      title: g => (lit(g.board) ? "It lights, but the switch doesn't work" : 'Nothing. So where does the push stop?'),
+      body: g => (lit(g.board)
+        ? 'The push has found a way round the switch. Take that way round off the mat, then find out why the switch alone was not enough.'
+        : "Something is broken where you can't see it. Your meter reads **voltage**: how hard the battery is pushing at one spot. Touch it to A, B, C and D."),
       hints: ['Start at A and follow the wire round.', 'With the switch on, tap A, B, C and D.'],
-      done: g => ['A', 'B', 'C', 'D'].every(l => g.did.has(`measured:${l}`)),
+      done: g => g.did.has('traced') || (g.did.has('found') && fixed(g.board)),
     },
     {
       id: 'blame',
-      title: 'B has 6 V. C has nothing.',
-      body: 'The push gets as far as B, then disappears before C. Which piece is to blame?',
+      title: 'The push reached B, but not C',
+      body: 'It got as far as B, then disappeared before C. Which piece is to blame?',
       hints: ['Which piece sits between B and C?', "It's the wire from B to C."],
       choices: [
-        { label: 'Battery pack', reply: "Not the battery. A reads 6 V, so it's pushing just fine." },
-        { label: 'Switch', reply: 'Not the switch. The push goes in at A and comes out at B.' },
+        { label: 'Battery pack', reply: 'Not the battery. Its push reached A just fine.' },
+        { label: 'Switch', reply: 'Not the switch. The push went in at A and came out at B.' },
         { label: 'Wire from B to C', did: 'blamed' },
-        { label: 'Bulb', reply: 'The bulb might be fine. C reads 0 V, so no push has reached it yet.' },
+        { label: 'Bulb', reply: 'The bulb might be fine. C read 0 V, so no push had reached it.' },
       ],
       done: g => g.did.has('blamed') || !onMat(g, 'old-wire'),
     },
@@ -85,8 +104,16 @@ export const lamp: Gadget = {
     {
       id: 'mend',
       title: 'Fit a new wire',
-      body: 'Take a new wire from the tray, then tap the old one to swap them.',
-      hints: ['The tray has everything you need.', 'Tap New wire, then tap the old wire.'],
+      body: g => ({
+        swap: 'Take a new wire from the tray, then tap the old one to swap them.',
+        join: 'Take a new wire from the tray, then tap B and C to join them.',
+        muddled: "Something else has moved as well, so a new wire alone won't do it. Make one loop again: battery, switch, wire, bulb and back. Or press Start over.",
+      })[repair(g)],
+      hints: ['The tray has everything you need.', g => ({
+        swap: 'Tap New wire, then tap the old wire.',
+        join: 'Tap New wire, then tap B, then C.',
+        muddled: 'Press Start over to put everything back where it was.',
+      })[repair(g)]],
       done: g => fixed(g.board),
     },
     {
@@ -134,7 +161,9 @@ export const lamp: Gadget = {
     {
       id: 'end',
       title: 'The lamp works again',
-      body: "You found the fault by measuring, not guessing. That's how real repairs go: follow the push until it stops.",
+      body: g => (g.did.has('found')
+        ? "You found the fault by measuring, not guessing. That's how real repairs go: follow the push until it stops."
+        : 'You got it going again. Next time, try finding the fault with the meter first: follow the push until it stops.'),
       hints: ['Try both packs and compare.', PICK],
       choices: [{ label: 'Break it again', again: true }],
       done: () => false,
@@ -145,28 +174,41 @@ export const lamp: Gadget = {
     title: 'That fixed it. How did you know?',
     body: 'The lamp works, and it counts. To see how you could have been sure, put the old wire back and measure B and C.',
     hints: ['Follow the yellow marks all the way round.', PICK],
-    choices: [{ label: 'Carry on', did: 'carry-on' }, { label: 'Let me see', again: true }],
-    done: g => g.did.has('carry-on'),
+    choices: [{ label: 'Carry on', did: 'early-seen' }, { label: 'Let me see', again: true }],
+    done: g => g.did.has('early-seen'),
   },
   remark,
 };
 
 function remark(g: Game, action: Action): string | null {
-  if (lit(withSwitches(g.board, false))) return "It lights, but the switch can't turn it off any more. The push has found a way round it.";
-  if (['lift', 'swap', 'turn'].includes(action.type) && g.before && lit(g.before.board))
+  if (action.type === 'measure') return aboutReading(g, action.post);
+  if (lit(withSwitches(g.board, false)))
+    return g.board.placed.some(p => p.part.kind === 'switch')
+      ? "It lights, but the switch can't turn it off any more. The push has found a way round it."
+      : "It lights, but there's no switch to turn it off.";
+  const was = g.before?.board;
+  if (['lift', 'swap', 'turn'].includes(action.type) && was && lit(was) && !lit(withSwitches(was, false)))
     return "That works, but switch off first next time. It's a good habit for any repair.";
-  if (action.type !== 'measure') return null;
+  return null;
+}
 
+/** Only explains a reading when the explanation is certain to be true. Otherwise it just says the number. */
+function aboutReading(g: Game, at: string): string {
+  const packs = g.board.placed.filter(p => p.part.kind === 'pack').length;
   if (g.board.fuse === 'popped') return 'Nothing anywhere: the fuse has popped.';
-  if (!g.board.placed.some(p => p.part.kind === 'pack')) return "Nothing anywhere: there's no battery.";
-  const label = lamp.labels[action.post], volts = showVolts(g.shown[action.post] ?? 0);
-  if (label && volts === '0.0' && !switchOn(g)) return '0 V, but the switch is off, so no push gets past it. Turn it on and try again.';
-  const expected: Record<string, [string, string]> = {
-    A: ['6.0', '6 V at A. The battery is pushing.'],
-    B: ['6.0', '6 V at B. The switch lets it through.'],
-    C: ['0.0', '0 V at C. No push here.'],
-    D: ['0.0', '0 V at D. This side goes back to the battery, so 0 is right.'],
-  };
-  const known = label && onMat(g, 'old-wire') ? expected[label] : undefined;
-  return known && known[0] === volts ? known[1] : `${volts} V here.`;
+  if (packs === 0) return "Nothing anywhere: there's no battery.";
+  const now = g.shown[at] ?? 0, volts = showVolts(now), label = lamp.labels[at];
+  const withSwitchOn = settle(withSwitches(g.board, true)).reading?.volts(at) ?? 0;
+  if (volts === '0.0' && showVolts(withSwitchOn) !== '0.0') return '0 V, but the switch is off, so no push gets past it. Turn it on and try again.';
+  if (label && asFound(g.board)) {
+    return {
+      A: '6 V at A. The battery is pushing.',
+      B: '6 V at B. The switch lets it through.',
+      C: '0 V at C. No push here.',
+      D: '0 V at D. This side goes back to the battery, so 0 is right.',
+    }[label]!;
+  }
+  if (packs > 1) return `${volts} V here, measured from the battery that the black lead is clipped to.`;
+  const stuck = g.stepId === 'measure' && Object.keys(lamp.labels).every(p => p in g.shown) && !g.did.has('traced');
+  return stuck ? `${volts} V here. That isn't how the lamp was when you found it: something has moved. Put it back, or press Start over.` : `${volts} V here.`;
 }

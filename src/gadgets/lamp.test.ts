@@ -20,7 +20,7 @@ test('the whole story, start to finish', () => {
   g = run(g, at(A), at(B), at(C)); expect(g.stepId).toBe('measure');
   expect([A, B, C].map(p => showVolts(g.shown[p]!))).toEqual(['6.0', '6.0', '0.0']);
   g = play(g, at(D)); expect(g.stepId).toBe('blame');
-  g = choose(g, 'Bulb'); expect(g.stepId).toBe('blame'); expect(g.say).toContain('C reads 0 V'); expect(g.event).toBe('wrong');
+  g = choose(g, 'Bulb'); expect(g.stepId).toBe('blame'); expect(g.say).toContain('C read 0 V'); expect(g.event).toBe('wrong');
   g = choose(g, 'Wire from B to C'); expect(g.stepId).toBe('off');
   g = play(g, press); expect(g.stepId).toBe('mend');
   g = play(g, newWire()); expect(g.stepId).toBe('power');
@@ -37,7 +37,8 @@ test('the whole story, start to finish', () => {
 test('fixing it before measuring counts, and the card catches up', () => {
   let g = run(start(lamp), newWire(), press);
   expect(lamp.fixed(g.board)).toBe(true); expect(g.stepId).toBe('early');
-  g = choose(g, 'Carry on'); expect(g.stepId).toBe('guess');
+  g = choose(g, 'Carry on'); expect(g.stepId).toBe('works'); // so nobody misses what current is
+  g = choose(g, 'What if I change the battery?'); expect(g.stepId).toBe('guess');
 });
 
 test('the old wire goes to one side and can go back, still broken', () => {
@@ -64,7 +65,7 @@ test('rebuilt somewhere else on the grid, it still counts', () => {
 test('measuring with no battery or a popped fuse reads 0.0 and is not progress', () => {
   const noPack = run(start(lamp), press, { type: 'lift', id: 'pack' }, at(A));
   expect(showVolts(noPack.shown[A]!)).toBe('0.0'); expect(noPack.say).toContain('no battery');
-  expect(noPack.did.has('measured:A')).toBe(false);
+  expect(run(noPack, at(A), at(B), at(C), at(D)).stepId).toBe('measure');
   const shorted = play(start(lamp), { type: 'place', part: spare('wire'), a: post(1, 0), b: post(2, 0) });
   expect(shorted.event).toBe('fuse'); expect(shorted.say).toContain('The fuse popped');
   const after = play(shorted, at(A));
@@ -75,7 +76,7 @@ test('measuring with no battery or a popped fuse reads 0.0 and is not progress',
 
 test('measuring with the switch off explains itself and does not count', () => {
   const g = run(start(lamp), press, press, at(B));
-  expect(g.say).toContain('the switch is off'); expect(g.did.has('measured:B')).toBe(false);
+  expect(g.say).toContain('the switch is off'); expect(run(g, at(A), at(C), at(D)).stepId).toBe('measure');
 });
 
 test('changing the circuit clears old readings', () => {

@@ -19,7 +19,10 @@ export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
     case 'ok': return act({ type: 'place', part: holding, a: first, b: at });
     case 'same-post': return only({ ...hands, first: null });
     case 'too-far': return only({ ...hands, first: null }, 'That part only reaches the next post along. A wire can go further.');
-    case 'taken': return only({ ...hands, first: null }, "There's already one between those posts. Tap it to swap them.");
+    case 'taken': {
+      const same = game.board.placed.some(p => p.part.kind === holding.kind && [p.a, p.b].includes(first) && [p.a, p.b].includes(at));
+      return only({ ...hands, first: null }, same ? "There's already one between those posts. Tap it to swap them." : "There's already a part between those posts. Lift it off first.");
+    }
   }
 }
 
@@ -31,4 +34,11 @@ export function tapPart(game: Game, hands: Hands, id: string): Tap {
   }
   if (kind === 'switch') return act({ type: 'press', id });
   return only({ ...emptyHands, selected: hands.selected === id ? null : id });
+}
+
+const EMPTIES: Action['type'][] = ['place', 'swap', 'lift', 'turn', 'undo', 'again'];
+/** What's still in hand after an action. Asking for help or answering a question shouldn't take a part away. */
+export function handsAfter(hands: Hands, action: Action, game: Game): Hands {
+  const backOnMat = game.board.placed.some(p => p.part.id === hands.holding?.id);
+  return EMPTIES.includes(action.type) || backOnMat ? emptyHands : { ...hands, selected: null };
 }

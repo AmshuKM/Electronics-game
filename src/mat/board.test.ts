@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { canPlace, lift, place, post, press, resetFuse, settle, swap, turn, withSwitches, type Board, type Part } from './board';
+import { canPlace, crossesFromA, lift, place, post, press, resetFuse, settle, swap, turn, withSwitches, type Board, type Part } from './board';
 
 const empty: Board = { placed: [], fuse: 'ok' };
 const pack: Part = { id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 };
@@ -66,4 +66,11 @@ test('two mismatched packs side by side pop the fuse, whichever came first', () 
   const link = (b: Board) => place(place(b, wire('l1'), P, X), wire('l2'), N, Y);
   expect(settle(link(place(place(empty, pack, P, N), small, X, Y))).popped).toBe(true);
   expect(settle(link(place(place(empty, small, P, N), pack, X, Y))).popped).toBe(true);
+});
+
+test('current crosses a pack from minus to plus, unless it is being pushed backwards', () => {
+  expect(crossesFromA(bulb, 0.1)).toBe(true);
+  expect(crossesFromA(bulb, -0.1)).toBe(false);
+  expect(crossesFromA(pack, 0.1)).toBe(false);
+  expect(crossesFromA(pack, -0.1)).toBe(true);
 });

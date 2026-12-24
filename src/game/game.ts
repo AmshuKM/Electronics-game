@@ -8,9 +8,10 @@ export type Action =
   | { type: 'stuck' } | { type: 'reset-fuse' } | { type: 'undo' } | { type: 'again' };
 export type GameEvent = 'press' | 'place' | 'lift' | 'probe' | 'fuse' | 'lit' | 'wrong';
 
-type Text = string | ((g: Game) => string);
+export type Text = string | ((g: Game) => string);
+export const read = (text: Text, g: Game): string => (typeof text === 'function' ? text(g) : text);
 export interface Choice { label: string; did?: string; reply?: string; again?: true }
-export interface Step { id: string; title: Text; body: Text; hints: [string, string]; choices?: Choice[]; done(g: Game): boolean }
+export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
 export interface Spare { id: string; label: string; make(): Part }
 
 /** A gadget is a description: its parts, its fault, its spares and its story. */
@@ -24,6 +25,8 @@ export interface Gadget {
   fixed(board: Board): boolean;
   lit(board: Board): boolean;
   warmth(g: Game): number;
+  /** Things worth remembering about what the learner has just seen. "found" means they've located the fault. */
+  notice(g: Game): string[];
   remark(g: Game, action: Action): string | null;
 }
 
@@ -34,6 +37,7 @@ export interface Game {
   before: { board: Board; aside: Part[] } | null;
   reading: Reading | null;
   shown: Record<PostId, number>;
+  probe: PostId | null; // the last post measured, while its reading still stands
   did: ReadonlySet<string>;
   stepId: string;
   say: string;
@@ -42,12 +46,13 @@ export interface Game {
 }
 
 const FUSE_POPPED = "The fuse popped. Something let the battery's push straight round with nothing to slow it down. Take that away, then press the fuse.";
+const FUSE_AGAIN = "It popped again. Whatever lets the push straight round is still on the mat. Take that away first.";
 const UNSOLVED = "The mat can't work this circuit out, so it's gone quiet. Undo your last change and try another way.";
 
 export function start(gadget: Gadget): Game {
   const board: Board = { placed: gadget.start, fuse: 'ok' };
   return {
-    gadget, board, aside: [], before: null, reading: settle(board).reading, shown: {},
+    gadget, board, aside: [], before: null, reading: settle(board).reading, shown: {}, probe: null,
     did: new Set(), stepId: gadget.steps[0]!.id, say: '', hint: 0, event: null,
   };
 }
@@ -69,7 +74,10 @@ export function play(game: Game, action: Action): Game {
     case 'lift': return finish(change(g, lift(g.board, action.id), 'lift', withOff(g, action.id)), action);
     case 'place': return finish(change(g, place(g.board, action.part, action.a, action.b), 'place', without(g.aside, action.part)), action);
     case 'swap': return finish(change(g, swap(g.board, action.id, action.part), 'place', without(withOff(g, action.id), action.part)), action);
-    case 'reset-fuse': return finish(change(g, resetFuse(g.board), 'press'), action);
+    case 'reset-fuse': {
+      const next = change(g, resetFuse(g.board), 'press');
+      return finish(next.board.fuse === 'popped' ? { ...next, say: FUSE_AGAIN } : next, action);
+    }
     case 'undo': return g.before ? finish({ ...change(g, g.before.board, 'place', g.before.aside), before: null }, action) : game;
     case 'measure': return finish(measure(g, action.post), action);
     case 'choose':
@@ -77,7 +85,7 @@ export function play(game: Game, action: Action): Game {
       return finish(choice.did ? did(g, choice.did) : { ...g, say: choice.reply ?? '', event: 'wrong' }, action);
     case 'stuck': {
       const hint = g.hint === 0 ? 1 : 2;
-      return finish({ ...g, hint, say: stepOf(g).hints[hint - 1]! }, action);
+      return finish({ ...g, hint, say: read(stepOf(g).hints[hint - 1]!, g) }, action);
     }
   }
 }
@@ -96,7 +104,7 @@ function change(g: Game, board: Board, event: GameEvent, aside = g.aside): Game 
   const settled = settle(board);
   const lights = !g.gadget.lit(g.board) && g.gadget.lit(settled.board);
   return {
-    ...g, aside, board: settled.board, reading: settled.reading, shown: {},
+    ...g, aside, board: settled.board, reading: settled.reading, shown: {}, probe: null,
     before: { board: g.board, aside: g.aside },
     event: settled.popped ? 'fuse' : lights ? 'lit' : event,
     say: settled.popped ? FUSE_POPPED : '',
@@ -104,31 +112,49 @@ function change(g: Game, board: Board, event: GameEvent, aside = g.aside): Game 
 }
 
 function measure(g: Game, at: PostId): Game {
-  if (!g.reading) return g;
-  const next: Game = { ...g, shown: { ...g.shown, [at]: g.reading.volts(at) }, event: 'probe' };
-  const label = g.gadget.labels[at];
-  const live = g.board.fuse === 'ok' && g.board.placed.some(p => p.part.kind === 'pack') && g.board.placed.some(p => p.part.kind === 'switch' && p.part.on);
-  return label && live ? did(next, `measured:${label}`) : next;
+  return g.reading ? { ...g, shown: { ...g.shown, [at]: g.reading.volts(at) }, probe: at, event: 'probe' } : g;
 }
 
 /** Moves the story on, then decides what to say. */
 function finish(g: Game, action: Action): Game {
-  const next = advance(g);
+  const next = advance(g.gadget.notice(g).reduce((now, fact) => did(now, fact), g));
   const say = !next.reading ? UNSOLVED : next.say || next.gadget.remark(next, action) || '';
   return { ...next, say, hint: next.stepId === g.stepId ? next.hint : 0 };
 }
 
+/**
+ * Until the gadget has been mended and seen working, the card follows the mat, so it may step back.
+ * From "works" onwards it only moves forwards.
+ */
 function advance(g: Game): Game {
   const { steps, early, lit, fixed } = g.gadget;
   const works = steps.findIndex(s => s.id === 'works');
   let i = steps.findIndex(s => s.id === g.stepId);
-  if (i < 0) {
-    if (!early.done(g)) return g;
-    i = works;
+  if (i < works) {
+    const isEarly = g.stepId === early.id;
+    if (isEarly && early.done(g)) i = works;
+    else {
+      if (!g.did.has('found') && fixed(g.board) && (isEarly || lit(g.board))) return { ...g, stepId: early.id };
+      i = 0;
+      while (i < works && steps[i]!.done(g)) i++;
+    }
   }
-  while (i < steps.length - 1 && steps[i]!.done(g)) i++;
-  const beforeFound = i < works && !g.did.has('blamed') && lit(g.board) && fixed(g.board);
-  return { ...g, stepId: beforeFound ? early.id : steps[i]!.id };
+  while (i >= works && i < steps.length - 1 && steps[i]!.done(g)) i++;
+  return { ...g, stepId: steps[i]!.id };
+}
+
+export const bulbWatts = (g: Game): number =>
+  g.board.placed.reduce((sum, { part }) => sum + (part.kind === 'bulb' ? (g.reading?.amps(part.id) ?? 0) ** 2 * part.ohms : 0), 0);
+
+/** The numbers along the top. Current is the most flowing anywhere, so extra packs can't hide it. */
+export function readouts(g: Game): { battery: string; current: string; power: string } {
+  const packs = g.board.placed.flatMap(({ part }) => (part.kind === 'pack' ? [part.volts] : []));
+  const most = Math.max(0, ...g.board.placed.map(({ part }) => Math.abs(g.reading?.amps(part.id) ?? 0)));
+  return {
+    battery: packs.length > 1 ? `${packs.length} packs` : packs.length ? `${packs[0]} V` : 'None',
+    current: g.reading ? `${showMilliamps(most)} mA` : '--',
+    power: g.reading ? `${bulbWatts(g).toFixed(2)} W` : '--',
+  };
 }
 
 /** One decimal place, and never "-0.0". */

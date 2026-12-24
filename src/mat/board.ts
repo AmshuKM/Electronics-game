@@ -43,6 +43,9 @@ export const resetFuse = (board: Board): Board => ({ ...board, fuse: 'ok' });
 const change = (board: Board, id: string, fn: (p: Placed) => Placed): Board =>
   ({ ...board, placed: board.placed.map(p => (p.part.id === id ? fn(p) : p)) });
 
+/** Whether current crosses the part from its a post to its b post. Inside a pack it runs from minus to plus. */
+export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== (part.kind === 'pack');
+
 /** Works out the readings, popping the fuse if any pack carries too much either way. */
 export function settle(board: Board, solver: typeof solve = solve): { board: Board; reading: Reading | null; popped: boolean } {
   const reading = solver(circuit(board));

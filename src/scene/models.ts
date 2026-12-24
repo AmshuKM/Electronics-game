@@ -154,8 +154,8 @@ export function meterModel(): { group: Group; show(text: string): void } {
     g.fillStyle = '#c5d3b0';
     g.fillRect(0, 0, 256, 112);
     g.fillStyle = '#1c2a22';
-    const w = 44, h = 76, y = 18, t = 9;
-    let x = text.includes('.') ? 58 : 76;
+    const digits = text.replace('.', '').length, w = digits > 3 ? 34 : 44, h = 76, y = 18, t = 9, gap = digits > 3 ? 11 : 16;
+    let x = Math.max(8, 198 - digits * (w + gap)); // right up against the V, however long the number is
     for (const ch of text) {
       if (ch === '.') { g.fillRect(x - 9, 84, 10, 10); x += 6; continue; }
       const at: Record<string, [number, number, number, number]> = {
@@ -163,7 +163,7 @@ export function meterModel(): { group: Group; show(text: string): void } {
         f: [x, y + 4, t, h / 2 - 6], b: [x + w - t, y + 4, t, h / 2 - 6], e: [x, y + h / 2 + 2, t, h / 2 - 6], c: [x + w - t, y + h / 2 + 2, t, h / 2 - 6],
       };
       for (const s of SEGMENTS[ch] ?? '') g.fillRect(...at[s]!);
-      x += w + 16;
+      x += w + gap;
     }
     g.font = '700 32px sans-serif';
     g.fillText('V', 208, 92);

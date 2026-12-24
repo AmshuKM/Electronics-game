@@ -4,7 +4,7 @@ import {
   PerspectiveCamera, PlaneGeometry, PointLight, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { showVolts, type Game } from '../game/game';
-import { COLS, post, ROWS, type Placed, type PostId } from '../mat/board';
+import { COLS, crossesFromA, post, ROWS, type Placed, type PostId } from '../mat/board';
 import { fuseModel, matModel, meterModel, modelFor, postModel, probeModel, REACH, type Model } from './models';
 import { ball, canvasTexture, darkWire, redWire, through, tube } from './paint';
 
@@ -118,9 +118,8 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
     for (const [id, s] of shown) if (!seen.has(id)) { parts.remove(s.model.group); shown.delete(id); }
 
     fuse.popped(game.board.fuse === 'popped');
-    const measured = Object.keys(game.shown).at(-1);
-    meter.show(measured ? showVolts(game.shown[measured]!) : '--');
-    goal.copy(measured ? at(measured).setY(0.21) : rest);
+    meter.show(game.probe ? showVolts(game.shown[game.probe]!) : '--');
+    goal.copy(game.probe ? at(game.probe).setY(0.21) : rest);
 
     const pack = game.board.placed.find(p => p.part.kind === 'pack');
     blackLead.visible = !!pack;
@@ -193,7 +192,7 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
     let n = 0;
     for (const s of shown.values()) {
       if (Math.abs(s.amps) < 0.0005 || s.drop > 0) continue;
-      const { path, group } = s.model, length = path.getLength(), backwards = s.amps < 0 || s.placed.part.kind === 'pack';
+      const { path, group } = s.model, length = path.getLength(), backwards = !crossesFromA(s.placed.part, s.amps);
       const count = Math.max(1, Math.round(length / (calm ? ARROW_GAP : DOT_GAP)));
       group.updateMatrixWorld();
       for (let i = 0; i < count && n < MAX_DOTS; i++) {

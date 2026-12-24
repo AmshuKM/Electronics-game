@@ -1,5 +1,5 @@
 // The card that tells the story, the tray of parts, and the readouts along the top.
-import { showMilliamps, stepOf, type Action, type Game } from '../game/game';
+import { read, readouts, stepOf, type Action, type Game } from '../game/game';
 import type { Part } from '../mat/board';
 import type { Rect } from '../scene/matView';
 import type { Hands } from './hands';
@@ -30,18 +30,22 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
   const tray = $('tray'), holding = $('holding'), held = $('held');
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
   $('again').addEventListener('click', () => send({ type: 'again' }));
-  $('put-back').addEventListener('click', () => hold(null));
+  $('put-back').addEventListener('click', () => {
+    const from = [...tray.children].find(b => (b as HTMLElement).dataset.id === heldTile) as HTMLElement | undefined;
+    hold(null);
+    from?.focus();
+  });
 
   let stepShown = '', trayShown = '', heldTile = '';
 
   function showCard(g: Game) {
-    const step = stepOf(g), text = (t: typeof step.title) => (typeof t === 'function' ? t(g) : t);
-    const key = step.id + text(step.title);
+    const step = stepOf(g), heading = read(step.title, g), words = read(step.body, g), key = step.id + heading + words;
     if (key === stepShown) return;
-    const hadFocus = card.contains(document.activeElement);
+    const hadFocus = card.contains(document.activeElement), isFirst = stepShown === '';
     stepShown = key;
-    title.textContent = text(step.title);
-    body.replaceChildren(...rich(text(step.body)));
+    title.textContent = heading;
+    body.replaceChildren(...rich(words));
+    if (!isFirst) $('announce').textContent = `${heading}. ${words.replaceAll('**', '')}`;
     choices.replaceChildren(...(step.choices ?? []).map((c, index) => button(c.label, 'choice', () => send({ type: 'choose', index }))));
     card.scrollTop = 0;
     if (hadFocus) title.focus(); // the button they pressed has gone, so don't drop them at the top of the page
@@ -75,9 +79,11 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
       if (message.textContent !== text) message.textContent = text;
       const wanted = !g.reading ? 'undo' : g.board.fuse === 'popped' ? 'fuse' : '';
       if (fixes.dataset.for !== wanted) {
+        const hadFocus = fixes.contains(document.activeElement);
         fixes.dataset.for = wanted;
         fixes.replaceChildren(...(wanted === 'undo' ? [button('Undo', 'choice', () => send({ type: 'undo' }))]
           : wanted === 'fuse' ? [button('Press the fuse', 'choice', () => send({ type: 'reset-fuse' }))] : []));
+        if (hadFocus) title.focus();
       }
 
       showTray(g);
@@ -86,11 +92,10 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
       holding.hidden = !h.holding;
       if (h.holding) held.textContent = h.first ? `${h.holding.name}: now tap the second post` : `${h.holding.name}: tap two posts, or tap a part to swap`;
 
-      const pack = g.board.placed.find(p => p.part.kind === 'pack')?.part;
-      const watts = g.board.placed.reduce((sum, { part }) => sum + (part.kind === 'bulb' ? (g.reading?.amps(part.id) ?? 0) ** 2 * part.ohms : 0), 0);
-      $('volts').textContent = pack?.kind === 'pack' ? `${pack.volts} V` : 'None';
-      $('amps').textContent = g.reading ? `${showMilliamps(pack ? g.reading.amps(pack.id) : 0)} mA` : '--';
-      $('watts').textContent = g.reading ? `${watts.toFixed(2)} W` : '--';
+      const { battery, current, power } = readouts(g);
+      $('volts').textContent = battery;
+      $('amps').textContent = current;
+      $('watts').textContent = power;
     },
 
     /** The part of the window that's left for the mat. */
