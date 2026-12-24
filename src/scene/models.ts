@@ -1,0 +1,208 @@
+// One model per kind of part. Each lies along x, from its a post at -REACH / 2 to its b post at +REACH / 2.
+import {
+  AdditiveBlending, BoxGeometry, ConeGeometry, Group, MeshStandardMaterial, Object3D, PlaneGeometry, Sprite, SpriteMaterial,
+  type CanvasTexture, type Curve, type Vector3,
+} from 'three';
+import type { Part } from '../mat/board';
+import { add, ball, brass, canvasTexture, copper, darkWire, glowTexture, paint, random, redWire, rod, softBox, steel, strokes, through, tube, turned } from './paint';
+
+export const REACH = 1.05; // the distance between neighbouring posts
+const POST_TOP = 0.12;
+
+export interface Model {
+  group: Group;
+  /** The way current takes from a to b, for the dots. */
+  path: Curve<Vector3>;
+  lever?: Object3D;
+  /** 0 is dark, 1 is full power. */
+  glow?: (power: number) => void;
+}
+export interface WireShape { length: number; bow: number; snapped: boolean }
+
+const cream = () => paint('#f0dcb4', { contrast: 0.03 });
+const enamel = () => paint('#d63f2b', { contrast: 0.03 }, 0.36);
+const mustard = () => paint('#e9b02e', { contrast: 0.03 }, 0.42);
+const charcoal = () => paint('#26363a', { contrast: 0.03 });
+
+export function modelFor(part: Part, wire: WireShape): Model {
+  switch (part.kind) {
+    case 'pack': return pack(part.volts);
+    case 'switch': return rocker();
+    case 'bulb': return bulb();
+    case 'wire': return wireModel(wire);
+  }
+}
+
+/** A short lead from the post at x = side * REACH / 2 in towards the body. */
+function lead(group: Group, side: 1 | -1, inner: number, height: number, material = redWire) {
+  const from = (side * REACH) / 2, to = side * inner;
+  add(group, tube(through([from, POST_TOP, 0], [(from + to) / 2, height + 0.03, 0], [to, height, 0]), 0.045, 10), material);
+}
+const straight = (height: number) => through([-REACH / 2, POST_TOP, 0], [-0.2, height, 0], [0.2, height, 0], [REACH / 2, POST_TOP, 0]);
+
+function pack(volts: number): Model {
+  const group = new Group(), cells = Math.round(volts / 1.5);
+  add(group, softBox(0.8, 0.2, 1.04, 0.05), charcoal(), 0, 0.1, 0);
+  for (let i = 0; i < cells; i++) {
+    const cell = new Group();
+    cell.position.set(0, 0.22, 0.09 + (i - (cells - 1) / 2) * 0.2);
+    cell.rotation.z = (i % 2 ? 1 : -1) * Math.PI / 2;
+    add(cell, rod(0.095, 0.095, 0.62), mustard());
+    add(cell, rod(0.097, 0.097, 0.17), enamel(), 0, 0.225, 0);
+    add(cell, rod(0.035, 0.035, 0.06), steel, 0, 0.335, 0);
+    group.add(cell);
+  }
+  // plus and minus marks, so colour isn't the only clue
+  for (const flat of [new BoxGeometry(0.13, 0.03, 0.035), new BoxGeometry(0.035, 0.03, 0.13)]) add(group, flat, cream(), -0.28, 0.21, -0.42);
+  add(group, new BoxGeometry(0.035, 0.03, 0.13), cream(), 0.28, 0.21, -0.42);
+  lead(group, -1, 0.38, 0.14);
+  lead(group, 1, 0.38, 0.14, darkWire);
+  return { group, path: straight(0.14) };
+}
+
+function rocker(): Model {
+  const group = new Group(), lever = new Group();
+  add(group, softBox(0.62, 0.2, 0.46, 0.05), cream(), 0, 0.1, 0);
+  lever.position.y = 0.2;
+  add(lever, softBox(0.36, 0.13, 0.25, 0.045), enamel(), 0, 0.03, 0);
+  group.add(lever);
+  lead(group, -1, 0.3, 0.12);
+  lead(group, 1, 0.3, 0.12);
+  return { group, path: straight(0.12), lever };
+}
+
+let glowMap: CanvasTexture | undefined;
+function bulb(): Model {
+  const group = new Group();
+  const base = add(group, turned([[0, 0], [0.27, 0], [0.28, 0.04], [0.21, 0.16], [0.16, 0.17], [0, 0.17]]), cream());
+  const collar = add(group, rod(0.13, 0.13, 0.13), brass, 0, 0.21, 0);
+  const glassPaint = new MeshStandardMaterial({ color: '#fff6e0', transparent: true, opacity: 0.32, roughness: 0.08, emissive: '#ffb24d', emissiveIntensity: 0, depthWrite: false });
+  const glass = add(group, turned([[0.1, 0.27], [0.12, 0.33], [0.23, 0.48], [0.25, 0.61], [0.2, 0.75], [0.1, 0.83], [0, 0.85]]), glassPaint);
+  const hot = new MeshStandardMaterial({ color: '#6b5544', emissive: '#ffcf7a', emissiveIntensity: 0, roughness: 0.5 });
+  for (const s of [-1, 1]) add(group, tube(through([s * 0.05, 0.27, 0], [s * 0.08, 0.45, 0], [s * 0.1, 0.57, 0]), 0.008, 8), hot);
+  add(group, tube(through([-0.1, 0.57, 0], [-0.06, 0.62, 0.02], [-0.03, 0.56, -0.02], [0.01, 0.62, 0.02], [0.05, 0.56, -0.02], [0.1, 0.57, 0]), 0.014), hot);
+  // the bulb is the light, so nothing in it should shade the mat
+  for (const m of [base, collar, glass, ...group.children]) m.castShadow = false;
+  const halo = new Sprite(new SpriteMaterial({ map: (glowMap ??= glowTexture()), transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0 }));
+  halo.position.y = 0.58;
+  group.add(halo);
+  lead(group, -1, 0.24, 0.1);
+  lead(group, 1, 0.24, 0.1, darkWire);
+  return {
+    group, path: straight(0.1),
+    glow: power => {
+      hot.emissiveIntensity = power * 9;
+      glassPaint.emissiveIntensity = power * 0.7;
+      halo.material.opacity = Math.min(1, Math.sqrt(power) * 0.6);
+      halo.scale.setScalar(1.4 + power * 1.3);
+    },
+  };
+}
+
+function wireModel({ length, bow, snapped }: WireShape): Model {
+  const group = new Group(), end = length / 2, high = POST_TOP + 0.06 + length * 0.07;
+  const path = through([-end, POST_TOP, 0], [-end * 0.75, high * 0.8, bow * 0.55], [-end * 0.3, high, bow], [end * 0.3, high, bow], [end * 0.75, high * 0.8, bow * 0.55], [end, POST_TOP, 0]);
+  if (!snapped) {
+    add(group, tube(path, 0.045, 48), redWire);
+    return { group, path };
+  }
+  const piece = (from: number, to: number) => through(...[0, 0.25, 0.5, 0.75, 1].map(t => path.getPointAt(from + (to - from) * t).toArray() as [number, number, number]));
+  const gap = 0.1 / length;
+  for (const [from, to, cut, way] of [[0, 0.5 - gap, 0.5 - gap, 1], [0.5 + gap, 1, 0.5 + gap, -1]] as const) {
+    add(group, tube(piece(from, to), 0.045), redWire);
+    const p = path.getPointAt(cut), along = path.getTangentAt(cut).multiplyScalar(way * 0.09), stray = () => (random() - 0.5) * 0.1;
+    for (let i = 0; i < 6; i++) add(group, tube(through([p.x, p.y, p.z], [p.x + along.x + stray(), p.y + along.y + Math.abs(stray()), p.z + along.z + stray()]), 0.008, 4), copper);
+  }
+  return { group, path };
+}
+
+export function postModel(): Group {
+  const group = new Group();
+  add(group, rod(0.12, 0.14, 0.05), charcoal(), 0, 0.01, 0);
+  add(group, rod(0.065, 0.085, 0.12), brass, 0, 0.07, 0);
+  add(group, ball(0.085), brass, 0, 0.14, 0);
+  return group;
+}
+
+export function fuseModel(): { group: Group; popped(is: boolean): void } {
+  const group = new Group(), flag = new Group(), whole = new Group();
+  add(group, softBox(0.86, 0.1, 0.3, 0.03), charcoal(), 0, 0.05, 0);
+  for (const s of [-1, 1]) add(group, rod(0.085, 0.085, 0.14), steel, s * 0.29, 0.18, 0).rotation.z = Math.PI / 2;
+  add(group, rod(0.07, 0.07, 0.46), new MeshStandardMaterial({ color: '#e9f3ee', transparent: true, opacity: 0.4, roughness: 0.1 }), 0, 0.18, 0).rotation.z = Math.PI / 2;
+  add(whole, rod(0.012, 0.012, 0.5), copper, 0, 0.18, 0).rotation.z = Math.PI / 2;
+  add(flag, rod(0.015, 0.015, 0.5), steel, 0, 0.42, 0);
+  add(flag, new BoxGeometry(0.3, 0.17, 0.02), enamel(), 0.16, 0.58, 0);
+  group.add(whole, flag);
+  const popped = (is: boolean) => { whole.visible = !is; flag.visible = is; };
+  popped(false);
+  return { group, popped };
+}
+
+const SEGMENTS: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g' };
+
+export function meterModel(): { group: Group; show(text: string): void } {
+  const group = new Group();
+  add(group, softBox(1.2, 1.75, 0.3, 0.09, 0.18), mustard(), 0, 0.13, 0).rotation.x = -Math.PI / 2;
+  add(group, rod(0.24, 0.26, 0.09, 32), charcoal(), 0, 0.32, 0.36);
+  add(group, new BoxGeometry(0.045, 0.03, 0.2), cream(), -0.04, 0.375, 0.29).rotation.y = 0.4;
+  const screen = canvasTexture(256, 112, () => {});
+  const panel = add(group, new PlaneGeometry(0.98, 0.45), new MeshStandardMaterial({ map: screen, roughness: 0.35, emissive: '#fff', emissiveMap: screen, emissiveIntensity: 0.4 }), 0, 0.286, -0.46);
+  panel.rotation.x = -Math.PI / 2;
+  panel.castShadow = false;
+  const show = (text: string) => {
+    const g = (screen.image as HTMLCanvasElement).getContext('2d')!;
+    g.fillStyle = '#c5d3b0';
+    g.fillRect(0, 0, 256, 112);
+    g.fillStyle = '#1c2a22';
+    const w = 44, h = 76, y = 18, t = 9;
+    let x = text.includes('.') ? 58 : 76;
+    for (const ch of text) {
+      if (ch === '.') { g.fillRect(x - 9, 84, 10, 10); x += 6; continue; }
+      const at: Record<string, [number, number, number, number]> = {
+        a: [x + 4, y, w - 8, t], g: [x + 4, y + h / 2 - t / 2, w - 8, t], d: [x + 4, y + h - t, w - 8, t],
+        f: [x, y + 4, t, h / 2 - 6], b: [x + w - t, y + 4, t, h / 2 - 6], e: [x, y + h / 2 + 2, t, h / 2 - 6], c: [x + w - t, y + h / 2 + 2, t, h / 2 - 6],
+      };
+      for (const s of SEGMENTS[ch] ?? '') g.fillRect(...at[s]!);
+      x += w + 16;
+    }
+    g.font = '700 32px sans-serif';
+    g.fillText('V', 208, 92);
+    screen.needsUpdate = true;
+  };
+  show('--');
+  return { group, show };
+}
+
+/** The meter's red probe. Its tip is at the origin; `tail` is where the lead joins. */
+export function probeModel(): { group: Group; tail: Object3D } {
+  const group = new Group(), leaning = new Group(), tail = new Object3D();
+  leaning.rotation.set(-0.5, 0, -0.6);
+  add(leaning, new ConeGeometry(0.028, 0.26, 12), steel, 0, 0.13, 0).rotation.x = Math.PI;
+  add(leaning, rod(0.1, 0.1, 0.05), redWire, 0, 0.3, 0);
+  add(leaning, rod(0.07, 0.05, 0.7), redWire, 0, 0.62, 0);
+  tail.position.y = 0.97;
+  leaning.add(tail);
+  group.add(leaning);
+  return { group, tail };
+}
+
+export function matModel(width: number, depth: number): Group {
+  const group = new Group();
+  add(group, softBox(width + 0.5, depth + 0.5, 0.24, 0.08, 0.28), paint('#c98d52', { angle: 0, wobble: 0.08 }), 0, -0.16, 0).rotation.x = -Math.PI / 2;
+  const cell = 64, map = canvasTexture(1024, Math.round((1024 * depth) / width), g => {
+    const { width: w, height: h } = g.canvas;
+    strokes(g, '#23706b', { count: 800, contrast: 0.022, wobble: 3 });
+    g.strokeStyle = 'rgba(235,245,225,.17)';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = cell / 2; x < w; x += cell) { g.moveTo(x, 16); g.lineTo(x, h - 16); }
+    for (let y = cell / 4; y < h; y += cell) { g.moveTo(16, y); g.lineTo(w - 16, y); }
+    g.stroke();
+    g.strokeStyle = 'rgba(235,245,225,.4)';
+    g.lineWidth = 4;
+    g.strokeRect(16, 16, w - 32, h - 32);
+  });
+  const top = add(group, new PlaneGeometry(width, depth), new MeshStandardMaterial({ map, roughness: 0.9 }), 0, -0.035, 0);
+  top.rotation.x = -Math.PI / 2;
+  return group;
+}
