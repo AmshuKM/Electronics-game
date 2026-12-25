@@ -163,7 +163,7 @@ function testPart(g: Game, part: Part): Game {
 }
 
 function addAll(g: Game, parts: Placed[]): Game {
-  if (parts.every(p => g.board.placed.some(q => q.part.id === p.part.id && between(q, p.a, p.b)))) return { ...g, say: HANGING };
+  if (parts.every(p => g.board.placed.some(q => q.part.kind === p.part.kind && between(q, p.a, p.b)))) return { ...g, say: HANGING };
   let board = g.board;
   for (const { part, a, b } of parts) {
     if (canPlace(board, part, a, b) !== 'ok') return { ...g, say: NO_ROOM, event: 'wrong' };

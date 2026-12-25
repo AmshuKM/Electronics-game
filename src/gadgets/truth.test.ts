@@ -66,7 +66,7 @@ test('the repair instructions fit what is on the mat', () => {
   const lifted = run(blamed, lift('old-wire'), press);
   expect(lifted.stepId).toBe('mend'); expect(body(lifted)).toContain('tap B and C');
   expect(run(lifted, { type: 'stuck' }, { type: 'stuck' }).say).toContain('tap B, then C');
-  expect(body(play(lifted, lift('bulb')))).toContain('Something else has moved');
+  expect(body(play(lifted, lift('bulb')))).toContain('The bulb is off the mat as well');
 });
 
 test('before the lamp is lit, the card follows the mat', () => {
@@ -108,4 +108,23 @@ test('with a blown bulb on the mat, the repair card asks for a new one', () => {
   expect(pop.event).toBe('blown');
   const g = play(pop, press); expect(g.stepId).toBe('mend');
   expect(body(g)).toContain('blown bulb'); expect(body(g)).not.toContain('has moved');
+});
+
+test('mended the safe way, with the switch off, nothing is called broken', () => {
+  const g = run(start(lamp), press, press, newWire());
+  expect(g.stepId).toBe('measure'); expect(title(g)).toBe('Did that do it?'); expect(body(g)).not.toContain('broken');
+  expect(run(g, { type: 'stuck' }, { type: 'stuck' }).say).toBe('Tap Switch: off.');
+});
+
+test('a bulb that blows before the fault is found is not hidden', () => {
+  // two packs in a row and a wire round the snapped one
+  const g = run(start(lamp), press, lift('wire-a'), put('pack6', post(0, 0), PLUS), put('wire', post(0, 0), A), put('wire', A, C));
+  expect(g.event).toBe('blown'); expect(title(g)).toBe('The bulb has blown'); expect(body(g)).toContain('new one');
+});
+
+test('the lamp asks for one wire whenever one would do, and names the right place', () => {
+  const g = run(choose(run(start(lamp), press, ...all), 'Wire from B to C'), press, newWire(), lift('wire-a'));
+  expect(g.stepId).toBe('mend'); expect(body(g)).toContain('the two posts in the gap'); expect(body(g)).not.toContain('B and C');
+  const round = run(choose(run(start(lamp), press, ...all), 'Wire from B to C'), press, put('wire', A, B), newWire());
+  expect(body(round)).toContain('a way round the switch');
 });

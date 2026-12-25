@@ -1,7 +1,7 @@
 // The reading lamp: its parts, its hidden fault and its story.
 import { bulbWatts, showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { post, settle, withSwitches, type Board } from '../mat/board';
-import { aboutSwitch, anyBlown, asFound, deadMat, onMat, PICK, repair, spare, switchOn } from './shared';
+import { aboutSwitch, anyBlown, asFound, deadMat, fuseWords, mending, onMat, PICK, spare, switchOn, switchWords, type Words } from './shared';
 
 const A = post(0, 1), B = post(0, 2), C = post(1, 4), D = post(2, 4);
 const PLUS = post(1, 0), MINUS = post(2, 0);
@@ -20,10 +20,33 @@ const litOnSmallPack = (g: Game) => {
   return lit(g.board) && working.length === 1 && working[0] === 3;
 };
 
-const mending = (g: Game) => {
-  const { how } = repair(g, 'old-wire', { id: 'imagined', name: 'Wire', kind: 'wire' });
-  return how === 'swap' || how === 'join' ? how : anyBlown(g) ? 'blown' : 'muddled';
-};
+/** The measuring card, for however the lamp is now. */
+function measuring(g: Game): Words {
+  const fuse = fuseWords(g), loose = switchWords(g, lit);
+  if (fuse) return fuse;
+  if (loose) {
+    return {
+      title: g.board.placed.some(p => p.part.kind === 'switch') ? "It lights, but the switch doesn't work" : "It lights, but there's no switch",
+      body: `${loose.body} Then find out why the switch alone was not enough.`, hint: loose.hint,
+    };
+  }
+  if (anyBlown(g)) return { title: 'The bulb has blown', body: 'Make sure whatever let too much push through is gone. Then swap the bulb for a new one from the tray.', hint: 'Tap New bulb, then tap the blown one.' };
+  if (fixed(g.board)) return { title: 'Did that do it?', body: "You've changed something. Turn the switch on and see if it lights.", hint: 'Tap Switch: off.' };
+  return {
+    title: 'Nothing. So where does the push stop?',
+    body: "Something is broken where you can't see it. Your meter reads **voltage**: how hard the battery is pushing at one spot. Touch it to A, B, C and D.",
+    hint: 'With the switch on, tap A, B, C and D.',
+  };
+}
+
+const mend = (g: Game) => mending(g, 'old-wire', { id: 'imagined', name: 'Wire', kind: 'wire' }, lit, {
+  swap: () => ({ body: 'Take a new wire from the tray, then tap the old one to swap them.', hint: 'Tap New wire, then tap the old wire.' }),
+  join: (a, b) => ([a, b].includes(B) && [a, b].includes(C)
+    ? { body: 'Take a new wire from the tray, then tap B and C to join them.', hint: 'Tap New wire, then tap B, then C.' }
+    : { body: 'Take a new wire from the tray, then tap the two posts in the gap.', hint: 'Tap New wire, then tap the post on each side of the gap.' }),
+  blown: { body: 'Swap the blown bulb for a new one from the tray. The loop needs one battery, a switch, a wire, a bulb and a way back. Or press Reset.', hint: 'Tap New bulb, then tap the blown one. Or press Reset to put everything back where it was.' },
+  other: { body: 'Make one loop again: battery, switch, wire, bulb and back. Or press Reset.', hint: 'Press Reset to put everything back where it was.' },
+});
 
 export const lamp: Gadget = {
   id: 'lamp',
@@ -67,11 +90,9 @@ export const lamp: Gadget = {
     },
     {
       id: 'measure',
-      title: g => (lit(g.board) ? "It lights, but the switch doesn't work" : 'Nothing. So where does the push stop?'),
-      body: g => (lit(g.board)
-        ? 'The push has found a way round the switch. Take that way round off the mat, then find out why the switch alone was not enough.'
-        : "Something is broken where you can't see it. Your meter reads **voltage**: how hard the battery is pushing at one spot. Touch it to A, B, C and D."),
-      hints: ['Start at A and follow the wire round.', 'With the switch on, tap A, B, C and D.'],
+      title: g => measuring(g).title,
+      body: g => measuring(g).body,
+      hints: [g => (fixed(g.board) ? 'What did you do the very first time?' : 'Start at A and follow the wire round.'), g => measuring(g).hint],
       done: g => g.did.has('traced') || (g.did.has('found') && fixed(g.board)),
     },
     {
@@ -97,18 +118,8 @@ export const lamp: Gadget = {
     {
       id: 'mend',
       title: 'Fit a new wire',
-      body: g => ({
-        swap: 'Take a new wire from the tray, then tap the old one to swap them.',
-        join: 'Take a new wire from the tray, then tap B and C to join them.',
-        muddled: "Something else has moved as well, so a new wire alone won't do it. Make one loop again: battery, switch, wire, bulb and back. Or press Reset.",
-        blown: 'Swap the blown bulb for a new one from the tray as well. The loop needs one battery, a switch, a wire, a bulb and a way back. Or press Reset.',
-      })[mending(g)],
-      hints: ['The tray has everything you need.', g => ({
-        swap: 'Tap New wire, then tap the old wire.',
-        join: 'Tap New wire, then tap B, then C.',
-        muddled: 'Press Reset to put everything back where it was.',
-        blown: 'Tap New bulb, then tap the blown one. Or press Reset to put everything back where it was.',
-      })[mending(g)]],
+      body: g => mend(g).body,
+      hints: ['The tray has everything you need.', g => mend(g).hint],
       done: g => fixed(g.board),
     },
     {

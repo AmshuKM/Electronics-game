@@ -204,3 +204,36 @@ test('the back keeps up when the circuit changes, and taps on the mat do nothing
   hit('Back to the room', 'Fairy lights', 'Open them again');
   expect($('back-of-mat').hidden).toBe(true); expect(find('Flip')!.textContent).toBe('Flip');
 });
+
+// two tabs, and keyboard focus, from the stage 2 review
+
+
+
+test('switching something off in an old tab keeps the newer mat', () => {
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room', 'Reading lamp');
+  // another tab carries on with the same lamp
+  const other = { ...saved(), gadgets: { lamp: { ...saved().gadgets.lamp!, step: 'end', changed: 1000 } } };
+  openStore(storage).write(other);
+  hit('Turn it off');
+  expect(saved().gadgets.lamp).toMatchObject({ step: 'end', on: false, fixed: true });
+});
+
+test('starting over in one tab is not undone by a mat left open in another', () => {
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Carry on'); expect(saved().gadgets.lamp!.fixed).toBe(true);
+  openStore(storage).write({ ...emptySave, run: 5000 }); // confirmed in another tab
+  hit('Switch: on');
+  expect(title()).toBe('Three parts and some wire'); expect(message()).toContain('started over in another tab');
+  hit('Switch: off'); expect(saved()).toMatchObject({ run: 5000, gadgets: { lamp: { fixed: false, step: 'measure' } } });
+});
+
+test('Escape puts a part down without losing the place', () => {
+  const app = load();
+  hit('Fairy lights', 'Open them', 'Bulb 6', 'Lift off', 'Test it');
+  app.escape(); expect($('holding').hidden).toBe(true); expect(focused()).toBe('Old bulb 6');
+});
+
+test('lifting a wire from beside a bulb leaves focus somewhere that can be seen', () => {
+  hit('Fairy lights', 'Open them', 'New wire', 'Post, row 3, column 3', 'Post, row 3, column 4');
+  hit('Wire, from Post, row 3, column 3', 'Lift off');
+  expect(focused()).toBe('Post, row 3, column 3'); // bulb 7's own label is hidden while a wire is in hand
+});

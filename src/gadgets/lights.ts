@@ -1,7 +1,7 @@
 // The fairy lights: two strings side by side, one blown bulb that looks like the rest, and a story.
 import { showVolts, type Action, type Gadget, type Game } from '../game/game';
-import { between, post, settle, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
-import { aboutSwitch, aboutTest, anyBlown, asFound, deadMat, lower, onMat, PICK, repair, spare, switchOn } from './shared';
+import { between, isBlown, post, settle, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
+import { aboutSwitch, aboutTest, asFound, called, deadMat, fuseWords, lower, mending, onMat, PICK, sentence, spare, switchOn, switchWords, type Words } from './shared';
 
 const OHMS = 15, VOLTS = 1.5; // one fairy light
 const bulb = (n: number, row: number, col: number, broken = false): Placed =>
@@ -21,38 +21,94 @@ export const THIRD: Placed[] = [
 ];
 
 type Bulb = Part & { kind: 'bulb' };
-interface Lit { part: Bulb; amps: number; volts: number; share: number } // share: of the voltage it's made for
+interface Lit { part: Bulb; where: Placed; amps: number; volts: number; share: number } // share: of the voltage it's made for
 const bulbs = (board: Board): Lit[] => {
   const now = settle(board);
-  return now.board.placed.flatMap(({ part }) => {
+  return now.board.placed.flatMap(where => {
+    const { part } = where;
     if (part.kind !== 'bulb') return [];
     const amps = Math.abs(now.reading?.amps(part.id) ?? 0);
-    return [{ part, amps, volts: amps * part.ohms, share: (amps * part.ohms) / part.volts }];
+    return [{ part, where, amps, volts: amps * part.ohms, share: (amps * part.ohms) / part.volts }];
   });
 };
-const isFairy = (b: Lit) => b.part.volts === VOLTS, glows = (b: Lit) => b.share > 0.2;
-const right = (board: Board) => bulbs(board).filter(b => isFairy(b) && b.share >= 0.8 && b.share <= 1.2).length;
+const isFairy = (b: Lit) => b.part.volts === VOLTS, glows = (b: Lit) => b.share > 0.2, isRight = (b: Lit) => isFairy(b) && b.share >= 0.8 && b.share <= 1.2;
+const right = (board: Board) => bulbs(board).filter(isRight).length;
 const lit = (board: Board) => right(board) >= 8;
 const anyGlow = (board: Board) => bulbs(board).some(glows);
-/** Mended means all eight light properly, and the switch is what lights them. */
-const fixed = (board: Board) => lit(withSwitches(board, true)) && !anyGlow(withSwitches(board, false));
+/**
+ * Mended means eight light properly, and the switch is what lights them. A new string beside a dark one doesn't mend it,
+ * so every bulb in one of the eight places has to be right as well.
+ */
+const fixed = (board: Board) => {
+  const on = bulbs(withSwitches(board, true)), inRow = ({ where }: Lit) => START.some(s => s.part.kind === 'bulb' && between(where, s.a, s.b));
+  return on.filter(isRight).length >= 8 && on.every(b => isRight(b) || !inRow(b)) && !anyGlow(withSwitches(board, false));
+};
 
 const TOP = ['b1', 'b2', 'b3', 'b4'], BOTTOM = ['b5', 'b6', 'b7', 'b8'];
-const inPlace = (g: Game, id: string) => { const { a, b } = START.find(p => p.part.id === id)!; return g.board.placed.some(p => p.part.id === id && between(p, a, b)); };
-/** With the switch on, the first string lights and all four of the second sit there dark. */
+const SIX = START.find(p => p.part.id === 'b6')!;
+/** With the switch on, the first string lights and nothing else does, while bulb 6 holds back the whole push from the second. */
 const oneStringWorks = (g: Game) => {
-  const now = bulbs(withSwitches(g.board, true)), is = (id: string, on: boolean) => inPlace(g, id) && now.some(b => b.part.id === id && glows(b) === on);
-  return TOP.every(id => is(id, true)) && BOTTOM.every(id => is(id, false));
+  const on = withSwitches(g.board, true), now = bulbs(on), push = settle(on).reading?.volts(SIX.a, SIX.b) ?? 0;
+  const inPlace = (id: string) => { const { a, b } = START.find(p => p.part.id === id)!; return g.board.placed.some(p => p.part.id === id && between(p, a, b)); };
+  return Math.abs(push) > 5 && [...TOP, ...BOTTOM].every(inPlace) && now.filter(glows).map(b => b.part.id).sort().join() === TOP.join();
 };
 /** Original parts that are off the mat, as long as everything else is where it was. */
 const lifted = (g: Game): Part[] => {
   const off = START.filter(s => !onMat(g, s.part.id));
   return asFound(g.board, START.filter(s => !off.includes(s))) ? off.map(s => s.part) : [];
 };
-const thirdIsUp = (g: Game) => THIRD.every(p => onMat(g, p.part.id));
+/** How many of the third string's places are filled, by whichever parts. */
+const hung = (g: Game) => THIRD.filter(p => g.board.placed.some(q => q.part.kind === p.part.kind && between(q, p.a, p.b))).length;
 const onePack = (g: Game) => g.board.placed.filter(p => p.part.kind === 'pack').length === 1;
-const tested6 = (g: Game) => g.did.has('tested:b6');
-const mending = (g: Game) => repair(g, 'b6', { id: 'imagined', name: 'Bulb', kind: 'bulb', ohms: OHMS, volts: VOLTS });
+const provenByTest = (g: Game) => g.did.has('found:test');
+
+/** The measuring card, for however the lights are now. */
+function measuring(g: Game): Words {
+  const fuse = fuseWords(g), blown = g.board.placed.filter(p => isBlown(p.part)).length, loose = switchWords(g, anyGlow), off = lifted(g);
+  if (fuse) return fuse;
+  if (blown) {
+    return {
+      title: blown > 1 ? `${blown} bulbs have blown` : 'A bulb has blown',
+      body: 'Make sure whatever let too much push through is gone. Then swap each blown bulb for a new one from the tray.', hint: 'Tap New bulb, then tap a blown one.',
+    };
+  }
+  if (oneStringWorks(g)) {
+    return {
+      title: "One string works. One doesn't.",
+      body: "They sit side by side, and each gets the battery's full push. That's why one can fail alone. Both meter leads are free now. Tap one end of a dark bulb, then the other, to read the push **across** it. Try all four.",
+      hint: 'Tap the post on each side of bulb 6.',
+    };
+  }
+  if (fixed(g.board)) return { title: 'Did that do it?', body: "You've changed something. Turn the switch on and see what lights.", hint: 'Tap Switch: off.' };
+  if (loose) {
+    const has = g.board.placed.some(p => p.part.kind === 'switch');
+    return { title: has ? "They light, but the switch doesn't work" : "They light, but there's no switch", body: `${loose.body} Then find out what was wrong with the dark ones.`, hint: loose.hint };
+  }
+  if (off.length) {
+    const many = off.length > 1, tests = off.every(p => p.kind === 'pack') ? 'Put' : "You can test bulbs and wires on the meter while they're off. Then put";
+    return {
+      title: "There's a gap now",
+      body: `${many ? `${off.length} parts are` : `${sentence(called(off[0]!))} is`} off the mat. ${tests} ${many ? 'them' : 'it'} back, and read the push **across** each dark bulb: tap one end, then the other.`,
+      hint: 'Put back what is in the tray. Then tap the post on each side of bulb 6.',
+    };
+  }
+  return {
+    title: 'Something has changed',
+    body: "This isn't how the lights were when you found them. Put things back, or press Reset. Then look for the dark bulbs, and read the push **across** each one: tap one end, then the other.",
+    hint: 'Press Reset to put everything back where it was. Then tap the post on each side of bulb 6.',
+  };
+}
+
+const mend = (g: Game) => mending(g, 'b6', { id: 'imagined', name: 'Bulb', kind: 'bulb', ohms: OHMS, volts: VOLTS }, anyGlow, {
+  swap: part => ({ body: `Take a new bulb from the tray, then tap ${called(part)} to swap them.`, hint: `Tap New bulb, then tap ${called(part)}.` }),
+  join: () => ({ body: 'Take a new bulb from the tray, then tap the two posts in the gap.', hint: 'Tap New bulb, then tap the post on each side of the gap.' }),
+  unbridge: {
+    body: "There's a wire where the bulb should be, so lift it off. Then take a new bulb from the tray and tap the two posts in the gap.",
+    hint: 'Tap the wire in the gap, then Lift off. Then tap New bulb, and the post on each side of the gap.',
+  },
+  blown: { body: 'Swap every blown bulb for a new one. Each string needs four small bulbs in a row, with no wire across any of them. Or press Reset.', hint: 'Tap New bulb, then tap a blown one. Or press Reset to put everything back where it was.' },
+  other: { body: 'Every string needs four small bulbs in a row, from one side of the battery to the other, with no wire across any of them. Put right whatever is different, or press Reset.', hint: 'Press Reset to put everything back where it was.' },
+});
 
 export const lights: Gadget = {
   id: 'lights',
@@ -74,8 +130,9 @@ export const lights: Gadget = {
   fixed,
   warmth: g => 0.4 * Math.min(1, right(g.board) / 8),
   notice: g => {
-    const facts = g.tested?.id === 'b6' ? ['found'] : [];
-    if (!inPlace(g, 'b6') || !(Math.abs(g.across.b6 ?? 0) > 5)) return facts;
+    if (fixed(g.board)) return []; // it's only finding the fault while there is one
+    const facts = g.tested?.id === 'b6' ? ['found', 'found:test'] : [];
+    if (!(Math.abs(g.across.b6 ?? 0) > 5)) return facts;
     const another = BOTTOM.some(id => id !== 'b6' && id in g.across && showVolts(g.across[id]!) === '0.0');
     return [...facts, 'found', ...(another ? ['traced'] : [])];
   },
@@ -89,17 +146,10 @@ export const lights: Gadget = {
     },
     {
       id: 'measure',
-      title: g => (oneStringWorks(g) ? "One string works. One doesn't." : fixed(g.board) ? 'Did that do it?' : lifted(g).length ? "There's a gap now" : 'Something has changed'),
-      body: g => {
-        const off = lifted(g);
-        if (off.length) return `${off.length > 1 ? `${off.length} parts are` : `${sentence(called(off[0]!))} is`} off the mat. You can test a part while it's off. Then put it back, tap one end of a dark bulb and then the other, to read the push **across** it.`;
-        return oneStringWorks(g)
-        ? "They sit side by side, and each gets the battery's full push. That's why one can fail alone. Both meter leads are free now. Tap one end of a dark bulb, then the other, to read the push **across** it. Try all four."
-        : fixed(g.board) ? "You've changed something. Turn the switch on and see what lights."
-          : "This isn't how the lights were when you found them. Put things back, or press Reset. Then tap one end of a dark bulb and then the other, to read the push **across** it.";
-      },
-      hints: ['Start with bulb 5.', 'Tap the post on each side of bulb 6.'],
-      done: g => g.did.has('traced') || tested6(g) || (g.did.has('found') && (fixed(g.board) || !onMat(g, 'b6'))),
+      title: g => measuring(g).title,
+      body: g => measuring(g).body,
+      hints: [g => (oneStringWorks(g) ? 'Start with bulb 5.' : fixed(g.board) ? 'What did you do the very first time?' : 'The tray has everything you need.'), g => measuring(g).hint],
+      done: g => g.did.has('traced') || provenByTest(g) || (g.did.has('found') && (fixed(g.board) || !onMat(g, 'b6'))),
     },
     {
       id: 'blame',
@@ -109,7 +159,7 @@ export const lights: Gadget = {
       choices: [5, 6, 7, 8].map(n => ({
         label: `Bulb ${n}`, ...(n === 6 ? { did: 'blamed' } : { reply: 'Not that one. A good bulb with no current through it has 0 V across it.' }),
       })),
-      done: g => g.did.has('blamed') || tested6(g) || !onMat(g, 'b6'),
+      done: g => g.did.has('blamed') || provenByTest(g) || !onMat(g, 'b6'),
     },
     {
       id: 'test',
@@ -119,31 +169,13 @@ export const lights: Gadget = {
         g => (onMat(g, 'b6') ? 'It has to come off the mat first.' : "It's in your hand, or in the tray."),
         g => (onMat(g, 'b6') ? 'Tap Bulb 6, then Lift off, then Test it.' : "If it isn't in your hand, tap Old bulb 6 in the tray. Then tap Test it."),
       ],
-      done: g => tested6(g) || fixed(g.board),
+      done: g => provenByTest(g) || fixed(g.board),
     },
     {
       id: 'mend',
       title: 'Fit a new bulb',
-      body: g => {
-        const now = mending(g);
-        switch (now.how) {
-          case 'swap': return `Take a new bulb from the tray, then tap ${called(now.part)} to swap them.`;
-          case 'join': return 'Take a new bulb from the tray, then tap the two posts in the gap.';
-          case 'unbridge': return "There's a wire where the bulb should be, so lift it off. Then take a new bulb from the tray and tap the two posts in the gap.";
-          case 'muddled': return anyBlown(g)
-            ? 'Swap every blown bulb for a new one. Each string needs four small bulbs in a row, with no wire across any of them. Or press Reset.'
-            : "Something else has changed as well, so a new bulb alone won't do it. Each string needs four small bulbs in a row, from one side of the battery to the other. Or press Reset.";
-        }
-      },
-      hints: ['The tray has everything you need.', g => {
-        const now = mending(g);
-        switch (now.how) {
-          case 'swap': return `Tap New bulb, then tap ${called(now.part)}.`;
-          case 'join': return 'Tap New bulb, then tap the post on each side of the gap.';
-          case 'unbridge': return 'Tap the wire in the gap, then Lift off. Then tap New bulb, and the post on each side of the gap.';
-          case 'muddled': return 'Press Reset to put everything back where it was.';
-        }
-      }],
+      body: g => mend(g).body,
+      hints: ['The tray has everything you need.', g => mend(g).hint],
       done: g => fixed(g.board),
     },
     {
@@ -176,10 +208,19 @@ export const lights: Gadget = {
     {
       id: 'hang',
       title: 'Now find out',
-      body: g => (!thirdIsUp(g) ? 'Hang it up and look at the first eight.'
-        : !switchOn(g) ? "It's up. Now turn the switch on, and look at the first eight."
-          : "It's up, but not every bulb is getting its share. Look for something that has moved or gone, and put it right to compare."),
-      hints: ['Try it and compare.', g => (!thirdIsUp(g) ? 'Tap Hang the third string.' : !switchOn(g) ? 'Tap Switch: off.' : 'Every string needs four small bulbs in a row, joined at both ends.')],
+      body: g => {
+        const up = hung(g);
+        if (up === 0) return 'Hang it up and look at the first eight.';
+        if (up < THIRD.length) return "The third string isn't whole yet: there's a gap in it. Fill it from the tray, to match the strings above.";
+        return switchOn(g) ? "It's up, but not every bulb is getting its share. Look for something that has moved or gone, and put it right to compare."
+          : "It's up. Now turn the switch on, and look at the first eight.";
+      },
+      hints: ['Try it and compare.', g => {
+        const up = hung(g);
+        if (up === 0) return 'Tap Hang the third string.';
+        if (up < THIRD.length) return 'Tap New bulb or New wire, then tap the post on each side of the gap.';
+        return switchOn(g) ? 'Every string needs four small bulbs in a row, joined at both ends.' : 'Tap Switch: off.';
+      }],
       choices: [{ label: 'Hang the third string', adds: THIRD }],
       done: g => right(g.board) >= 12,
     },
@@ -187,7 +228,7 @@ export const lights: Gadget = {
       id: 'answer',
       title: "They don't change",
       body: g => (onePack(g)
-        ? 'Every string still gets the whole 6 V. But the battery now feeds three strings: about 300 mA in place of 200. It works harder, so it runs down sooner.'
+        ? 'Every string still gets the whole 6 V. But three strings take about 300 mA from the battery, where two take 200. The harder it works, the sooner it runs down.'
         : 'Every string still gets the whole push. But three strings take half as much current again as two, so the batteries run down sooner.'),
       hints: ['Try it and compare.', PICK],
       choices: [{ label: 'Finish', did: 'finish' }],
@@ -214,10 +255,6 @@ export const lights: Gadget = {
   },
   remark,
 };
-
-const sentence = (words: string) => words[0]!.toUpperCase() + words.slice(1);
-/** "bulb 6", or "the lamp bulb" for one without a number. */
-const called = (part: Part) => (/\d$/.test(part.name) ? lower(part.name) : `the ${lower(part.name)}`);
 
 function remark(g: Game, action: Action): string | null {
   if (action.type === 'measure') return aboutReading(g);

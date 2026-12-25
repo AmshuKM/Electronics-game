@@ -89,7 +89,8 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     // if the button they were on has gone, move to whatever is there now rather than losing their place
     if (had && active && (!active.isConnected || active.closest('[hidden]'))) {
       const { part, a, b } = had.placed;
-      const now = parts.get(part.id) ?? [...parts.values()].find(t => t.placed.a === a && t.placed.b === b);
+      // while something is in hand, only labels it could be swapped with can be seen
+      const now = [...parts.values()].filter(t => !h.holding || t.placed.part.kind === h.holding.kind).find(t => t.placed.part.id === part.id || (t.placed.a === a && t.placed.b === b));
       (now?.main ?? posts.find(p => p.p === a)!.main).focus({ preventScroll: true });
     }
     follow();

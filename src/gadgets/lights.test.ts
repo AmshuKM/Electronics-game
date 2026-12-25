@@ -134,7 +134,7 @@ test('the repair instructions fit what is on the mat', () => {
   expect(back.stepId).toBe('mend'); expect(body(back)).toContain('tap bulb 6');
   expect(body(play(tested, { type: 'place', part: spare('lamp-bulb'), a, b }))).toContain('tap the lamp bulb');
   expect(body(play(tested, { type: 'place', part: spare('wire'), a, b }))).toContain('lift it off');
-  expect(body(play(tested, lift('b1')))).toContain('Something else has changed');
+  expect(body(play(tested, lift('b1')))).toContain('Bulb 1 is off the mat as well');
   expect(run(tested, lift('b1'), { type: 'stuck' }, { type: 'stuck' }).say).toContain('Press Reset');
   const blown = run(tested, { type: 'place', part: spare('wire'), a, b }, bridge('b7'), press);
   expect(blown.event).toBe('blown'); expect(body(blown)).toContain('every blown bulb');
@@ -180,4 +180,115 @@ test('fairy lights are gentle: they never warm the room as much as the lamp', ()
   expect(lights.warmth(start(lights))).toBe(0);
   expect(lights.warmth(run(start(lights), press))).toBeCloseTo(0.2, 5);
   expect(lights.warmth(choose(choose(mended(), "They'd stay the same"), 'Hang the third string'))).toBeCloseTo(0.4, 5);
+});
+
+// Found by the stage 2 review. Each one was a card that could say something untrue, or lead nowhere.
+
+const put = (id: string, a: string, b: string): Action => ({ type: 'place', part: spare(id), a, b });
+const place = (id: string, from: Game): Action => ({ type: 'place', part: from.aside.find(p => p.id === id)!, a: ends(id).a, b: ends(id).b });
+const byHand = THIRD.map(({ part, a, b }) => put(part.kind === 'wire' ? 'wire' : 'bulb', a, b));
+const blamed = () => choose(run(start(lights), press, ...across('b5'), ...across('b6')), 'Bulb 6');
+const last = (g: Game) => run({ ...g, hint: 0 }, { type: 'stuck' }, { type: 'stuck' }).say;
+
+test('a third string built by hand does not mend the second', () => {
+  const g = run(start(lights), press, ...byHand);
+  expect(lights.fixed(g.board)).toBe(false); expect(g.stepId).toBe('measure'); expect(title(g)).toBe('Something has changed');
+  const later = run(blamed(), press, ...byHand);
+  expect(later.stepId).not.toBe('power'); expect(run(later, lift('b6'), press).stepId).not.toBe('works');
+  // and neither does one beside a string that a wire has made too bright
+  expect(lights.fixed(run(start(lights), bridge('b6'), ...byHand).board)).toBe(false);
+  // but moving the whole second string down a row is a fair repair
+  const moved = run(start(lights), ...['b5', 'b6', 'b7', 'b8'].map(lift), ...byHand);
+  expect(lights.fixed(moved.board)).toBe(true);
+});
+
+test('testing the old bulb after mending them is not how they found it', () => {
+  let g = run(start(lights), press, newBulb('b5'), newBulb('b6'));
+  expect(g.stepId).toBe('early');
+  g = testOld(g, 'b6'); expect(g.stepId).toBe('early');
+  g = choose(choose(choose(choose(g, 'Carry on'), 'What about a third string?'), "They'd get dimmer"), 'Hang the third string');
+  expect(body(choose(g, 'Finish'))).not.toContain('You found');
+});
+
+test('at the mending step, one new bulb is asked for whenever one would do', () => {
+  const tested = testOld(run(blamed(), press, lift('b6')), 'b6');
+  const other = run(tested, place('b6', tested), newBulb('b6'), lift('b1')); // mended, then bulb 1 comes off
+  expect(other.stepId).toBe('mend'); expect(body(other)).toContain('the two posts in the gap');
+  // bulbs 5 and 6 change places, to see whether the fault follows the bulb
+  let g = run(blamed(), press, lift('b5'), lift('b6'));
+  const [five, six] = ['b5', 'b6'].map(id => g.aside.find(p => p.id === id)!) as [Part, Part];
+  g = run(g, { type: 'place', part: six, a: ends('b5').a, b: ends('b5').b }, { type: 'place', part: five, a: ends('b6').a, b: ends('b6').b });
+  g = testOld(play(g, lift('b6')), 'b6');
+  expect(g.stepId).toBe('mend'); expect(body(g)).toContain('the two posts in the gap');
+});
+
+test('at the mending step, the fuse, a way round the switch and missing parts have their own words', () => {
+  const tested = testOld(run(blamed(), press, lift('b6')), 'b6'), { a, b } = ends('switch');
+  const round = run(tested, put('wire', a, b), put('bulb', ends('b6').a, ends('b6').b));
+  expect(round.stepId).toBe('mend'); expect(body(round)).toContain('a way round the switch');
+  const short = run(tested, put('wire', ends('pack').a, ends('pack').b));
+  expect(body(short)).toContain('Take that away, then press the fuse');
+  const shorting = short.board.placed.at(-1)!.part.id;
+  expect(body(play(short, lift(shorting)))).toContain('until you press it');
+  // a short that only the switch completes is still there while the switch is off
+  const past = run(tested, press, put('wire', ends('switch').b, ends('pack').b), press);
+  expect(past.board.fuse).toBe('popped'); expect(body(past)).toContain('Take that away, then press the fuse');
+  expect(body(run(tested, lift('w5')))).toContain('The wire is off the mat as well'); expect(body(run(tested, lift('w5'), lift('switch')))).toContain('2 parts are off the mat as well');
+  for (const g of [tested, round, short, run(tested, lift('b1')), run(tested, lift('w5'))]) expect(body(g) + last(g)).not.toContain("won't do it");
+});
+
+test('after bulbs blow, the card asks for new ones and never leads to readings of nothing', () => {
+  let g = run(start(lights), press, bridge('b6'), bridge('b7'));
+  expect(title(g)).toBe('2 bulbs have blown'); expect(body(g)).toContain('swap each blown bulb'); expect(last(g)).toContain('New bulb');
+  for (const id of ['b6', 'b7']) {
+    const wire = g.board.placed.find(p => p.part.kind === 'wire' && p.a === ends(id).a && p.b === ends(id).b)!.part.id;
+    g = play(g, { type: 'swap', id: wire, part: g.aside.find(p => p.id === id)! });
+  }
+  expect(title(g)).toBe('2 bulbs have blown');
+  g = run(g, newBulb('b5'), newBulb('b8')); expect(title(g)).toBe('Something has changed');
+  g = run(g, ...across('b7'), ...across('b6')); expect(showVolts(g.across.b6!)).toBe('6.0'); expect(g.stepId).toBe('blame');
+});
+
+test('with the fuse popped, the card is about the fuse', () => {
+  const g = run(start(lights), press, put('wire', ends('pack').a, ends('pack').b));
+  expect(title(g)).toBe('The fuse has popped'); expect(body(g)).toContain('press the fuse');
+});
+
+test('it never sends anyone to a dark bulb when none is dark', () => {
+  const { a, b } = ends('switch'), g = run(start(lights), press, newBulb(), press, put('wire', a, b));
+  expect(g.stepId).toBe('measure'); expect(title(g)).toBe("They light, but the switch doesn't work"); expect(body(g)).not.toContain('dark bulb and');
+  expect(body(run(start(lights), press, bridge('b6')))).not.toMatch(/tap one end of a dark bulb/i);
+});
+
+test('it only says each string gets the full push while it does', () => {
+  const lifted = run(start(lights), press, lift('w4'));
+  const laid = play(lifted, { type: 'place', part: lifted.aside[0]!, a: post(3, 0), b: post(3, 1) });
+  expect(title(laid)).toBe('Something has changed');
+  const greedy = run(start(lights), press, lift('w5'), put('lamp-bulb', post(0, 0), post(1, 0)));
+  expect(body(greedy)).not.toContain('full push');
+});
+
+test('6 V across bulb 6 counts wherever bulb 6 is', () => {
+  let g = run(start(lights), press, lift('b5'), lift('b6'));
+  const part = (id: string) => g.aside.find(p => p.id === id)!;
+  g = run(g, { type: 'place', part: part('b6'), a: ends('b5').a, b: ends('b5').b }, { type: 'place', part: part('b5'), a: ends('b6').a, b: ends('b6').b });
+  expect(run(g, ...across('b5'), newBulb('b6')).stepId).toBe('works'); // measured where bulb 5 was, which is where bulb 6 is now
+});
+
+test('a third string with a gap in it is described as it is', () => {
+  let g = choose(play(choose(mended(), "They'd get dimmer"), press), 'Hang the third string');
+  g = play(g, lift('b9')); expect(body(g)).toContain('gap'); expect(last(g)).not.toContain('Tap Hang the third string');
+  g = play(g, put('bulb', post(3, 0), post(3, 1))); expect(body(g)).toContain('turn the switch on');
+  expect(choose(g, 'Hang the third string').say).toBe("That's already on the mat.");
+});
+
+test('what three strings take is said in a way that stays true when one comes down', () => {
+  const g = choose(choose(mended(), "They'd get dimmer"), 'Hang the third string');
+  expect(body(g)).toContain('300 mA'); expect(body(g)).not.toContain('now feeds');
+});
+
+test('hints and offers fit: the switch when they are mended, and no testing of a battery', () => {
+  const ready = run(start(lights), press, press, newBulb());
+  expect(title(ready)).toBe('Did that do it?'); expect(last(ready)).toBe('Tap Switch: off.');
+  expect(body(run(start(lights), press, lift('pack')))).toMatch(/^The 6 V pack is off the mat\. Put it back, and read/);
 });

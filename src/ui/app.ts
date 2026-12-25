@@ -21,6 +21,7 @@ export interface App {
 }
 
 const WONT_SAVE = "This browser won't save your progress, so it will be gone when you close the page.";
+const STARTED_OVER = 'The house was started over in another tab, so this is back to how you first found it.';
 const NOTHING_TO_TEST = 'Lift a part off the mat to test it here.';
 
 export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, store: ReturnType<typeof openStore>, now: () => number = Date.now): App {
@@ -34,7 +35,17 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   function keep(next: Save) {
     const result = store.write(next);
     save = result === 'failed' ? next : result;
+    if (open && save.run !== next.run) { // what's on this mat belongs to a house that has been cleared
+      open = { ...open, game: start(open.game.gadget) };
+      hands = emptyHands;
+      said = STARTED_OVER;
+    }
     if (result === 'failed' && !warned) { warned = true; warning = WONT_SAVE; }
+  }
+  /** Another tab may have moved things on since this one last looked. */
+  function refresh() {
+    const latest = store.load();
+    if (latest !== 'newer') save = merge(latest, save);
   }
   const keepGadget = (id: ThingId, game: Game) => keep({ ...save, gadgets: { ...save.gadgets, [id]: pack(game, now(), save.gadgets[id]) } });
 
@@ -80,8 +91,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   function enter(id: ThingId) {
     const gadget = THINGS.find(t => t.id === id)?.gadget;
     if (!gadget) return;
-    const latest = store.load(); // another tab may have moved it on
-    if (latest !== 'newer') save = merge(latest, save);
+    refresh();
     const was = save.gadgets[id];
     open = { id, game: was ? resume(gadget, was) : start(gadget) };
     move('mat', id);
@@ -110,8 +120,9 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
     show();
   }
   function toggle(id: ThingId) {
+    refresh();
     const g = save.gadgets[id];
-    if (!g) return;
+    if (!g) return show();
     keep({ ...save, gadgets: { ...save.gadgets, [id]: { ...g, on: !g.on, changed: Math.max(now(), g.changed + 1) } } });
     sound.play('press');
     show();

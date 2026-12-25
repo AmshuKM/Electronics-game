@@ -47,11 +47,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     close!.addEventListener('click', () => dialog.close());
     agree?.addEventListener('click', () => { dialog.close(); startOver(); });
   }
-  $('put-back').addEventListener('click', () => {
-    const from = inHand && tileOf(inHand);
-    hold(null);
-    from?.focus();
-  });
+  $('put-back').addEventListener('click', () => hold(null));
 
   let stepShown = '', trayShown = '', inHand: Part | null = null;
   /** The tile a part goes back to: its own if it came with the gadget, otherwise the spare it's one of. */
@@ -141,12 +137,14 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       }
 
       showTray(g);
+      const putDown = !h.holding && holding.contains(document.activeElement) ? inHand : null; // the button they were on is about to go
       inHand = h.holding;
       const from = inHand && tileOf(inHand);
       for (const b of tray.children) b.setAttribute('aria-pressed', String(b === from));
       holding.hidden = !h.holding;
       if (h.holding) held.textContent = h.first ? `${h.holding.name}: now tap the second post` : `${h.holding.name}: tap two posts, or tap a part to swap`;
 
+      if (putDown) tileOf(putDown)?.focus();
       $('test').hidden = g.gadget.meter !== 'two leads';
 
       const now = readouts(g);

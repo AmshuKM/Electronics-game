@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { lamp } from '../gadgets/lamp';
 import { lights } from '../gadgets/lights';
-import { play, readouts, resume, start, type Action, type Gadget, type Game } from '../game/game';
+import { play, read, readouts, resume, start, stepOf, type Action, type Gadget, type Game } from '../game/game';
 import { canPlace, COLS, post, ROWS } from '../mat/board';
 import { emptySave, merge, pack, parse, type Save, type SavedGadget } from './record';
 
@@ -41,7 +41,8 @@ test('whatever someone does to a mat, it can be saved and brought back', () => {
         ...(canPlace(g.board, held, a, b) === 'ok' ? [{ type: 'place', part: held, a, b } as const] : []),
         ...(same.length ? [{ type: 'swap', id: pick(same).part.id, part: held } as const] : []),
       ]));
-      expect(g.say).not.toMatch(/NaN|undefined|null|-0\.0/);
+      const step = stepOf(g); // and every word on the card can be read, whatever state the mat is in
+      expect([g.say, ...[step.title, step.body, ...step.hints].map(t => read(t, g))].join(' ')).not.toMatch(/NaN|undefined|null|-0\.0/);
       if (i % 5 === 0) comesBack(g);
     }
   }
