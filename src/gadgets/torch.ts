@@ -1,7 +1,7 @@
 // The torch: an LED that keeps dying, the resistor that should have protected it, and the story of telling the two apart.
 import { showMilliamps, showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { between, canPlace, isBlown, place, post, settle, swap, turn, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
-import { aboutLeads, aboutSwitch, aboutTest, anyBlown, called, fuseWords, lifted, oneNewPart, onMat, PICK, putRight, sentence, spare, switchOn, switchWords, wayRound, type NewPart, type Words } from './shared';
+import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, anyBlown, called, fuseWords, lifted, oneNewPart, onMat, PICK, putRight, sentence, spare, switchOn, switchWords, wayRound, type Card, type NewPart } from './shared';
 
 const VOLTS = 4.5;
 const wire = (n: number, a: PostId, b: PostId): Placed => ({ part: { id: `w${n}`, name: 'Wire', kind: 'wire' }, a, b });
@@ -58,8 +58,6 @@ function oneLoop(board: Board) {
   return pack && !pack2 && resistor && !resistor2 && !resistor.fault && busy.filter(p => p.kind === 'led').length === 1 ? { pack, resistor, amps: amps(resistor) } : null;
 }
 
-/** A card with both its hints, since a first hint for one state is no help in another. */
-interface Card extends Words { nudge: string }
 const ONE_WAY = 'An LED only lets current through one way.', MANY = 'The tray has as many as you need.', ROUND = 'Follow the push round from the battery.';
 
 const popped = (g: Game): Card | null => {
@@ -362,13 +360,4 @@ function tooDim(board: Board): string | null {
   const now = lit(board) ? [] : glowing(board), most = showMilliamps(Math.max(0, ...now.map(l => l.amps)));
   if (now.length > 1) return `They glow, but barely: the brightest gets ${most} mA.`;
   return now.length ? `It glows, but barely: ${most} mA.${oneLoop(board) ? ' That resistor is holding back too much.' : ''}` : null;
-}
-
-/** What the meter reads in a wire's place. It only says it's the same everywhere when it is. */
-function aboutCurrent(g: Game): string | null {
-  if (!g.through) return null;
-  const { amps } = g.through, flowing = g.board.placed.map(p => Math.abs(g.reading?.amps(p.part.id) ?? 0)).filter(a => a > 1e-6), shown = showMilliamps(amps);
-  if (amps <= 1e-6) return `0 mA. Nothing is flowing${flowing.length ? ' through this wire' : ''}.`;
-  if (shown === '0') return 'Less than 1 mA through this wire.';
-  return `${shown} mA through this wire.${flowing.every(a => Math.abs(a - amps) < amps * 0.01) ? " It's the same all the way round the loop." : ''}`;
 }

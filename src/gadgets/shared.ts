@@ -1,6 +1,6 @@
 // What more than one gadget's story needs to know about the mat, and remarks that are true of any of them.
-import { showVolts, type Action, type Gadget, type Game, type Spare } from '../game/game';
-import { between, canPlace, isBlown, lift, place, resetFuse, settle, swap, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
+import { showMilliamps, showOhms, showVolts, type Action, type Gadget, type Game, type Spare } from '../game/game';
+import { between, canPlace, isBlown, lift, place, resetFuse, settle, swap, TRIMMER_MOST, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
 
 export const PICK = "Pick an answer below when you're ready.";
 
@@ -27,18 +27,22 @@ export const spare = (id: string, label: string, part: Fresh): Spare =>
 
 /** A card's words for the way the mat is now. */
 export interface Words { title: string; body: string; hint: string }
+/** A card with both its hints, since a first hint for one state is no help in another. */
+export interface Card extends Words { nudge: string }
 
-/** A popped fuse comes before anything else, since nothing can light until it's reset. */
+/** A popped fuse comes before anything else, since nothing can work until it's reset. */
 export function fuseWords({ board }: Game): Words | null {
   if (board.fuse === 'ok') return null;
   const title = 'The fuse has popped';
   const ready = resetFuse(board);
   return settle(ready).popped || settle(withSwitches(ready, true)).popped
     ? { title, body: "Something lets the battery's push straight round. Take that away, then press the fuse.", hint: 'Look for a way round with nothing in it to slow the push down. Lift a wire out of it, then tap Press the fuse.' }
-    : { title, body: 'The fuse has popped, so nothing can light until you press it.', hint: 'Tap Press the fuse.' };
+    : { title, body: 'The fuse has popped, so nothing can work until you press it.', hint: 'Tap Press the fuse.' };
 }
 
-const STILL_LIGHTS = 'Something here lights even with the switch off.';
+/** Words for whatever it is that comes on. */
+interface Comes { what: string; still: string; loose: string }
+const LIGHT: Comes = { what: 'light', still: 'Something here lights even with the switch off.', loose: "There's a light on, but no switch to turn it off." };
 /** Whether one part takes the push past the switch: lift it off, and the light goes out with the switch. */
 export function wayRound(board: Board, glows: (board: Board) => boolean): boolean {
   const off = withSwitches(board, false), plain = off.placed.filter(p => p.part.kind === 'wire' || p.part.kind === 'resistor'); // a light or a battery is a loop of its own
@@ -50,21 +54,21 @@ export function wayRound(board: Board, glows: (board: Board) => boolean): boolea
   return off.placed.some(s => s.part.kind === 'switch' && joined(s, plain) && plain.some(p => !joined(s, plain.filter(q => q !== p)) && !glows(lift(off, p.part.id))));
 }
 
-/** Light that the switch doesn't control. */
-export function switchWords({ board }: Game, glows: (board: Board) => boolean): Omit<Words, 'title'> | null {
+/** Something that comes on whatever the switch says. */
+export function switchWords({ board }: Game, glows: (board: Board) => boolean, { what, still, loose } = LIGHT): Omit<Words, 'title'> | null {
   if (!glows(withSwitches(board, false))) return null;
   if (!wayRound(board, glows) && board.placed.some(p => p.part.kind === 'switch')) {
-    return { body: `${STILL_LIGHTS} The switch has to sit in the loop, between the battery and the light.`, hint: 'Follow the push from the battery to the light, and put the switch in its way. Or press Reset.' };
+    return { body: `${still} The switch has to sit in the loop, between the battery and the ${what}.`, hint: `Follow the push from the battery to the ${what}, and put the switch in its way. Or press Reset.` };
   }
   return board.placed.some(p => p.part.kind === 'switch')
     ? { body: "The push has found a way round the switch, so it can't turn everything off. Take that way round off the mat.", hint: 'Look for what joins one side of the switch to the other, and lift it off.' }
-    : { body: "There's a light on, but no switch to turn it off. Put one back where it was.", hint: 'Tap New switch, then tap the two posts where it was.' };
+    : { body: `${loose} Put one back where it was.`, hint: 'Tap New switch, then tap the two posts where it was.' };
 }
 
 export type Mend = Omit<Words, 'title'>;
 export type NewPart = { how: 'swap'; part: Part } | { how: 'join'; a: PostId; b: PostId } | { how: 'unbridge' };
 /** Where one new part like this would finish the repair. "unbridge" means a wire is in its place and has to come off first. */
-export function oneNewPart(board: Board, { start, fixed }: Gadget, broken: string, good: Part): NewPart | null {
+export function oneNewPart(board: Board, { start, fixed }: Pick<Gadget, 'start' | 'fixed'>, broken: string, good: Part): NewPart | null {
   const brokenFirst = (p: Placed, q: Placed) => +(q.part.id === broken) - +(p.part.id === broken);
   const swapped = board.placed.filter(p => p.part.kind === good.kind).sort(brokenFirst).find(p => fixed(swap(board, p.part.id, good)));
   if (swapped) return { how: 'swap', part: swapped.part };
@@ -77,12 +81,16 @@ export function oneNewPart(board: Board, { start, fixed }: Gadget, broken: strin
   return places.some(bridged) ? { how: 'unbridge' } : null;
 }
 
+/** Original parts whose place is empty, besides these. A spare of the same kind there will do instead. */
+export const gone = (g: Game, besides: string[]): Placed[] => g.gadget.start.filter(s => !besides.includes(s.part.id) && !onMat(g, s.part.id)
+  && !g.board.placed.some(p => p.part.kind === s.part.kind && between(p, s.a, s.b)));
+
 /** What to put right when one new part wouldn't be enough: a way round the switch, blown bulbs, or parts that are off the mat. */
-export function putRight(g: Game, broken: string[], glows: (board: Board) => boolean, say: { blown?: Mend; other: Mend }): Mend {
-  const loose = switchWords(g, glows);
+export function putRight(g: Game, broken: string[], glows: (board: Board) => boolean, say: { blown?: Mend; other: Mend }, comes = LIGHT): Mend {
+  const loose = switchWords(g, glows, comes);
   if (loose) return loose;
   if (say.blown && anyBlown(g)) return say.blown;
-  const missing = g.gadget.start.filter(s => !broken.includes(s.part.id) && !onMat(g, s.part.id) && !g.board.placed.some(p => p.part.kind === s.part.kind && between(p, s.a, s.b)));
+  const missing = gone(g, broken);
   const hint = 'Press Reset to put everything back where it was.';
   if (missing.length === 1) return { body: `${sentence(called(missing[0]!.part))} is off the mat. Put it back where it was, or press Reset.`, hint };
   if (missing.length) return { body: `${missing.length} parts are off the mat. Put them back where they were, or press Reset.`, hint };
@@ -110,9 +118,9 @@ export const deadMat = (g: Game): string | null =>
     : g.board.placed.some(p => p.part.kind === 'pack') ? null : "Nothing anywhere: there's no battery.";
 
 /** Remarks about light that the switch doesn't control, and about working on something while it's lit. */
-export function aboutSwitch(g: Game, action: Action, glows: (board: Board) => boolean, say: { round: string; none: string }): string | null {
+export function aboutSwitch(g: Game, action: Action, glows: (board: Board) => boolean, say: { round: string; none: string }, { still } = LIGHT): string | null {
   const alwaysOn = (board: Board) => glows(withSwitches(board, false));
-  if (alwaysOn(g.board)) return !g.board.placed.some(p => p.part.kind === 'switch') ? say.none : wayRound(g.board, glows) && glows(g.board) ? say.round : STILL_LIGHTS;
+  if (alwaysOn(g.board)) return !g.board.placed.some(p => p.part.kind === 'switch') ? say.none : wayRound(g.board, glows) && glows(g.board) ? say.round : still;
   const was = g.before?.board;
   return ['lift', 'swap', 'turn'].includes(action.type) && was && glows(was) && !alwaysOn(was)
     ? "Next time, switch off first. It's a good habit for any repair." : null;
@@ -130,10 +138,22 @@ export function aboutLeads(g: Game, known: (volts: string, red: PostId, black: P
   return (known(volts.replace('-', ''), red, black) ?? `${volts} V between those posts.`) + (volts.startsWith('-') ? ' The minus sign only means the leads are the other way round.' : '');
 }
 
+/** What the meter reads in a wire's place. It only says it's the same everywhere when it is. */
+export function aboutCurrent(g: Game): string | null {
+  if (!g.through) return null;
+  const { amps } = g.through, flowing = g.board.placed.map(p => Math.abs(g.reading?.amps(p.part.id) ?? 0)).filter(a => a > 1e-6), shown = showMilliamps(amps);
+  if (amps <= 1e-6) return `0 mA. Nothing is flowing${flowing.length ? ' through this wire' : ''}.`;
+  if (shown === '0') return 'Less than 1 mA through this wire.';
+  return `${shown} mA through this wire.${flowing.every(a => Math.abs(a - amps) < amps * 0.01) ? " It's the same all the way round the loop." : ''}`;
+}
+
 /** What a lifted part's reading on the meter means. */
 export function aboutTest(part: Part, text: string): string {
+  if (part.kind === 'resistor' && part.fault === 'open') return `No path. Its stripes say ${showOhms(part.ohms)} ohms, but nothing gets through. It's cracked inside.`;
   if (part.kind === 'resistor') return part.fault === 'bridged' ? `0 ohms, but its stripes say ${part.ohms}. Current is going straight past it, through that blob of solder.` : `${text}, just as its stripes say.`;
   if (part.kind === 'led') return part.fault ? 'No path, either way round. This LED is dead.' : 'It lets current through one way only, which is just what an LED should do.';
+  if (part.kind === 'trimmer' && !part.fault) return `${text}, the way it's turned now. It goes from 0 to ${TRIMMER_MOST}, so this one's fine.`;
+  if (part.kind === 'gauge' && !part.fault) return `${text}. It takes almost no current, which is just what a gauge should do. This one's fine.`;
   const it = /\d$/.test(part.name) ? lower(part.name) : `this ${part.kind}`;
   if (part.fault) return `No path. Current can't get through ${it}, so it's broken.`;
   if (text === 'no path') return "No path, because it's switched off. That's how a switch stops the current.";
