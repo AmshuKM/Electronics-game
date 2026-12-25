@@ -45,6 +45,12 @@
     </div>
     <section id="shelf" data-in="mat" aria-label="Spare parts">
       <p id="holding" hidden><span id="held"></span><button type="button" id="test">Test it</button><button type="button" id="put-back">Put in the tray</button></p>
+      <div id="turning" role="group" aria-label="Trimmer" hidden>
+        <p id="turned"></p>
+        <button type="button" id="lift-trimmer">Lift off</button>
+        <button type="button" id="done">Done</button>
+        <input type="range" id="slide" min="0" max="5000" step="100" aria-label="Turn the trimmer">
+      </div>
       <div id="tray"></div>
     </section>
   </main>

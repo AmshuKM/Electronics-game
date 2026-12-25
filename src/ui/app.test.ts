@@ -169,10 +169,10 @@ test('the leads are marked with signs, and the bulb between them shows its readi
   expect(find('Bulb 6')!.textContent).toBe('Bulb 6: 6.0 V'); expect(nameOf(find('Bulb 6')!)).toContain('6.0 V');
 });
 
-test('tapping something in the room itself picks it, and the train says it is not ready', () => {
+test('tapping something in the room itself picks it', () => {
   const app = load();
   app.click(0, 0); expect(title()).toBe('The torch'); expect(find('Open it')).toBeDefined();
-  hit('Toy train'); expect(title()).toBe("The toy train isn't ready yet");
+  hit('Toy train'); expect(title()).toBe('The toy train'); expect(find('Open it')).toBeDefined();
 });
 
 test('nothing from the mat can be reached from the room, or the other way round', () => {
@@ -333,4 +333,88 @@ test('changing a part or getting a new card keeps the zoom; leaving, opening and
   hit('Flip back'); expect(zoom.by).toBe(1);
   hit('Zoom in', 'Back to the room'); expect(zoom.by).toBe(1); expect(find('Zoom in')).toBeUndefined();
   hit('Reading lamp', 'Open it'); expect(zoom.by).toBe(1);
+});
+
+// the train: a slider for the trimmer, and two meters
+
+const slider = () => $('slide') as HTMLInputElement, tile = (id: string) => document.querySelector<HTMLElement>(`#tray [data-id="${id}"]`)!;
+/** What the browser does as a finger moves the slider, and as it lets go. */
+const slideTo = (ohms: number) => { slider().value = String(ohms); slider().dispatchEvent(new Event('input', { bubbles: true })); }, letGo = () => slider().dispatchEvent(new Event('change', { bubbles: true }));
+const turnTo = (ohms: number) => { slideTo(ohms); letGo(); };
+const GAUGE = ['Post, row 3, column 5', 'Post, row 4, column 5'];
+/** Everything but the trimmer: a new resistor in, switched on, the meter across the gauge, and the slider open. */
+const nearlyMended = () => {
+  hit('Toy train', 'Open it', 'Switch: off', '6800 ohm resistor, from', 'Lift off', 'Test it', 'Put in the tray');
+  tile('r6800').click(); hit('Post, row 2, column 3', 'Post, row 3, column 3', ...GAUGE, 'Trimmer');
+};
+
+test('tapping the trimmer opens its slider in the tray\'s place, and closing it goes back to its label', () => {
+  const app = load(), closed = () => { expect($('turning').hidden).toBe(true); expect($('tray').style.visibility).toBe(''); expect(focused()).toMatch(/^Trimmer, from/); };
+  hit('Toy train', 'Open it', 'Trimmer');
+  expect($('turning').hidden).toBe(false); expect(document.activeElement).toBe(slider()); expect(slider().value).toBe('1000'); expect($('tray').style.visibility).toBe('hidden');
+  expect(find('Turn round')).toBeUndefined(); expect($('turned').textContent).toBe('Gauge: empty.');
+  app.escape(); closed();
+  hit('Trimmer'); expect(document.activeElement).toBe(slider()); hit('Done'); closed();
+  hit('Trimmer', 'Trimmer'); closed();
+});
+
+test('while the slider is held, the gauge and the meter follow, and nothing else changes or is saved', () => {
+  nearlyMended();
+  expect(title()).toBe('Set it to full'); expect($('turned').textContent).toBe('Gauge: nearly full. Meter: 2.6 V.');
+  const before = [title(), $('body').textContent, message(), stored, $('choices').innerHTML];
+  slideTo(3300); expect($('turned').textContent).toBe('Gauge: full. Meter: 3.0 V.'); expect(slider().getAttribute('aria-valuetext')).toBe('66 percent round. Gauge: full. Meter: 3.0 V.');
+  slideTo(5000); expect($('turned').textContent).toBe('Gauge: full. Meter: 3.2 V.'); expect(slider().getAttribute('aria-valuetext')).toMatch(/^100 percent round/);
+  expect([title(), $('body').textContent, message(), stored, $('choices').innerHTML]).toEqual(before);
+});
+
+test('sliding through full does not mend the train, and letting go there does', () => {
+  nearlyMended();
+  slideTo(3300); slideTo(5000); letGo();
+  expect(title()).toBe('More than full'); expect(saved().gadgets.train!.fixed).toBe(false);
+  turnTo(3300); expect(title()).toBe('Now full means full'); expect(saved().gadgets.train!.fixed).toBe(true); expect($('turning').hidden).toBe(false); // still open, to go on playing with
+});
+
+test('the card never gets shorter while the slider is open, or the slider would move away from the thumb on a phone', () => {
+  Object.defineProperty($('card'), 'offsetHeight', { value: 240 });
+  nearlyMended(); expect($('card').style.minHeight).toBe('240px');
+  turnTo(5000); expect(title()).toBe('More than full'); expect($('card').style.minHeight).toBe('240px');
+  hit('Done'); expect($('card').style.minHeight).toBe('');
+});
+
+test('an arrow key counts as let go when it comes up, so holding one down does not stop at full', () => {
+  nearlyMended();
+  const key = (type: string) => slider().dispatchEvent(new KeyboardEvent(type, { key: 'ArrowRight', bubbles: true }));
+  for (const ohms of [2700, 2800, 2900]) { key('keydown'); turnTo(ohms); } // browsers send "change" at every step of a held key
+  expect(title()).toBe('Set it to full'); key('keyup'); expect(title()).toBe('Now full means full');
+});
+
+test('leaving the slider or the window counts as letting go', () => {
+  for (const leave of [() => slider().dispatchEvent(new Event('blur')), () => window.dispatchEvent(new Event('blur')), () => slider().dispatchEvent(new Event('pointercancel'))]) {
+    stored = null; load(); nearlyMended(); slideTo(3300); expect(saved().gadgets.train!.fixed).toBe(false);
+    leave(); expect(saved().gadgets.train!.fixed).toBe(true);
+  }
+});
+
+test('the trimmer can be lifted off from beside its slider', () => {
+  hit('Toy train', 'Open it', 'Trimmer', 'Lift off');
+  expect($('turning').hidden).toBe(true); expect($('held').textContent).toContain('Trimmer'); expect(focused()).toBe('Post, row 3, column 3');
+  hit('Test it'); expect(message()).toContain("1000 ohms, the way it's turned now");
+});
+
+test("Grandad's meter waits until the story brings it out, and then the two swap places", () => {
+  nearlyMended(); turnTo(3300); hit('Done');
+  expect(tile('meter')).toBeNull();
+  hit("What would Grandad's old meter say?"); expect(tile('meter').textContent).toBe("Grandad's meter"); expect($('tray').firstElementChild).toBe(tile('meter'));
+  hit('Less', "Swap to Grandad's meter"); expect(tile('meter').textContent).toBe('Modern meter'); expect(focused()).toBe('Swap to modern meter');
+  hit(...GAUGE); expect(message()).toBe("Grandad's meter says 2.0 V, and the gauge has dropped too."); expect(title()).toBe('Less. You called it.');
+  expect(find('Gauge')!.textContent).toContain('2.0 V');
+  hit('Swap to modern meter'); expect(tile('meter').textContent).toBe("Grandad's meter");
+  hit('Back to the room', 'Torch', 'Open it'); expect(tile('meter')).toBeNull();
+});
+
+test('mending the train turns it on in the room, where it can be switched off and on', () => {
+  nearlyMended(); turnTo(3300);
+  hit('Back to the room'); expect(room).toEqual({ on: ['train'], next: 'lamp' });
+  hit('Toy train'); expect(title()).toBe('The toy train works');
+  hit('Turn it off'); expect(room.on).toEqual([]); hit('Turn it on'); expect(room.on).toEqual(['train']);
 });

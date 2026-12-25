@@ -43,6 +43,7 @@ export function handsAfter(hands: Hands, action: Action, game: Game): Hands {
     const lifted = game.before?.board.placed.find(p => p.part.id === action.id)?.part;
     return lifted ? pickUp(hands, lifted) : emptyHands;
   }
+  const turning = ['set', 'measure'].includes(action.type) && game.board.placed.some(p => p.part.id === hands.selected && p.part.kind === 'trimmer'); // its slider stays open, so the leads can go on meanwhile
   const backOnMat = game.board.placed.some(p => p.part.id === hands.holding?.id);
-  return EMPTIES.includes(action.type) || backOnMat ? emptyHands : { ...hands, selected: null };
+  return EMPTIES.includes(action.type) || backOnMat ? emptyHands : { ...hands, selected: turning ? hands.selected : null };
 }

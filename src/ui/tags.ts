@@ -101,24 +101,29 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       const name = part.kind === 'switch' ? `Switch: ${part.on ? 'on' : 'off'}` : part.kind === 'gauge' ? `Gauge: ${says(g, placed)}` : told ? 'Snapped' : part.name;
       const reading = g.through?.id === part.id ? `: ${showMilliamps(g.through.amps)} mA`
         : part.kind !== 'wire' && red && black && between(placed, red, black) && part.id in g.across ? `${part.kind === 'gauge' ? ',' : ':'} ${text}${unit && ` ${unit}`}` : '';
-      tag.main.replaceChildren(...wording(g, placed, name), reading);
+      tag.main.replaceChildren(...wording(g, placed, name), part.kind === 'gauge' ? sized('long', reading) : reading); // the gauge's words leave no room for it on a phone
       tag.main.setAttribute('aria-label', `${told ? 'Snapped wire' : name}${reading}, ${part.kind === 'led' || part.kind === 'gauge' ? 'plus side first, ' : ''}${ends}`);
       for (const b of [tag.move, ...tag.tools.querySelectorAll('button')]) b.setAttribute('aria-label', `${b.textContent} ${b === tag.current ? 'through ' : ''}${lower(part.name)}`);
       tag.current.hidden = !g.gadget.amps || part.kind !== 'wire';
       tag.root.classList.toggle('spanned', !!reading);
       tag.root.classList.toggle('match', h.holding?.kind === part.kind);
       tag.root.classList.toggle('told', told);
-      if (part.kind !== 'switch') tag.tools.hidden = h.selected !== part.id;
+      if (part.kind === 'trimmer') tag.tools.hidden = true; // it opens a slider instead
+      else if (part.kind !== 'switch') tag.tools.hidden = h.selected !== part.id;
       else if (h.holding) tag.tools.hidden = true;
     }
     // if the button they were on has gone, move to whatever is there now rather than losing their place
     if (had && active && (!active.isConnected || active.closest('[hidden]'))) {
-      const { part, a, b } = had.placed;
-      // while something is in hand, only labels it could be swapped with can be seen
-      const now = [...parts.values()].filter(t => !h.holding || t.placed.part.kind === h.holding.kind).find(t => t.placed.part.id === part.id || (t.placed.a === a && t.placed.b === b));
-      (now?.main ?? posts.find(p => p.p === a)!.main).focus({ preventScroll: true });
+      focus(had.placed, h);
     }
     follow();
+  }
+
+  /** Goes to a part's label, or to whatever is there now. */
+  function focus({ part, a, b }: Placed, h: Hands) {
+    // while something is in hand, only labels it could be swapped with can be seen
+    const now = [...parts.values()].filter(t => !h.holding || t.placed.part.kind === h.holding.kind).find(t => t.placed.part.id === part.id || (t.placed.a === a && t.placed.b === b));
+    (now?.main ?? posts.find(p => p.p === a)!.main).focus({ preventScroll: true });
   }
 
   /** Keeps every label on its own post or part. */
@@ -152,7 +157,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
   }
   stage.onFrame(follow);
 
-  return { show };
+  return { show, focus };
 }
 
 /** Labels on the things in the room. */
@@ -168,8 +173,8 @@ export function createThings(stage: Stage, pick: (thing: ThingId) => void) {
   return {
     show(save: Save, next: ThingId | null, picked: ThingId | null) {
       for (const { id, main } of tags) {
-        const g = save.gadgets[id], ready = !!THINGS.find(t => t.id === id)!.gadget;
-        main.setAttribute('aria-label', `${main.textContent}, ${!ready ? 'not ready yet' : !g?.fixed ? 'broken' : g.on ? 'mended and on' : 'mended and off'}${id === next ? ', best to mend next' : ''}`);
+        const g = save.gadgets[id];
+        main.setAttribute('aria-label', `${main.textContent}, ${!g?.fixed ? 'broken' : g.on ? 'mended and on' : 'mended and off'}${id === next ? ', best to mend next' : ''}`);
         main.setAttribute('aria-pressed', String(id === picked));
         main.classList.toggle('next', id === next);
       }

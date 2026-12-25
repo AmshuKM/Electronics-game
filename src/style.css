@@ -88,6 +88,18 @@ h2 { margin: 0 0 8px; font: 31px/1.04 var(--letters); outline: none; }
 .tile svg { display: block; width: 58px; height: 50px; margin: 0 auto 4px; }
 .tile[aria-pressed='true'] { box-shadow: 0 4px 0 #0004, inset 0 0 0 3px var(--teal); background: #fff1c9; }
 
+/* the trimmer's slider, in the tray's place */
+#turning, #tray { grid-area: 1 / 1; }
+#turning { align-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: 100%; padding: 10px 14px 10px 20px; border-radius: 28px; background: var(--mustard); }
+#turned { flex: 0 1 17.5rem; margin: 0; line-height: 1.25; font-variant-numeric: tabular-nums; }
+#turned span { display: inline-block; }
+#lift-trimmer, #done { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--paper); white-space: nowrap; }
+#slide { flex: 1 1 260px; height: 44px; margin: 0 4px; appearance: none; background: none; cursor: pointer; touch-action: none; }
+#slide::-webkit-slider-runnable-track { height: 12px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); }
+#slide::-moz-range-track { height: 8px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); }
+#slide::-webkit-slider-thumb { appearance: none; width: 36px; height: 44px; margin-top: -18px; border: 2px solid var(--ink); border-radius: 12px 10px 13px 9px; background: var(--tomato); }
+#slide::-moz-range-thumb { width: 32px; height: 40px; border: 2px solid var(--ink); border-radius: 12px 10px 13px 9px; background: var(--tomato); }
+
 /* labels on the mat and in the room */
 .labels { position: fixed; inset: 0; pointer-events: none; transition: opacity 0.2s; }
 .moving .labels { visibility: hidden; opacity: 0; }
@@ -160,6 +172,9 @@ dialog p { margin: 0 0 14px; }
   /* the banner takes the tray's place, so it never covers a post */
   #holding { inset: auto 10px 0; min-height: 100%; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; font-size: 15px; line-height: 1.25; padding: 8px 10px 8px 18px; }
   #held { flex: 1 1 150px; }
+  #turning { width: calc(100% - 20px); padding: 8px 10px 8px 16px; border-radius: 22px; font-size: 15px; }
+  #turned { flex: 1 1 0; }
+  #slide { flex: 1 0 100%; margin: 0; }
   #things .pill { min-height: 26px; padding: 1px 9px; }
   #holding:not([hidden]) + #tray { opacity: 0; }
   .pill, .pill.small { font-size: 13px; padding: 1px 7px; min-height: 24px; }
