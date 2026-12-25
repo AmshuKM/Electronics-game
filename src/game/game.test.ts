@@ -1,7 +1,7 @@
 // The rules every gadget shares: two free leads, testing a lifted part, bulbs that blow, and choices that add parts.
 import { expect, test } from 'vitest';
 import { lamp } from '../gadgets/lamp';
-import { post, type Part, type Placed } from '../mat/board';
+import { place, post, type Board, type Part, type Placed } from '../mat/board';
 import { meterShows, play, start, type Action, type Gadget, type Game } from './game';
 
 const two = { ...lamp, meter: 'two leads' as const };
@@ -123,4 +123,52 @@ test('an LED that dies says why, and so does each other thing that dies with it'
   expect(both.say).toContain('too much push for a bulb'); expect(both.say).toContain('The LED died in a flash');
   const pair = over({ part: led('x'), a: post(1, 1), b: post(2, 1) }, { part: led('y'), a: post(1, 1), b: post(1, 2) }, { part: spare('wire'), a: post(2, 1), b: MINUS }, { part: spare('wire'), a: post(1, 2), b: MINUS });
   expect(pair.say).toBe('2 LEDs died in a flash. Each can take 30 mA, and more than that went through them.');
+});
+
+const empty: Board = { placed: [], fuse: 'ok' };
+const wire = (id: string): Part => ({ id, name: 'Wire', kind: 'wire' });
+/** A battery's push shared out by two resistors and a trimmer, with a gauge on the point between them. */
+const divider = (ohms: number): Board => ([
+  [{ id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 }, post(0, 0), post(1, 0)],
+  [{ id: 'upper', name: '10,000 ohm resistor', kind: 'resistor', ohms: 10_000 }, post(0, 0), post(0, 1)],
+  [{ id: 'lower', name: '6800 ohm resistor', kind: 'resistor', ohms: 6800 }, post(0, 1), post(0, 2)],
+  [{ id: 'trimmer', name: 'Trimmer', kind: 'trimmer', ohms }, post(0, 2), post(1, 2)],
+  [{ id: 'gauge', name: 'Gauge', kind: 'gauge' }, post(0, 1), post(1, 1)],
+  [wire('g'), post(1, 1), post(1, 0)], [wire('home'), post(1, 2), post(1, 1)],
+] as [Part, string, string][]).reduce((b, [part, a, z]) => place(b, part, a, z), empty);
+const shares: Gadget = { ...lamp, meter: 'two leads', amps: true, oldMeter: () => true, start: divider(3300).placed }, M = post(0, 1), G = post(1, 1);
+
+test('the leads stay on while the trimmer turns, and the meter follows', () => {
+  const g = run(start(shares), at(M), at(G)), held = play(g, { type: 'set', id: 'trimmer', ohms: 0, held: true });
+  expect(meterShows(g).text).toBe('3.0'); expect(meterShows(held).text).toBe('2.4');
+  expect(held).toMatchObject({ leads: g.leads, stepId: g.stepId, say: g.say, event: null });
+});
+test("Grandad's meter changes what it measures, but only while it's touching", () => {
+  const before = start(shares), old = run(before, { type: 'meter' }, at(M), at(G));
+  expect(meterShows(old)).toEqual({ text: '2.0', unit: 'V' }); expect(old.reading!.volts(M, G)).toBeCloseTo(2, 1); expect(old.board).toBe(before.board);
+  expect(play(old, at(post(0, 0))).reading!.volts(M, G)).toBeCloseTo(3, 1); // one lead lifted
+  expect(play(old, { type: 'meter' })).toMatchObject({ meter: 'modern', leads: { red: null, black: null } });
+});
+test('ohms and current are read on the modern meter, and not every gadget has an old one', () => {
+  const old = run(start(shares), { type: 'meter' }, at(M), at(G));
+  for (const action of [{ type: 'test', part: wire('w') }, { type: 'current', id: 'home' }] as Action[]) { const g = play(old, action); expect(g.meter).toBe('modern'); expect(g.reading!.volts(M, G)).toBeCloseTo(3, 1); }
+  const plain = start(lamp); expect(play(plain, { type: 'meter' })).toBe(plain);
+});
+test('testing the new parts off the mat', () => {
+  const shown = (part: Part) => { const g = play(start(shares), { type: 'test', part }); return [g.tested!.text, meterShows(g).text, meterShows(g).unit]; };
+  expect(shown({ id: 'r', name: 'r', kind: 'resistor', ohms: 10_000 })).toEqual(['10,000 ohms', '10000', 'ohm']);
+  expect(shown({ id: 'r', name: 'r', kind: 'resistor', ohms: 6800, fault: 'open' })).toEqual(['no path', 'no path', '']);
+  expect(shown({ id: 't', name: 't', kind: 'trimmer', ohms: 1000 })).toEqual(['1000 ohms', '1000', 'ohm']);
+  expect(shown({ id: 'other', name: 'Gauge', kind: 'gauge' })).toEqual(['1 million ohms', '1 million', 'ohm']);
+});
+test("Grandad's meter can only show what its needle can reach", () => {
+  const old = play(start(shares), { type: 'meter' });
+  expect(meterShows(run(old, at(G), at(M)))).toEqual({ text: 'below 0', unit: '' });
+  const extra = { id: 'extra', name: '6 V pack', kind: 'pack', volts: 6 } as const, two = run(old, { type: 'place', part: extra, a: post(3, 0), b: post(2, 0) }, { type: 'place', part: wire('up'), a: post(2, 0), b: post(0, 0) });
+  expect(meterShows(run(two, at(post(3, 0)), at(post(1, 0))))).toEqual({ text: 'past 10', unit: '' });
+  expect(meterShows(run(old, at(post(3, 0)), at(post(3, 1)))).text).toBe('0.0');
+});
+test('a current being read follows the trimmer too', () => {
+  const g = play(start({ ...shares, start: divider(5000).placed.map(p => (p.part.kind === 'resistor' ? { ...p, part: { ...p.part, ohms: 10 } } : p)) }), { type: 'current', id: 'home' });
+  expect(meterShows(g).text).toBe('1'); expect(meterShows(play(g, { type: 'set', id: 'trimmer', ohms: 100, held: true })).text).toBe('50');
 });
