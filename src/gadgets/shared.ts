@@ -30,6 +30,10 @@ export interface Words { title: string; body: string; hint: string }
 /** A card with both its hints, since a first hint for one state is no help in another. */
 export interface Card extends Words { nudge: string }
 
+/** The first card's words when there's no switch to press. */
+export const switchless = ({ board }: Game): Omit<Card, 'title'> | null => (board.placed.some(p => p.part.kind === 'switch') ? null
+  : { body: "There's no switch on the mat. Put one back where it was, then press it.", nudge: "There's one in the tray.", hint: 'Tap New switch, then tap the two posts where it was.' });
+
 /** A popped fuse comes before anything else, since nothing can work until it's reset. */
 export function fuseWords({ board }: Game): Words | null {
   if (board.fuse === 'ok') return null;

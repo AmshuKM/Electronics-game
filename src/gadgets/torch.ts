@@ -1,7 +1,7 @@
 // The torch: an LED that keeps dying, the resistor that should have protected it, and the story of telling the two apart.
 import { showMilliamps, showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { between, canPlace, isBlown, place, post, settle, swap, turn, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
-import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, anyBlown, called, fuseWords, lifted, oneNewPart, onMat, PICK, putRight, sentence, spare, switchOn, switchWords, wayRound, type Card, type NewPart } from './shared';
+import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, anyBlown, called, fuseWords, lifted, oneNewPart, onMat, PICK, putRight, sentence, spare, switchless, switchOn, switchWords, wayRound, type Card, type NewPart } from './shared';
 
 const VOLTS = 4.5;
 const wire = (n: number, a: PostId, b: PostId): Placed => ({ part: { id: `w${n}`, name: 'Wire', kind: 'wire' }, a, b });
@@ -78,11 +78,9 @@ const dim = (board: Board): Card | null => (lit(board) || !glows(board) ? null :
 
 /** The first card. The switch may be gone, or something may light already. */
 function trying(g: Game): Card {
-  const other = popped(g) ?? uncontrolled(g), red = { nudge: "It's the red rocker.", hint: 'Tap Switch: off.' };
+  const other = popped(g) ?? uncontrolled(g), none = switchless(g), red = { nudge: "It's the red rocker.", hint: 'Tap Switch: off.' };
   if (other) return other;
-  if (!g.board.placed.some(p => p.part.kind === 'switch')) {
-    return { title: "The torch won't light", body: "There's no switch on the mat. Put one back where it was, then press it.", nudge: "There's one in the tray.", hint: 'Tap New switch, then tap the two posts where it was.' };
-  }
+  if (none) return { title: "The torch won't light", ...none };
   if (fixed(g.board)) return { title: 'Did that do it?', body: "You've changed something. Press the switch and see if it lights.", ...red };
   return { title: "The torch won't light", body: 'A battery, a switch, a resistor and an LED, the little light. There are no numbers along the top this time, so the meter is the only way to know. Press the switch.', ...red };
 }

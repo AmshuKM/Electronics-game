@@ -3,6 +3,9 @@ import { expect, test } from 'vitest';
 import { play, read, readouts, start, stepOf, type Action, type Game } from '../game/game';
 import { post } from '../mat/board';
 import { lamp } from './lamp';
+import { lights } from './lights';
+import { torch } from './torch';
+import { train } from './train';
 
 const A = post(0, 1), B = post(0, 2), C = post(1, 4), D = post(2, 4), PLUS = post(1, 0), MINUS = post(2, 0);
 const run = (g: Game, ...actions: Action[]) => actions.reduce(play, g);
@@ -138,4 +141,14 @@ test('once mended, the card stops saying it works if it no longer does', () => {
   g = choose(run(choose(choose(g, 'What if I change the battery?'), 'Half as bright'), { type: 'swap', id: 'pack', part: spare('pack3') }), 'Finish');
   expect(title(g)).toBe('The lamp works again');
   expect(title(play(g, put('wire', A, C)))).toBe("It isn't working properly now"); // lit, but the switch no longer works it
+});
+
+test('the first card never asks for a switch that is not there', () => {
+  for (const gadget of [lamp, lights, torch, train]) {
+    const g = run(start(gadget), lift('switch')), hint = (n: 0 | 1) => read(stepOf(g).hints[n], g);
+    expect(g.stepId).toBe('try'); expect(body(g), gadget.id).toBe("There's no switch on the mat. Put one back where it was, then press it.");
+    expect([hint(0), hint(1)]).toEqual(["There's one in the tray.", 'Tap New switch, then tap the two posts where it was.']);
+    const { a, b } = gadget.start.find(p => p.part.id === 'switch')!, back = play(g, { type: 'place', part: gadget.spares.find(s => s.id === 'switch')!.make(), a, b });
+    expect(body(back)).toBe(body(start(gadget))); expect(read(stepOf(back).hints[1], back)).toMatch(/Switch: off/);
+  }
 });

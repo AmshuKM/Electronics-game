@@ -2,7 +2,7 @@
 import { meterShows, showOhms, showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { between, canPlace, lift, place, post, set, settle, swap, TRIMMER_MOST, turn, withSwitches, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 import { gaugeSays } from './gauge';
-import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, called, fuseWords, gone, lower, oneNewPart, onMat, PICK, putRight, sentence, spare, switchOn, switchWords, wayRound, type Card } from './shared';
+import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, called, fuseWords, gone, lower, oneNewPart, onMat, PICK, putRight, sentence, spare, switchless, switchOn, switchWords, wayRound, type Card } from './shared';
 
 const VOLTS = 6, TIRED = 4.4;
 const wire = (n: number, a: PostId, b: PostId): Placed => ({ part: { id: `w${n}`, name: 'Wire', kind: 'wire' }, a, b });
@@ -119,7 +119,8 @@ function unlikeBefore(g: Game): Card | null {
 function trying(g: Game): Card {
   const title = 'The gauge always says full', red = { nudge: "It's the red rocker.", hint: PRESS };
   if (cured(g.board)) return { title: 'Did that do it?', body: "You've changed something. Press the switch and see what the gauge says.", ...red };
-  if (g.board.fuse === 'ok' && !runs(g.board) && !of(g.board, 'switch').length) return { ...before(g)!, title, body: "There's no switch on the mat. Put one back where it was, then press it." };
+  const none = g.board.fuse === 'ok' && !runs(g.board) ? switchless(g) : null;
+  if (none) return { title, ...none };
   return unlikeBefore(g) ?? { title, body: 'The motor turns the wheels. Beside it, a gauge shows how full the battery is, fed by three parts in a column. Press the switch.', ...red };
 }
 
