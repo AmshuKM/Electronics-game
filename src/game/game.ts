@@ -203,7 +203,7 @@ function addAll(g: Game, parts: Placed[]): Game {
 export function meterShows(g: Game): { text: string; unit: 'V' | 'mA' | 'ohm' | '' } {
   if (g.tested) {
     const ohms = parseFloat(g.tested.text);
-    return Number.isNaN(ohms) ? { text: g.tested.text, unit: '' } : { text: ohms.toFixed(1), unit: 'ohm' };
+    return Number.isNaN(ohms) ? { text: g.tested.text, unit: '' } : { text: ohms.toFixed(ohms < 1000 ? 1 : 0), unit: 'ohm' };
   }
   if (g.through) return { text: showMilliamps(g.through.amps), unit: 'mA' };
   const { red, black } = g.leads, volts = g.probe ? g.shown[g.probe] : red && black ? g.reading?.volts(red, black) : undefined;

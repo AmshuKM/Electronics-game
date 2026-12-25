@@ -108,6 +108,7 @@ test('testing a resistor or an LED off the mat', () => {
   const r = { id: 'r', name: '68 ohm resistor', kind: 'resistor', ohms: 68 } as const, led = { id: 'l', name: 'LED', kind: 'led' } as const;
   expect([said(r), said({ ...r, fault: 'bridged' }), said(led), said({ ...led, fault: 'open' })]).toEqual(['68 ohms', '0 ohms', 'one way', 'no path']);
   expect(meterShows(play(start(amped), { type: 'test', part: led }))).toEqual({ text: 'one way', unit: '' });
+  expect(meterShows(play(start(amped), { type: 'test', part: { ...r, ohms: 1000 } }))).toEqual({ text: '1000', unit: 'ohm' }); // four digits fill the screen
 });
 
 test('an LED that dies says why, and so does each other thing that dies with it', () => {

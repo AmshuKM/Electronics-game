@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
 import { lights } from '../gadgets/lights';
+import { torch } from '../gadgets/torch';
 import { play, start, type Action, type Game } from '../game/game';
 import { post, type Part, type Placed } from '../mat/board';
 import { schematic } from './schematic';
@@ -72,4 +73,34 @@ test('a wire never looks joined to something it only passes', () => {
 test('nothing from a saved record is written into the drawing except checked ids and numbers', () => {
   alone({ id: 'x', name: '<img src=x>6', kind: 'bulb', ohms: 15, volts: 1.5 }, post(0, 0), post(0, 1));
   expect(document.querySelector('img')).toBeNull(); expect(document.body.innerHTML).not.toContain('src');
+});
+
+// the torch's parts
+
+const found = (id: string) => torch.start.find(p => p.part.id === id)!.part;
+const numbers = (d: string) => (d.match(/[\d.]+/g) ?? []).map(Number);
+const xs = (selector: string) => numbers(document.querySelector(selector)!.getAttribute('d')!).filter((_, i) => i % 2 === 0);
+
+test('a resistor is a box with its ohms beside it, and one that is bridged looks no different', () => {
+  const plain = (part: Part) => { alone(part, post(0, 2), post(0, 3)); return the(part.id).outerHTML.replace(part.id, 'x'); };
+  const good = plain({ id: 'r', name: '68 ohm resistor', kind: 'resistor', ohms: 68 });
+  expect(the('r').querySelector('.box')).not.toBeNull(); expect(the('r').textContent).toBe('68 \u03a9');
+  expect(plain(found('resistor'))).toBe(good);
+  expect(draw(play(start(torch), press)).querySelector('desc')!.textContent).toContain('68 ohm resistor, from row 1, column 3 to row 1, column 4, no current.');
+});
+
+test('an LED is an arrow and a bar that say which way current can go, and it turns round when the LED does', () => {
+  const led: Part = { id: 'l', name: 'LED', kind: 'led' };
+  const bar = (a: string, b: string) => { alone(led, a, b); return xs('.bar')[0]! - Math.min(...xs('.arrow')); };
+  expect(bar(post(1, 1), post(1, 2))).toBeGreaterThan(0); expect(bar(post(1, 2), post(1, 1))).toBeLessThanOrEqual(0);
+  expect(the('l').querySelectorAll('.light')).toHaveLength(2);
+});
+
+test('an LED that died in front of the learner has a gap, and the one that was dead at the start looks like any other', () => {
+  const plain = (part: Part) => { alone(part, post(1, 3), post(2, 3)); return the(part.id).outerHTML.replace(part.id, 'x'); };
+  const good = plain({ id: 'l', name: 'LED', kind: 'led' }), dead = plain({ id: 'l', name: 'Dead LED', kind: 'led', fault: 'open' });
+  expect(plain(found('led'))).toBe(good); expect(dead).not.toBe(good); expect(dead).toContain('blown');
+  const words = (g: Game) => draw(g).querySelector('desc')!.textContent!;
+  expect(words(start(torch))).not.toMatch(/dead|broken|bridged/i);
+  expect(words([press, { type: 'swap', id: 'led', part: torch.spares.find(s => s.id === 'led')!.make() } as Action].reduce(play, start(torch)))).toContain('LED, dead');
 });

@@ -12,7 +12,8 @@ const place = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number) as [number, num
 const nameOf = (g: Game, p: PostId) => { const [r, c] = place(p); return g.gadget.labels[p] ? `Post ${g.gadget.labels[p]}` : `Post, row ${r + 1}, column ${c + 1}`; };
 
 interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLElement; move: HTMLButtonElement; placed: Placed }
-const setPlace = (el: HTMLElement, at: { x: number; y: number } | null) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`; };
+/** Centred on a point, or with its near edge there: 1 puts it to the right, -1 to the left. */
+const setPlace = (el: HTMLElement, at: { x: number; y: number } | null, side = 0) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(${side * 50 - 50}%, -50%)`; };
 const long = (text: string) => { const s = document.createElement('span'); s.className = 'long'; s.textContent = text; return s; }; // dropped on small screens
 
 export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Action) => void) {
@@ -75,8 +76,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       const told = part.kind === 'wire' && !!part.fault && g.did.has('blamed'), { red, black } = g.leads;
       const name = part.kind === 'switch' ? `Switch: ${part.on ? 'on' : 'off'}` : told ? 'Snapped' : part.name;
       const reading = part.kind !== 'wire' && red && black && between(placed, red, black) && part.id in g.across ? `: ${showVolts(g.across[part.id]!)} V` : '';
-      const [, before = '', word = '', number = ''] = /^(.*?)(bulb )(\d+)$/i.exec(name) ?? [];
-      tag.main.replaceChildren(...(number ? [before, long(word), number] : [name]), reading);
+      tag.main.replaceChildren(...name.split(/(bulb | resistor| pack)/i).map((piece, i) => (i % 2 ? long(piece) : piece)), reading); // "6", "68 ohm" and "4.5 V" on small screens
       tag.main.setAttribute('aria-label', `${told ? 'Snapped wire' : name}${reading}, ${ends}`);
       const called = part.name[0]!.toLowerCase() + part.name.slice(1);
       for (const b of [tag.move, ...tag.tools.querySelectorAll('button')]) b.setAttribute('aria-label', `${b.textContent} ${called}`);
@@ -106,15 +106,15 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     for (const { root, tools, placed } of parts.values()) {
       const at = view.where({ part: placed.part.id });
       if (!at) continue;
-      const [ar, ac] = place(placed.a), [br, bc] = place(placed.b);
+      const [ar, ac] = place(placed.a), [br, bc] = place(placed.b), side = placed.part.kind === 'wire' || ac !== bc ? 0 : ac < COLS - 1 ? 1 : -1; // to the right, unless that would cover the meter
       if (placed.part.kind !== 'wire') {
-        if (ac === bc) at.x += (ac < COLS / 2 ? 1 : -1) * wide * (placed.part.kind === 'pack' ? 0.98 : 0.62);
-        else if (ar === br) at.y += tall * (placed.part.kind === 'pack' ? -0.62 : 0.55); // a pack's goes above, clear of its neighbours' labels
+        if (side) at.x += side * wide * (placed.part.kind === 'pack' ? 0.56 : 0.3);
+        else if (ar === br) at.y += tall * (['pack', 'resistor'].includes(placed.part.kind) ? -0.62 : 0.55); // these go above, clear of their neighbours' labels
       } else if (root.classList.contains('told')) at.y -= tall * 0.42; // don't cover the break
-      setPlace(root, at);
+      setPlace(root, at, side);
       if (!tools.hidden) { // they hang below the label, kept inside the window
-        const half = tools.offsetWidth / 2 + 6;
-        tools.style.left = `calc(50% + ${Math.max(half, Math.min(innerWidth - half, at.x)) - at.x}px)`;
+        const half = tools.offsetWidth / 2 + 6, middle = at.x + (side * root.offsetWidth) / 2;
+        tools.style.left = `calc(50% + ${Math.max(half, Math.min(innerWidth - half, middle)) - middle}px)`;
       }
     }
   }

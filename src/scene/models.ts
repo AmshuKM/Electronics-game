@@ -1,8 +1,9 @@
 // One model per kind of part. Each lies along x, from its a post at -REACH / 2 to its b post at +REACH / 2.
 import {
-  AdditiveBlending, BoxGeometry, ConeGeometry, Group, MeshStandardMaterial, Object3D, PlaneGeometry, Sprite, SpriteMaterial,
+  AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, Group, MeshStandardMaterial, Object3D, PlaneGeometry, Sprite, SpriteMaterial,
   type CanvasTexture, type Curve, type Vector3,
 } from 'three';
+import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
 import { isBlown, type Part } from '../mat/board';
 import { add, ball, brass, canvasTexture, copper, darkWire, glowTexture, paint, random, redWire, rod, softBox, steel, strokes, through, tube, turned } from './paint';
 
@@ -30,7 +31,8 @@ export function modelFor(part: Part, wire: WireShape): Model {
     case 'switch': return rocker();
     case 'bulb': return bulb(part.volts < 3, isBlown(part));
     case 'wire': return wireModel(wire);
-    case 'resistor': case 'led': return bulb(true, isBlown(part)); // a stand-in
+    case 'resistor': return resistor(part.ohms, part.fault === 'bridged');
+    case 'led': return led(isBlown(part));
   }
 }
 
@@ -102,6 +104,60 @@ function bulb(small: boolean, blown: boolean): Model {
       glassPaint.emissiveIntensity = power * 0.7;
       halo.material.opacity = Math.min(1, Math.sqrt(power) * 0.6);
       halo.scale.setScalar((1.4 + power * 1.3) * size ** 2);
+    },
+  };
+}
+
+/** Fat, so its stripes can be read on a phone. A bridged one has a shiny blob of solder all the way along, on the side that faces the learner. */
+function resistor(ohms: number, bridged: boolean): Model {
+  const group = new Group(), body = new Group(), high = 0.17;
+  body.position.y = high;
+  body.rotation.z = -Math.PI / 2; // turned on its side, with the first stripe nearest its a post
+  group.add(body);
+  add(body, turned([[0, -0.35], [0.12, -0.35], [0.165, -0.3], [0.165, -0.21], [0.13, -0.16], [0.13, 0.16], [0.165, 0.21], [0.165, 0.3], [0.12, 0.35], [0, 0.35]]), paint('#e3c796', { contrast: 0.03 }, 0.55));
+  stripes(ohms).forEach((stripe, i) => {
+    const [at, wide] = [[-0.25, 0.168], [-0.11, 0.134], [0.02, 0.134], [0.25, 0.168]][i] as [number, number];
+    add(body, rod(wide, wide, 0.085), paint(STRIPE_COLOURS[stripe], { contrast: 0.02 }, 0.5), 0, at, 0);
+  });
+  for (const side of [-1, 1] as const) lead(group, side, 0.33, high, steel);
+  if (bridged) {
+    const solder = new MeshStandardMaterial({ color: '#dfe5e8', roughness: 0.16, metalness: 0.85 });
+    add(group, tube(through([-0.44, high, 0.03], [-0.34, high + 0.02, 0.14], [-0.1, high - 0.01, 0.17], [0.12, high + 0.02, 0.16], [0.34, high, 0.14], [0.44, high, 0.03]), 0.055, 40), solder);
+    for (const [x, size] of [[-0.3, 0.085], [-0.12, 0.075], [0.05, 0.095], [0.26, 0.08]] as const) add(group, ball(size), solder, x, high, 0.15);
+  }
+  return { group, path: straight(high) };
+}
+
+/** A clear dome with one flat edge, on its minus side. One that died in front of the learner is dark and smoky. */
+function led(dead: boolean): Model {
+  const group = new Group(), body = new Group(), x = 0.12; // it stands off centre, so the leg on its plus side is plainly the longer one
+  body.position.set(x, 0.1, 0);
+  group.add(body);
+  const dome = new MeshStandardMaterial({
+    color: dead ? '#241f1e' : '#e8f5fb', transparent: true, opacity: dead ? 0.85 : 0.5, roughness: dead ? 0.6 : 0.08, emissive: '#d4e9ff', emissiveIntensity: 0, depthWrite: false,
+  });
+  add(body, turned([[0, 0.42], [0.09, 0.4], [0.15, 0.34], [0.175, 0.25], [0.18, 0.06]].reverse() as [number, number][]), dome);
+  const rim = new CylinderGeometry(0.225, 0.225, 0.07, 32), at = rim.attributes.position!;
+  for (let i = 0; i < at.count; i++) at.setX(i, Math.min(at.getX(i), 0.15)); // the flat edge
+  rim.computeVertexNormals();
+  add(body, rim, new MeshStandardMaterial({ color: dead ? '#3a3331' : '#d3e8f0', transparent: true, opacity: 0.92, roughness: 0.25 }), 0, 0.035, 0);
+  const hot = new MeshStandardMaterial({ color: dead ? '#17120f' : '#c9ced0', emissive: '#eef6ff', emissiveIntensity: 0, roughness: 0.4, metalness: 0.3 });
+  add(body, rod(0.08, 0.045, 0.1), hot, 0.03, 0.18, 0);
+  add(body, rod(0.022, 0.022, 0.16), hot, -0.06, 0.12, 0);
+  for (const m of body.children) m.castShadow = false; // it's a light, so nothing in it should shade the mat
+  const halo = glowSprite();
+  halo.material.color.set('#b9d9ff');
+  halo.position.set(x, 0.36, 0);
+  group.add(halo);
+  add(group, tube(through([-REACH / 2, POST_TOP, 0], [-0.3, 0.17, 0], [x - 0.1, 0.12, 0]), 0.035, 14), steel);
+  add(group, tube(through([REACH / 2, POST_TOP, 0], [0.42, 0.14, 0], [x + 0.1, 0.12, 0]), 0.035, 8), steel);
+  return {
+    group, path: straight(0.13),
+    glow: power => {
+      hot.emissiveIntensity = power * 8;
+      dome.emissiveIntensity = power * 0.9;
+      halo.material.opacity = Math.min(1, Math.sqrt(power) * 0.75);
+      halo.scale.setScalar(1 + power * 1.1);
     },
   };
 }
@@ -180,7 +236,7 @@ export function meterModel(): { group: Group; show(text: string, unit: 'V' | 'mA
       for (const s of SEGMENTS[ch] ?? '') g.fillRect(...at[s]!);
       x += w + gap;
     }
-    g.font = '700 32px sans-serif';
+    g.font = `700 ${unit === 'mA' ? 27 : 32}px sans-serif`;
     g.fillText({ V: 'V', mA: 'mA', ohm: '\u03a9', '': '' }[unit], 208, 92);
   };
   show('--', '');

@@ -26,7 +26,8 @@ const at = (p: PostId): Vector3 => {
 const POSTS = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
 const CENTRE = new Vector3(), METER = new Vector3(2.65, 0, -0.35), FUSE = new Vector3(-0.9, 0, 2.0);
 
-interface Shown { key: string; placed: Placed; model: Model; amps: number; power: number; glow: number; drop: number }
+interface Shown { key: string; placed: Placed; model: Model; blown: boolean; amps: number; power: number; glow: number; drop: number }
+const FLASH = 1.8, LED_FULL = 0.02; // how bright an LED is as it dies, and the amps that light one fully
 /** A meter lead: the probe on its end, where that's going, and the wire back to the meter. */
 interface Lead { probe: ReturnType<typeof probeModel>; wire: Mesh; rest: Vector3; tip: Vector3; goal: Vector3; from: string; side: number }
 
@@ -106,23 +107,23 @@ export function createMatView(calm: boolean): MatView & View {
       const { part, a, b } = placed, id = part.id;
       const crowded = part.kind === 'wire' && game.board.placed.some(p => p.part.kind !== 'wire' && [p.a, p.b].sort().join() === [a, b].sort().join());
       const snapped = part.kind === 'wire' && !!part.fault && game.did.has('blamed'), blown = isBlown(part);
-      const key = JSON.stringify([part.kind, part.kind === 'pack' ? part.volts : 0, a, b, crowded, snapped, blown]);
+      const key = JSON.stringify([part.kind, part.kind === 'pack' ? part.volts : part.kind === 'resistor' ? part.ohms : 0, part.kind === 'resistor' && !!part.fault, a, b, crowded, snapped, blown]);
       seen.add(id);
       let s = shown.get(id);
       if (s?.key !== key) {
-        const isNew = !s;
+        const isNew = !s, died = part.kind === 'led' && blown && !s?.blown && game.event === 'blown';
         if (s) remove(s);
         const from = at(a), to = at(b);
         const model = modelFor(part, { length: from.distanceTo(to), bow: bowOf(from, to, crowded), snapped });
         model.group.position.lerpVectors(from, to, 0.5);
         model.group.rotation.y = -Math.atan2(to.z - from.z, to.x - from.x);
         parts.add(model.group);
-        s = { key, placed, model, amps: 0, power: 0, glow: s?.glow ?? 0, drop: isNew && !opening && !calm ? 1 : 0 };
+        s = { key, placed, model, blown, amps: 0, power: 0, glow: died && !calm ? FLASH : s?.glow ?? 0, drop: isNew && !opening && !calm ? 1 : 0 };
         shown.set(id, s);
       }
       s.placed = placed;
       s.amps = game.reading?.amps(id) ?? 0;
-      s.power = part.kind === 'bulb' ? Math.min(1.8, (s.amps ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)) : 0; // 1 is as bright as it's made to be
+      s.power = part.kind === 'bulb' ? Math.min(1.8, (s.amps ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)) : part.kind === 'led' ? Math.min(1.8, Math.abs(s.amps) / LED_FULL) : 0; // 1 is as bright as it's made to be
     }
     for (const [id, s] of shown) if (!seen.has(id)) { remove(s); shown.delete(id); }
 
@@ -130,8 +131,10 @@ export function createMatView(calm: boolean): MatView & View {
     const { text, unit } = meterShows(game);
     meter.show(text, unit);
     const two = game.gadget.meter === 'two leads', onto = (p: PostId | null, l: Lead) => { if (p) l.goal.copy(at(p)).setY(0.21); else l.goal.copy(l.rest); };
-    onto(game.leads.red ?? game.probe, red);
-    onto(game.leads.black, black);
+    const inLoop = game.board.placed.find(p => p.part.id === game.through?.id); // standing in for this wire, so a lead goes on each end of it
+    onto(inLoop?.a ?? game.leads.red ?? game.probe, red);
+    onto(inLoop?.b ?? game.leads.black, black);
+    lamplight.color.set(game.board.placed.some(p => p.part.kind === 'led') ? '#dbeaff' : '#ffb768');
     black.probe.group.visible = black.wire.visible = two;
 
     const pack = game.board.placed.find(p => p.part.kind === 'pack');
@@ -223,7 +226,7 @@ export function createMatView(calm: boolean): MatView & View {
       const lean = s.placed.part.kind === 'switch' && s.model.lever ? (s.placed.part.on ? -0.24 : 0.24) - s.model.lever.rotation.z : 0;
       if (s.model.lever) s.model.lever.rotation.z += lean * ease(22);
       if (s.drop > 0 || Math.abs(lean) > 0.002 || Math.abs(s.power - s.glow) > 0.002) settled = false;
-      if (!s.model.glow) continue;
+      if (!s.model.glow || s.drop > 0) continue; // nothing lights until it has landed
       s.glow += (s.power - s.glow) * ease(s.power > s.glow ? 5 : 10);
       s.model.glow(s.glow);
       shining += s.glow;

@@ -53,6 +53,7 @@ h1 { margin: 0; padding: 8px 16px 9px; border-radius: 6px 14px 7px 13px; backgro
 #back-of-mat .minus { stroke-width: 7; stroke-linecap: butt; }
 #back-of-mat .dot { fill: var(--ink); stroke: none; }
 #back-of-mat .contact { fill: var(--paper); }
+#back-of-mat .light { stroke-width: 2.5; }
 #back-of-mat .live { stroke: var(--tomato); stroke-width: 5; }
 #back-of-mat .blown { opacity: 0.75; }
 #shelf[inert] { opacity: 0.35; }
@@ -114,7 +115,7 @@ h2 { margin: 0 0 8px; font: 31px/1.04 var(--letters); outline: none; }
 .part .pill::after { content: ''; position: absolute; inset: -10px -2px; } /* 44px to tap */
 .part.switch > .pill:first-child { background: var(--mustard); }
 /* wires stay quiet until they matter, so three of them don't clutter the mat */
-.part.wire:not(.match, .told, :hover, :focus-within) > .pill:first-child { opacity: 0; }
+.part.wire:not(.match, .told, .spanned, :hover, :focus-within) > .pill:first-child { opacity: 0; }
 .part.match > .pill:first-child { box-shadow: 0 0 0 4px var(--mustard); }
 .part.told > .pill:first-child { background: #f7c3b8; }
 

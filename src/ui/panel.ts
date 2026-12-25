@@ -1,5 +1,6 @@
 // The card that tells the story, the tray of parts, and everything along the top. In the room, only the card and some buttons.
 import type { RoomCard, ThingId } from '../gadgets/house';
+import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
 import { read, readouts, stepOf, type Action, type Game } from '../game/game';
 import type { Part } from '../mat/board';
 import type { Rect } from '../scene/camera';
@@ -181,7 +182,11 @@ function icon(part: Part): SVGElement {
       return `<path d="M${x + 4} 4h5v5h-5z" fill="#c9ced0"/><path d="M${x} 9h13v36H${x}z" fill="#e9b02e"/><path d="M${x} 9h13v11H${x}z" fill="#d63f2b"/>`;
     }).join('')}<path d="M${27 - cells * 6.5} 42h${cells * 13 + 8}v8H${27 - cells * 6.5}z" fill="#26363a"/></g>`,
     bulb: `<g ${ink}><path d="M31 4c-10 0-16 7-16 15 0 7 5 10 7 17h18c2-7 7-10 7-17 0-8-6-15-16-15z" fill="#fff3cf"/><path d="M26 34l-3-13 4 4 4-5 4 5 4-4-3 13" fill="none"/><path d="M22 36h18v7H22zM25 43h12v7H25z" fill="#e9b02e"/></g>`,
-    resistor: '', led: '', // stand-ins
+    // four of these look alike, so the ohms are written on
+    resistor: part.kind === 'resistor' ? `<path d="M3 15h56" stroke="#9aa3a6" stroke-width="3" stroke-linecap="round"/><path d="M15 5q5 0 7 2h18q2-2 7-2 6 0 6 10t-6 10q-5 0-7-2H22q-2 2-7 2-6 0-6-10t6-10z" fill="#e3c796" ${ink}/>${
+      stripes(part.ohms).map((s, i) => `<path d="M${[15, 23, 31, 43][i]} 8v14" stroke="${STRIPE_COLOURS[s]}" stroke-width="4.6"/>`).join('')}<text x="31" y="48" text-anchor="middle" font-family="Atkinson Hyperlegible, system-ui, sans-serif" font-weight="700" font-size="17" fill="#17302f">${part.ohms} \u03a9</text>` : '',
+    // the longer leg is its plus side
+    led: `<g ${ink}><path d="M25 32v19M37 32v11" fill="none" stroke="#9aa3a6" stroke-width="3"/><path d="M19 27V17q0-13 12-13t12 13v10z" fill="#e9f6fb"/><path d="M15 27h31v6H19q-4 0-4-6z" fill="#cfe3ea"/><path d="M27 27v-7l4 3 4-3v7" fill="none" stroke-width="1.8"/></g>`,
     switch: `<g ${ink}><path d="M7 27q0-5 5-5h38q5 0 5 5v14q0 5-5 5H12q-5 0-5-5z" fill="#f0dcb4"/><path d="M18 17l25-6q4-1 4 3v14H18z" fill="#d63f2b"/></g>`,
   }[part.kind];
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
