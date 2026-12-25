@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "lighthouse": "vite \"embedded systems\"",
+    "build": "tsc && vite build && vite build \"embedded systems\"",
     "test": "vitest run"
   },
   "dependencies": {

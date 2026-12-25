@@ -23,6 +23,15 @@
         "dev"
       ],
       "port": 5173
+    },
+    {
+      "name": "lighthouse",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "lighthouse"
+      ],
+      "port": 5174
     }
   ]
 }

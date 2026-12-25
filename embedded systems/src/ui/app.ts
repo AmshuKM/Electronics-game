@@ -1,0 +1,237 @@
+// Joins the lighthouse, the game and what's on screen. Every tap, key and tick of the clock comes through here.
+import type { Rect } from '../../../src/scene/camera';
+import type { Stage } from '../../../src/scene/stage';
+import type { Store } from '../../../src/save/store';
+import { createChip, type Chip } from '../chip/chip';
+import { compile } from '../chip/compile';
+import { buttonOf, isMended, outputOf, pass, play, resume, start, type Action, type Game, type GameEvent, type MachineId } from '../game/game';
+import { MACHINES, machine, roomCard, suggested, type Does } from '../machines/lighthouse';
+import { emptySave, merge, pack, type Save } from '../save/record';
+import type { BenchView } from '../scene/benchView';
+import type { TowerView } from '../scene/towerView';
+import { createPanel } from './panel';
+import { createSheet } from './sheet';
+import { createStrip } from './strip';
+import { createTags, createThings } from './tags';
+
+export type LightStage = Stage<BenchView, TowerView, MachineId>;
+export type SoundName = GameEvent | 'bell' | 'horn';
+export interface App {
+  /** Time going by, in seconds. */
+  tick(seconds: number): void;
+  click(x: number, y: number): void;
+  down(x: number, y: number): void;
+  up(): void;
+  /** Whether there's something to tap here. */
+  over(x: number, y: number): boolean;
+  free(): Rect;
+}
+
+const WONT_SAVE = "This browser won't save your progress, so it will be gone when you close the page.";
+const STARTED_OVER = 'The lighthouse was started over in another tab, so this is back to how you first found it.';
+const LONGEST_TICK = 0.1; // seconds: a tab that's been in the background carries on, it doesn't catch up
+const TAP = 130_000, VISIT = 400_000; // microseconds a quick tap lasts, and a press from the lighthouse
+const DAWN = [0, 0.08, 0.16, 0.24, 0.32, 1]; // how light it is outside, for each machine that's awake: halfway there is a muddy colour
+const AGAIN = 0.6; // seconds between one ring and the next, for as long as the pin stays on
+
+export function createApp(stage: LightStage, sound: { on: boolean; play(e: SoundName): void }, store: Store<Save>, now: () => number = Date.now): App {
+  const stored = store.load();
+  let save: Save = stored === 'newer' ? emptySave : stored;
+  let open: { id: MachineId; game: Game } | null = null; // what's on the mat, or null in the lighthouse
+  let picked: MachineId | null = null, said: string | null = null, warning = '', warned = false;
+  let holding = false, pressedAt = 0, letGo: number | null = null; // on the chip's clock: when the button went down, and when a tap is over
+  let waking: Partial<Record<MachineId, { source: string; chip: Chip; letGo: number }>> = {}; // mended programs, running in the lighthouse
+  const quietFor = new Map<MachineId, number>();
+  sound.on = save.sound;
+
+  /** Stores the record, picking up anything another tab has done meanwhile. */
+  function keep(next: Save) {
+    const result = store.write(next);
+    save = result === 'failed' ? next : result;
+    if (open && save.run !== next.run) { // what's on this mat belongs to a lighthouse that has been cleared
+      open = { ...open, game: start(open.game.machine) };
+      said = STARTED_OVER;
+    }
+    if (result === 'failed' && !warned) { warned = true; warning = WONT_SAVE; }
+  }
+  /** Another tab may have moved things on since this one last looked. */
+  function refresh() {
+    const latest = store.load();
+    if (latest !== 'newer') save = merge(latest, save);
+  }
+
+  function send(action: Action) {
+    if (!open) return;
+    // nobody can hold a button and press Run, so one that was left down while stepping comes back up
+    if (open.game.held && (action.type === 'run' || action.type === 'load')) take(play(open.game, { type: 'button', down: false }));
+    take(play(open.game, action));
+    if (action.type !== 'button') letGo = null;
+    show();
+  }
+  /** Makes this the game on the mat, and keeps whatever has changed. */
+  function take(game: Game) {
+    if (!open) return;
+    const { id, game: was } = open;
+    open = { id, game };
+    said = null;
+    if (game.sheet !== was.sheet || game.loaded !== was.loaded || game.stepId !== was.stepId || game.did.size !== was.did.size) {
+      warning = '';
+      keep({ ...save, machines: { ...save.machines, [id]: pack(game, now(), save.machines[id]) } });
+    }
+    if (game.event) sound.play(game.event);
+  }
+
+  // the button on the mat: held while the chip runs, and pressed on and off while it's paused
+  const finger = {
+    down() {
+      if (!open || !buttonOf(open.game.machine)) return;
+      pressedAt = open.game.chip.now;
+      holding = open.game.running;
+      letGo = null;
+      send({ type: 'button', down: !open.game.held });
+    },
+    up() {
+      if (!open?.game.held || !holding) return;
+      holding = false;
+      if (!open.game.running) return send({ type: 'button', down: false }); // it stopped while the button was held
+      letGo = Math.max(open.game.chip.now, pressedAt + TAP); // however quick the tap, the chip gets a fair look at it
+    },
+    tap() { finger.down(); finger.up(); },
+  };
+
+  function enter(id: MachineId) {
+    refresh();
+    const was = save.machines[id];
+    open = { id, game: was ? resume(machine(id), was) : start(machine(id)) };
+    move('mat', id);
+  }
+  function leave() {
+    const id = open?.id;
+    open = null;
+    picked = null;
+    move('room', id);
+  }
+  function move(to: 'room' | 'mat', by?: MachineId) {
+    said = null;
+    warning = '';
+    letGo = null;
+    stage.go(to, by);
+    document.body.classList.toggle('moving', stage.moving); // labels wait until they have something to sit on
+    sound.play('place');
+    show();
+    panel.focus();
+  }
+
+  function pick(id: MachineId) {
+    picked = id;
+    warning = '';
+    show();
+  }
+  function does(what: Does, id: MachineId) {
+    if (what === 'open') return enter(id);
+    if (what === 'press') {
+      const w = waking[id], button = buttonOf(machine(id));
+      if (w && button) { w.chip.hold(button.pin, true); w.letGo = w.chip.now + VISIT; }
+    } else if (what === 'restart') delete waking[id]; // showing it again gives it a fresh chip
+    else {
+      refresh();
+      const m = save.machines[id];
+      if (m) keep({ ...save, machines: { ...save.machines, [id]: { ...m, on: !m.on, changed: Math.max(now(), m.changed + 1) } } });
+    }
+    sound.play('press');
+    show();
+  }
+  function startOver() {
+    warning = '';
+    keep({ ...emptySave, sound: save.sound, run: Math.max(now(), save.run + 1) });
+    picked = null;
+    show();
+    panel.focus();
+  }
+  function setSound(on: boolean) {
+    sound.on = on;
+    keep({ ...save, sound: on });
+    show();
+  }
+
+  /** Puts each mended program on a chip of its own, and takes away any that are switched off. */
+  function wake() {
+    const next: typeof waking = {};
+    for (const { id } of MACHINES) {
+      const m = save.machines[id];
+      if (m?.mended === undefined || !m.on) continue;
+      const got = waking[id]?.source === m.mended ? null : compile(m.mended);
+      if (!got) next[id] = waking[id];
+      else if ('program' in got) next[id] = { source: m.mended, chip: createChip(got.program), letGo: 0 };
+    }
+    waking = next;
+  }
+  /** A bell or a horn sounds when its pin goes on, and again for as long as it stays on. */
+  function ring(id: MachineId, chip: Chip, seconds: number) {
+    const out = outputOf(machine(id)), wait = quietFor.get(id) ?? 0;
+    if (out.kind !== 'bell' && out.kind !== 'horn') return;
+    if (!chip.level(out.pin)) return void quietFor.set(id, 0);
+    if (wait <= 0 && !chip.stopped) sound.play(out.kind);
+    quietFor.set(id, wait <= 0 ? AGAIN : wait - seconds);
+  }
+
+  const panel = createPanel({ send, leave, does, startOver, setSound }), sheet = createSheet(send), strip = createStrip();
+  const tags = createTags(stage, finger), things = createThings(stage, pick);
+  function show() {
+    if (open) {
+      const { game } = open;
+      stage.mat.show(game);
+      sheet.show(game);
+      panel.showMat(game, [said ?? game.say, warning].filter(Boolean).join(' ')); // last, so a new card is brought into view
+      live(game);
+    } else {
+      wake();
+      panel.showRoom(roomCard(save, picked), warning);
+    }
+    const next = suggested(save), awake = MACHINES.map(m => m.id).filter(id => save.machines[id]?.mended !== undefined);
+    stage.room.show({ next, awake, chips: Object.fromEntries(Object.entries(waking).map(([id, w]) => [id, w.chip])) });
+    things.show(save, next, picked);
+    panel.showSound(sound.on);
+    document.documentElement.style.setProperty('--warmth', String(open ? +isMended(open.game) : DAWN[awake.length]));
+  }
+  function live(game: Game) {
+    sheet.live(game);
+    strip.draw(game);
+    tags.live(game);
+    panel.live(game);
+  }
+  show();
+
+  return {
+    tick(passed) {
+      const seconds = Math.min(LONGEST_TICK, passed), micros = Math.round(seconds * 1e6);
+      if (!open) {
+        for (const [id, w] of Object.entries(waking) as [MachineId, NonNullable<(typeof waking)[MachineId]>][]) {
+          const button = buttonOf(machine(id));
+          if (button && w.letGo && w.chip.now >= w.letGo) { w.chip.hold(button.pin, false); w.letGo = 0; }
+          w.chip.run(micros);
+          if (w.chip.edges.length > 1000) w.chip.edges.splice(0, 500); // the lighthouse only needs the latest
+          ring(id, w.chip, seconds);
+        }
+        return;
+      }
+      if (letGo !== null && open.game.chip.now >= letGo) {
+        letGo = null;
+        send({ type: 'button', down: false });
+      }
+      if (!open.game.running) return;
+      const was = open.game, game = pass(was, micros);
+      if (game !== was) { take(game); show(); } else live(game);
+      ring(open.id, game.chip, seconds);
+    },
+    click(x, y) {
+      if (stage.moving || open) return;
+      const id = stage.room.pick(x, y);
+      if (id) pick(id);
+    },
+    down(x, y) { if (!stage.moving && open && stage.mat.pick(x, y)) finger.down(); },
+    up: () => finger.up(),
+    over: (x, y) => !stage.moving && !!(open ? stage.mat.pick(x, y) : stage.room.pick(x, y)),
+    free: panel.free,
+  };
+}
