@@ -1,23 +1,30 @@
 // Each story from first card to last, and what happens when things are done out of order.
 import { expect, test } from 'vitest';
-import { pass, play, read, resume, start, type Machine } from '../game/game';
+import { pass, play, read, resume, start, type Game, type Machine } from '../game/game';
 import { bell } from './bell';
 import { clock } from './clock';
 import { counter } from './counter';
 import { egg } from './egg';
 import { foghorn } from './foghorn';
 import { lantern } from './lantern';
+import { log, paperOf } from './log';
 import { MACHINES } from './lighthouse';
 import { mooring } from './mooring';
+import { reading } from './reading';
 import { signal } from './signal';
 import { slipway } from './slipway';
+import { station } from './station';
 import { act, body, button, choose, load, press, steps, title, wait } from './testing';
+import { thermometer } from './thermometer';
 import { tide } from './tide';
+import { wind } from './wind';
 
 const FIX: Record<string, [string, string][]> = {
   lantern: [['1);  // off', '0);  // off']], bell: [['if (gpio', 'if (!gpio']], slipway: [['    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);']], foghorn: [['i <= count', 'i < count']],
   tide: [['bit == 1', 'bit != 0']], signal: [['gpio_out = 1', 'gpio_set = 1']],
   clock: [['  while (true) {', '  uint32_t last = time_us_32();\n  while (true) {'], ['    sleep_ms(990);', '    while (time_us_32() - last < 1000000) { }\n    last += 1000000;']],
+  reading: [['slice, 4)', 'slice, 99)']], wind: [['0x90', '0x48']], log: [['19200', '9600'], ['total = rain', 'total += rain']],
+  thermometer: [['int raw = adc_read();', 'int sum = 0;\n    for (int i = 0; i < 64; i++) sum += adc_read();'], ['raw * 3300 / 4096', 'sum * 3300 / 64 / 4096'], ['    int degrees = (mv - 500) / 10;\n', ''], ['degrees * 10', 'mv - 500']],
   counter: [['EDGE_FALL,', 'EDGE_FALL | GPIO_IRQ_EDGE_RISE,'], ['void opened(uint pin, uint32_t events) {\n  visitors++;', 'uint32_t last = 0;\nvoid opened(uint pin, uint32_t events) {\n  bool still = time_us_32() - last > 50000;\n  last = time_us_32();\n  if (still && (events & GPIO_IRQ_EDGE_FALL)) visitors++;']],
 };
 const mended = (m: Machine) => load(start(m), ...FIX[m.id]!);
@@ -136,8 +143,76 @@ test('the visitor counter, from start to finish', () => {
   g = press(wait(act(g, 'load'), 500)); expect(g.stepId).toBe('answer'); expect(g.chip.memory().find(m => m.name === 'visitors')!.value).toBe(1);
 });
 
+const box = (g: Game, name: string) => g.chip.memory().find(m => m.name === name)?.shows;
+test('the reading light, from start to finish', () => {
+  let g = act(start(reading), 'run');
+  for (let i = 0; i < 5; i++) { expect(g.stepId).toBe('press'); g = press(g); }
+  expect(g.stepId).toBe('find');
+  g = button(act(g, 'pause'), true); for (let i = 0; i < 20 && g.stepId === 'find'; i++) g = steps(g, 1);
+  expect(g.stepId).toBe('mend'); expect(g.say).toBe('Line 27 turned pin 15 on.'); expect(box(g, 'level')).toBe('25'); expect(g.chip.counter(15)).toEqual({ wrap: 4, level: 25, on: true });
+  g = load(button(g, false), ...FIX.reading!); expect(g.stepId).toBe('works');
+  g = press(g); expect(g.chip.level(15)).toBe(0.25);
+  g = choose(choose(choose(g, 'What if'), 'A tenth'), 'Write it for me'); g = act(g, 'load');
+  for (let i = 0; i < 4; i++) { expect(g.stepId).toBe('try'); g = press(g); }
+  expect(g.stepId).toBe('answer'); expect(title(g)).toContain('You called it');
+});
+
+test('one line can turn a pin on for part of the time, and says so', () => {
+  let g = button(mended(reading), true); g = act(wait(g, 100), 'pause');
+  g = play(button(g, false), { type: 'step' }); g = button(steps(g, 8), true);
+  for (let i = 0; i < 12 && !g.say.includes('%'); i++) g = steps(g, 1);
+  expect(g.say).toBe('Line 27 turned pin 15 on for 50% of the time.');
+});
+
+test('the thermometer, from start to finish', () => {
+  let g = wait(act(start(thermometer), 'run'), 4100); expect(g.stepId).toBe('find');
+  g = act(g, 'pause'); for (let i = 0; i < 20 && g.stepId === 'find'; i++) g = steps(g, 1);
+  expect(g.stepId).toBe('mend');
+  g = load(g, FIX.thermometer![2]!, FIX.thermometer![3]!); expect(g.trial).toBe('jumps'); expect(body(g)).toContain('still jumps about'); expect(act(g, 'stuck').say).toContain('hardly matters');
+  g = load(g, FIX.thermometer![0]!, FIX.thermometer![1]!); expect(g.stepId).toBe('works');
+  const cool = g.chip.level(15); g = wait(button(g, true), 4000); expect(g.chip.level(15)).toBeGreaterThan(cool + 0.15); g = button(g, false); // held in a hand, it warms up
+  g = choose(choose(choose(g, 'What if'), 'Be steadier'), 'Write it for me'); g = wait(act(g, 'load'), 1400); expect(g.stepId).toBe('answer');
+});
+
+test('the weather log, from start to finish', () => {
+  const tip = (g: Game) => press(g, 120);
+  let g = tip(act(start(log), 'run')); g = wait(tip(g), 6000); expect(g.stepId).toBe('mend'); expect(title(g)).toBe('Talking too fast');
+  expect(paperOf(g).length).toBeGreaterThan(0); expect(paperOf(g)).not.toContain('Hour');
+  g = load(g, FIX.log![0]!); expect(g.trial).toBe('forgets'); expect(title(g)).toBe('Now you can read it. Is it right?'); expect(act(g, 'stuck', 'stuck').say).toContain('total += rain;');
+  g = wait(tip(tip(g)), 3000); g = wait(tip(g), 3000); expect(paperOf(g)).toMatch(/^Hour 1: 2 mm, total 2\nHour 2: 1 mm, total 1\n/);
+  g = load(g, FIX.log![1]!); expect(g.stepId).toBe('works');
+  g = choose(choose(choose(g, 'What if'), 'Make them'), 'Write it for me'); g = wait(act(g, 'load'), 6100); expect(g.stepId).toBe('answer'); expect(paperOf(g)).not.toContain('Hour 1'); // three seconds were up long ago
+  g = choose(g, 'Finish'); expect(body(g)).toContain('by reading what the program printed'); expect(body(g)).not.toContain('one line at a time');
+});
+
+test('the wind gauge, from start to finish', () => {
+  let g = wait(act(start(wind), 'run'), 2600); expect(g.stepId).toBe('find'); expect(box(g, 'sent')).toBe('-1');
+  g = act(g, 'pause'); for (let i = 0; i < 10 && g.stepId === 'find'; i++) g = steps(g, 1);
+  expect(g.stepId).toBe('mend'); expect(g.say).toBe('Line 30 asked for 0x10 on the bus, and nobody answered.');
+  g = load(g, ...FIX.wind!); expect(g.stepId).toBe('works'); g = wait(g, 500); expect(box(g, 'tenths')).toBe('125');
+  g = wait(button(g, true), 2000); expect(Number(box(g, 'tenths'))).toBeGreaterThan(370); g = button(g, false); // blown on
+  g = act(wait(g, 100), 'pause'); do g = steps(g, 1); while (!g.say.includes('read')); expect(g.say).toMatch(/^Line 32 read \d+ and \d+ from 0x48\.$/);
+  g = choose(choose(choose(g, 'What if'), '3200'), 'Write it for me'); g = wait(act(g, 'load'), 1400); expect(g.stepId).toBe('answer'); expect(Number(box(g, 'tenths'))).toBe(32000);
+});
+
+test('the weather station, by following its hints', () => {
+  let g = start(station); expect(title(g)).toBe('When to bring the boats in');
+  g = load(g, ['  while (true) {', '  int count = 0, strong = 0, calm = 0;\n  while (true) {'], ['// what should happen now?', 'if (count % 10 == 0) printf("%d knots\\n", wind);\n    count++;\n    // more']); expect(g.stepId).toBe('light');
+  g = load(g, ['// more', 'gpio_put(SIGNAL, wind >= 25);']); expect(g.stepId).toBe('gust');
+  g = load(g, ['gpio_put(SIGNAL, wind >= 25);', 'if (wind >= 25) { strong++; calm = 0; } else { calm++; strong = 0; }\n    if (strong >= 20) gpio_put(SIGNAL, 1);\n    // out']); expect(g.stepId).toBe('steady'); expect(g.trial).toBe('sticks');
+  g = load(g, ['// out', 'if (calm >= 30) gpio_put(SIGNAL, 0);']); expect(g.stepId).toBe('works'); expect(g.event).toBe('lit');
+  g = wait(button(wait(g, 500), true), 3000); expect(g.chip.level(15)).toBe(1); g = wait(button(g, false), 4500); expect(g.chip.level(15)).toBe(0); expect(paperOf(g)).toContain('knots');
+});
+
+test('a program stops at the lines it is told to, and carries on from there', () => {
+  let g = play(start(wind), { type: 'stop at', line: 34 }); expect(g.say).toBe('It will stop when it gets to line 34.');
+  g = wait(act(g, 'run'), 300); expect(g.running).toBe(false); expect(g.chip.line).toBe(34); expect(g.say).toBe('It has stopped at line 34, as you asked.');
+  const { now } = g.chip; g = wait(act(g, 'run'), 300); expect(g.running).toBe(false); expect(g.chip.now).toBeGreaterThan(now + 90_000); // once round
+  g = play(g, { type: 'stop at', line: 34 }); g = wait(act(g, 'run'), 300); expect(g.running).toBe(true); expect(g.stops.size).toBe(0);
+});
+
 test('every program a card offers to write does what the card says it will', () => {
-  for (const [m, word] of [[tide, 'ahead'], [signal, 'stays'], [clock, 'loses'], [counter, 'deaf']] as const) {
+  for (const [m, word] of [[tide, 'ahead'], [signal, 'stays'], [clock, 'loses'], [counter, 'deaf'], [reading, 'dim'], [thermometer, 'wild'], [log, 'chatty'], [wind, 'swapped']] as const) {
     const g = { ...start(m), did: new Set(['found']), stepId: 'try' };
     expect(act(choose(g, 'Write it for me'), 'load').trial, m.id).toBe(word); expect(m.whatIf).toContain(word);
   }

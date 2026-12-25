@@ -1,7 +1,7 @@
 // Reads a program written in C, and turns it into simple instructions for the chip. If it can't, it says why in plain words.
 
 export interface Mistake { line: number; says: string }
-export type Type = 'int' | 'bool' | 'uint'; // uint is what C calls uint32_t
+export type Type = 'int' | 'bool' | 'uint' | 'byte' | 'half'; // the last three are what C calls uint32_t, uint8_t and uint16_t
 export type Sum = '+' | '-' | '*' | '/' | '%' | '<<' | '>>' | '&' | '|' | '^' | '<' | '>' | '<=' | '>=' | '==' | '!=' | Big;
 /** The sums that come out differently for numbers with no minus. */
 type Big = 'u/' | 'u%' | 'u>>' | 'u<' | 'u>' | 'u<=' | 'u>=';
@@ -14,37 +14,49 @@ export type Op =
   | { op: 'jump' | 'unless'; to: number }
   | { op: 'call'; fn: number } | { op: 'pico'; does: Pico; takes: number }
   | { op: 'look' | 'poke'; does: Register }
+  | { op: 'item' | 'place'; at: number; global: boolean; size: number; does: string } // one thing in a list, by its number. `does` is the list's name
+  | { op: 'fill'; at: number; global: boolean; size: number; v: number }
+  | { op: 'print'; does: string; takes: number }
   | { op: 'keep'; copies: [from: number, to: number][] }; // globals that a loop reads once, before it starts
 /** A variable, and the stretch of instructions where it can be seen. "shared" is what C calls volatile. A register is one too. */
-export interface Name { name: string; type: Type; fixed: boolean; shared: boolean; at: number; global: boolean; from: number; to: number; register?: Register }
+export interface Name { name: string; type: Type; fixed: boolean; shared: boolean; at: number; global: boolean; from: number; to: number; register?: Register; size?: number } // size: how many things are in a list
 export interface Fn { name: string; start: number; takes: Type[]; gives: Type | 'void'; slots: number; names: Name[] }
-export interface Program { code: Op[]; start: number; globals: Name[]; functions: Fn[]; notes: Mistake[] }
+export interface Program { code: Op[]; start: number; globals: Name[]; functions: Fn[]; notes: Mistake[]; buffers: Name[] } // buffers: variables that the Pico's functions were told to read from, or write to
 
 /** What each of the Pico's own functions wants in its brackets. */
 const PICO = {
   gpio_init: ['a pin'], gpio_set_dir: ['a pin', 'GPIO_OUT or GPIO_IN'], gpio_put: ['a pin', 'a value'], gpio_get: ['a pin'],
   gpio_pull_up: ['a pin'], gpio_pull_down: ['a pin'], sleep_ms: ['a number of milliseconds'], sleep_us: ['a number of microseconds'],
   time_us_32: [], gpio_set_irq_enabled: ['a pin', 'which edges', 'true or false'], gpio_set_irq_enabled_with_callback: ['a pin', 'which edges', 'true or false', 'the function to run'],
+  gpio_set_function: ['a pin', 'a function'], pwm_gpio_to_slice_num: ['a pin'], pwm_set_wrap: ['a slice', 'a number to count to'], pwm_set_gpio_level: ['a pin', 'a level'], pwm_set_enabled: ['a slice', 'true or false'],
+  adc_init: [], adc_gpio_init: ['a pin'], adc_select_input: ['an input from 0 to 3'], adc_read: [],
+  stdio_uart_init_full: ['uart0 or uart1', 'a speed', 'the pin to send on', 'the pin to listen on'],
+  i2c_init: ['i2c0 or i2c1', 'a speed'], i2c_write_blocking: ['i2c0 or i2c1', 'an address', 'the bytes to send', 'how many', 'true or false'], i2c_read_blocking: ['i2c0 or i2c1', 'an address', 'somewhere to put the bytes', 'how many', 'true or false'],
 } as const;
+const GIVES: Partial<Record<Pico, Type>> = { gpio_get: 'bool', time_us_32: 'uint', pwm_gpio_to_slice_num: 'uint', adc_read: 'half', i2c_init: 'uint', i2c_write_blocking: 'int', i2c_read_blocking: 'int' };
+/** Which file each function comes from, if it isn't pico/stdlib.h. */
+const headerOf = (name: string) => (name === 'printf' ? 'stdio.h' : /^(pwm|adc|i2c)_/.test(name) ? `hardware/${name.slice(0, 3)}.h` : 'pico/stdlib.h');
+const quoted = (header: string) => (header === 'stdio.h' ? `<${header}>` : `"${header}"`);
 /** The compiler can see inside these. Anything else might run code it knows nothing about, so it has to look at every variable again afterwards. */
-const SEEN_INTO: Pico[] = ['gpio_put', 'gpio_get', 'gpio_set_dir', 'time_us_32'];
+const SEEN_INTO: Pico[] = ['gpio_put', 'gpio_get', 'gpio_set_dir', 'time_us_32', 'pwm_gpio_to_slice_num', 'pwm_set_wrap', 'pwm_set_gpio_level', 'pwm_set_enabled', 'adc_select_input', 'adc_read'];
 const REGISTERS = { gpio_in: 'read', gpio_out: 'both', gpio_set: 'write', gpio_clr: 'write', gpio_togl: 'write' } as const;
 export type Register = keyof typeof REGISTERS;
 const isRegister = (name: string): name is Register => Object.hasOwn(REGISTERS, name);
 export type Pico = keyof typeof PICO;
 const isPico = (name: string): name is Pico => Object.hasOwn(PICO, name);
 
-const KINDS: Record<string, Type> = { int: 'int', bool: 'bool', uint: 'uint', uint32_t: 'uint' };
+const KINDS: Record<string, Type> = { int: 'int', bool: 'bool', uint: 'uint', uint32_t: 'uint', uint8_t: 'byte', uint16_t: 'half' };
 const isKind = (word: string) => Object.hasOwn(KINDS, word);
 const WORDS = [...Object.keys(KINDS), 'void', 'const', 'volatile', 'if', 'else', 'while', 'for', 'break', 'continue', 'return', 'true', 'false'];
-const VALUES: Record<string, number> = { true: 1, false: 0, GPIO_OUT: 1, GPIO_IN: 0, GPIO_IRQ_EDGE_FALL: 4, GPIO_IRQ_EDGE_RISE: 8 };
+const VALUES: Record<string, number> = { true: 1, false: 0, GPIO_OUT: 1, GPIO_IN: 0, GPIO_IRQ_EDGE_FALL: 4, GPIO_IRQ_EDGE_RISE: 8, GPIO_FUNC_UART: 2, GPIO_FUNC_I2C: 3, GPIO_FUNC_PWM: 4, GPIO_FUNC_SIO: 5, uart0: 0, uart1: 1, i2c0: 0, i2c1: 1, PICO_ERROR_GENERIC: -1 };
 const INT = 'Use int instead.', UINT = 'Use uint32_t instead.', NOTHING = '';
 const LATER: Record<string, string> = {
   switch: 'Use if and else instead.', case: 'Use if and else instead.', default: 'Use if and else instead.', do: 'Use while instead.', goto: 'Use a loop instead.',
   float: 'Use int instead, for whole numbers.', double: 'Use int instead, for whole numbers.', char: INT, long: INT, short: INT, unsigned: UINT, signed: INT,
-  uint8_t: UINT, uint16_t: UINT, uint64_t: UINT, int8_t: INT, int16_t: INT, int32_t: INT, int64_t: INT, size_t: UINT,
+  uint64_t: UINT, int8_t: INT, int16_t: INT, int32_t: INT, int64_t: INT, size_t: UINT,
   struct: NOTHING, enum: NOTHING, union: NOTHING, typedef: NOTHING, static: 'Put the variable above main instead.', extern: NOTHING, sizeof: NOTHING, inline: NOTHING,
-  printf: 'Watch the memory boxes instead.', time_us_64: 'Use time_us_32 instead.', absolute_time_t: 'Use time_us_32 instead.', add_repeating_timer_ms: 'Use time_us_32 instead.',
+  sprintf: 'Use printf instead.', snprintf: 'Use printf instead.', uart_puts: 'Use printf instead.', puts: 'Use printf instead.', uart_init: 'Use stdio_uart_init_full instead.', stdio_init_all: 'Use stdio_uart_init_full instead.', stdio_uart_init: 'Use stdio_uart_init_full instead.',
+  pwm_set_clkdiv: 'Use pwm_set_wrap on its own.', pwm_set_chan_level: 'Use pwm_set_gpio_level instead.', pwm_init: 'Use pwm_set_wrap and pwm_set_enabled instead.', pwm_config: 'Use pwm_set_wrap and pwm_set_enabled instead.', time_us_64: 'Use time_us_32 instead.', absolute_time_t: 'Use time_us_32 instead.', add_repeating_timer_ms: 'Use time_us_32 instead.',
   gpio_put_masked: 'Use gpio_put, or a register.', gpio_set_mask: 'Use the register gpio_set.', gpio_clr_mask: 'Use the register gpio_clr.', gpio_xor_mask: 'Use the register gpio_togl.',
   GPIO_IRQ_LEVEL_LOW: 'Use GPIO_IRQ_EDGE_FALL instead.', GPIO_IRQ_LEVEL_HIGH: 'Use GPIO_IRQ_EDGE_RISE instead.',
 };
@@ -65,14 +77,15 @@ export function compile(source: string): { program: Program } | { mistake: Mista
 
 // ---- from text to words and signs
 
-interface Token { kind: 'name' | 'number' | 'sign' | 'end'; text: string; line: number; value: number }
-interface Words { tokens: Token[]; hasPico: boolean; defined: string[] }
+interface Token { kind: 'name' | 'number' | 'sign' | 'text' | 'end'; text: string; line: number; value: number }
+interface Words { tokens: Token[]; included: Set<string>; defined: string[] }
 
-const PIECE = /[ \t\r\f\v]+|\n|\/\/[^\n]*|\/\*[^]*?\*\/|#[^\n]*|[A-Za-z_]\w*|\d[\w.]*|<<=|>>=|->|\+\+|--|&&|\|\||<<|>>|[-+*/%&|^<>=!]=|[-+*/%&|^<>=!~?:;,(){}[\].]/y;
+const PIECE = /[ \t\r\f\v]+|\n|\/\/[^\n]*|\/\*[^]*?\*\/|#[^\n]*|"(?:[^"\\\n]|\\[^\n])*"|'(?:[^'\\\n]|\\[^\n])'|[A-Za-z_]\w*|\d[\w.]*|<<=|>>=|->|\+\+|--|&&|\|\||<<|>>|[-+*/%&|^<>=!]=|[-+*/%&|^<>=!~?:;,(){}[\].]/y;
 
 function read(source: string): Words {
   const tokens: Token[] = [], defines = new Map<string, Token[]>();
-  let line = 1, hasPico = false;
+  const included = new Set<string>();
+  let line = 1;
 
   /** Cuts one stretch of text into tokens. `into` is the program, or what a #define stands for. */
   function cut(text: string, into: Token[]) {
@@ -82,14 +95,16 @@ function read(source: string): Words {
       if (piece === undefined) {
         if (text.startsWith('/*', at)) stop(line, 'This /* comment never ends. It needs a */ to close it.');
         const c = String.fromCodePoint(text.codePointAt(at)!);
-        stop(line, c === '"' || c === "'" ? "This chip hasn't learned about text yet, so it can't use quotes." : `C doesn't use this character: ${c}`);
+        stop(line, c === '"' ? 'This text never ends. It needs another " to close it, on the same line.' : c === "'" ? "Single quotes hold just one letter, as in 'a'. For more, use double quotes." : `C doesn't use this character: ${c}`);
         return;
       }
       if (piece[0] === '#') {
         const next = PIECE.lastIndex;
         directive(piece);
         PIECE.lastIndex = next;
-      } else if (/^\d/.test(piece)) into.push({ kind: 'number', text: piece, line, value: number(piece) });
+      } else if (piece[0] === '"') into.push({ kind: 'text', text: piece, line, value: 0 });
+      else if (piece[0] === "'") into.push({ kind: 'number', text: piece, line, value: letters(piece, line).charCodeAt(0) });
+      else if (/^\d/.test(piece)) into.push({ kind: 'number', text: piece, line, value: number(piece) });
       else if (/^[A-Za-z_]/.test(piece)) name(piece, into, []);
       else if (/^\S/.test(piece) && !/^\/[/*]/.test(piece)) into.push({ kind: 'sign', text: piece, line, value: 0 });
       line += piece.split('\n').length - 1;
@@ -118,8 +133,9 @@ function read(source: string): Words {
   function directive(text: string) {
     const [, word = '', rest = ''] = /^#\s*(\w*)\s*(.*?)\s*(?:\/[/*].*)?$/.exec(text.trimEnd()) ?? [];
     if (word === 'include') {
-      if (/^"pico\/stdlib\.h"$/.test(rest)) hasPico = true;
-      else if (!/^<std(io|int|bool|lib)\.h>$|^"hardware\/(gpio|irq|timer|structs\/sio)\.h"$/.test(rest)) stop(line, 'The only thing to #include here is "pico/stdlib.h".');
+      const [, , name = ''] = /^([<"])((?:std(?:io|int|bool|lib)|pico\/stdlib|pico\/stdio_uart|hardware\/(?:gpio|irq|timer|pwm|adc|i2c|uart|structs\/sio))\.h)[>"]$/.exec(rest) ?? [];
+      if (!name) stop(line, `This chip can't find ${rest || 'a file with no name'}. It knows "pico/stdlib.h", <stdio.h>, and "hardware/" files for pwm, adc and i2c.`);
+      included.add(name);
       return;
     }
     if (word !== 'define') stop(line, `This chip only knows #include and #define, not ${text.split(/\s/)[0]}.`);
@@ -135,21 +151,24 @@ function read(source: string): Words {
 
   cut(source, tokens);
   tokens.push({ kind: 'end', text: 'the end', line, value: 0 });
-  return { tokens, hasPico, defined: [...defines.keys()] };
+  return { tokens, included, defined: [...defines.keys()] };
 }
 
 // ---- from words and signs to instructions
 
 /** What a piece of a sum turned out to be. */
-interface Got { type: Type | 'void'; variable?: Name; does?: boolean; puts?: boolean; from?: string }
+interface Got { type: Type | 'void'; variable?: Name; item?: boolean; does?: boolean; puts?: boolean; from?: string }
 
 const BIG = ['/', '%', '>>', '<', '>', '<=', '>='];
 const LEVELS: Sum[][] = [['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%']];
 const CHANGES = ['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>='];
 
-function parse({ tokens, hasPico, defined }: Words): Program {
-  let code: Op[] = [], at = 0, slots = 0, fn: Fn | null = null;
-  const boot: Op[] = [], globals: Name[] = [], functions: Fn[] = [], notes: Mistake[] = [];
+/** The gaps in some printf text, such as %d. */
+const GAP = /%([-0]?[\d.]*)([a-zA-Z%]?)/g;
+
+function parse({ tokens, included, defined }: Words): Program {
+  let code: Op[] = [], at = 0, slots = 0, spots = 0, fn: Fn | null = null;
+  const boot: Op[] = [], globals: Name[] = [], functions: Fn[] = [], notes: Mistake[] = [], buffers: Name[] = [];
   const promised = new Map<Fn, number>(); // functions named but not written yet, and where
   const scopes: Map<string, Name>[] = [new Map()];
   const loops: { breaks: number[]; continues: number[] }[] = [];
@@ -182,17 +201,18 @@ function parse({ tokens, hasPico, defined }: Words): Program {
   function unknown({ text, line }: Token): never {
     const later = tokens.some((t, i) => i > at && t.text === text && tokens[i + 1]?.text === '(' && ['void', ...Object.keys(KINDS)].includes(tokens[i - 1]?.text ?? ''));
     if (later) stop(line, `${text} is used here before the program says what it does. Move ${text} above this.`);
-    const known = [...scopes.flatMap(s => [...s.keys()]), ...functions.map(f => f.name), ...defined, 'sio_hw', ...Object.keys(PICO), ...Object.keys(VALUES), ...WORDS];
+    const known = [...scopes.flatMap(s => [...s.keys()]), ...functions.map(f => f.name), ...defined, 'sio_hw', 'printf', ...Object.keys(PICO), ...Object.keys(VALUES), ...WORDS];
     return stop(line, `Nothing here is called ${text}.${guess(text, known)}`);
   }
   function guess(text: string, known: string[]): string {
     const best = known.map(k => ({ k, d: distance(k.toLowerCase(), text.toLowerCase()) })).reduce((a, b) => (b.d < a.d ? b : a));
     return best.d <= Math.min(2, text.length / 2 - 0.5) ? ` Did you mean ${best.k}?` : '';
   }
-  function declare({ text: name, line }: Token, type: Type, fixed: boolean, shared = false): Name {
+  function declare({ text: name, line }: Token, type: Type, fixed: boolean, shared = false, size?: number): Name {
     const scope = scopes.at(-1)!;
     if (scope.has(name) || (!fn && functions.some(f => f.name === name))) stop(line, `There's already something called ${name} here. Give this one another name.`);
-    const made: Name = { name, type, fixed, shared, at: fn ? slots++ : globals.length, global: !fn, from: code.length, to: Infinity };
+    const made: Name = { name, type, fixed, shared, at: fn ? slots : spots, global: !fn, from: code.length, to: Infinity, ...(size !== undefined && { size }) };
+    if (fn) slots += size ?? 1; else spots += size ?? 1;
     scope.set(name, made);
     (fn ? fn.names : globals).push(made);
     if (fn) fn.slots = Math.max(fn.slots, slots);
@@ -213,14 +233,25 @@ function parse({ tokens, hasPico, defined }: Words): Program {
     if (got.type === 'void') stop(last().line, `${got.from} doesn't give anything back, so it can't be used as a value.`);
     return got;
   }
-  const into = (type: Type) => { if (type === 'bool') emit({ op: 'bool' }); };
+  function into(type: Type) {
+    if (type === 'bool') emit({ op: 'bool' });
+    if (type === 'byte' || type === 'half') { emit({ op: 'push', v: type === 'byte' ? 0xff : 0xffff }); emit({ op: 'sum', does: '&' }); }
+  }
   function mayChange(v: Name, line: number) {
     if (v.register === 'gpio_in') stop(line, "The manual says gpio_in is read only. It shows what the pins read, and a program can't change it.");
     if (v.fixed) stop(line, `${v.name} is marked const, so it can't change.`);
   }
-  function store(v: Name) {
+  /** Gets ready to change something that's just been read: for a thing in a list, its number is needed twice. */
+  function again(item?: boolean) {
+    if (!item) return;
+    const read = code.pop()!;
+    emit({ op: 'dup' });
+    code.push(read);
+  }
+  function store(v: Name, item?: boolean) {
     mayChange(v, last().line);
     into(v.type);
+    if (item) return void emit({ op: 'place', at: v.at, global: v.global, size: v.size!, does: v.name });
     emit({ op: 'dup' });
     emit(v.register ? { op: 'poke', does: v.register } : { op: 'set', at: v.at, global: v.global });
   }
@@ -241,9 +272,10 @@ function parse({ tokens, hasPico, defined }: Words): Program {
     take();
     mayChange(v, sign.line);
     if (sign.text === '=') code.pop(); // its old value isn't needed
+    else again(left.item);
     const right = value();
     if (sign.text !== '=') work(sign.text.slice(0, -1) as Sum, left, right);
-    store(v);
+    store(v, left.item);
     return { type: v.type, does: true, puts: sign.text === '=' };
   }
 
@@ -300,10 +332,11 @@ function parse({ tokens, hasPico, defined }: Words): Program {
       }
       if (t.text === '++' || t.text === '--') {
         take();
-        const v = single().variable ?? stop(t.line, `${t.text} needs a variable after it.`);
+        const got = single(), v = got.variable ?? stop(t.line, `${t.text} needs a variable after it.`);
+        again(got.item);
         emit({ op: 'push', v: 1 });
         emit({ op: 'sum', does: t.text === '++' ? '+' : '-' });
-        store(v);
+        store(v, got.item);
         return { type: v.type, does: true };
       }
       if (t.text === '&' || t.text === '*') stop(t.line, `This chip hasn't learned about pointers yet, so ${t.text} can't go here.`);
@@ -312,14 +345,21 @@ function parse({ tokens, hasPico, defined }: Words): Program {
   }
   function after(got: Got): Got {
     const t = next();
-    if (is('[')) stop(t.line, "This chip hasn't learned about lists yet, so there can't be a [ here.");
+    if (is('[')) stop(t.line, got.item ? "This chip hasn't learned about lists of lists yet." : `${got.variable?.name ?? 'This'} isn't a list, so it can't have [ ] after it.`);
     if (is('->')) stop(t.line, "This chip hasn't learned about pointers yet, so -> only goes after sio_hw.");
     if (!is('++') && !is('--')) return got;
     const v = got.variable ?? stop(t.line, `${t.text} needs a variable in front of it.`);
     take();
+    const [on, off] = t.text === '++' ? ['+', '-'] as const : ['-', '+'] as const;
+    if (got.item) { // change it, then work back to the value from before
+      again(true);
+      for (const does of [on, off]) { emit({ op: 'push', v: 1 }); emit({ op: 'sum', does }); if (does === on) store(v, true); }
+      into(v.type);
+      return { type: v.type, does: true };
+    }
     emit({ op: 'dup' }); // the answer is the value from before
     emit({ op: 'push', v: 1 });
-    emit({ op: 'sum', does: t.text === '++' ? '+' : '-' });
+    emit({ op: 'sum', does: on });
     store(v);
     emit({ op: 'pop' });
     return { type: v.type, does: true };
@@ -332,12 +372,20 @@ function parse({ tokens, hasPico, defined }: Words): Program {
       need(')');
       return { ...got, puts: false }; // extra brackets say they meant it
     }
+    if (t.kind === 'text') stop(t.line, 'This chip can only use text in printf.');
     if (t.kind !== 'name' || (WORDS.includes(t.text) && !(t.text in VALUES))) {
       return stop(t.kind === 'end' ? last().line : t.line, t.kind === 'end' ? 'The program stops in the middle of something here.' : `${t.text} doesn't fit here.`);
     }
-    if (Object.hasOwn(VALUES, t.text)) { emit({ op: 'push', v: VALUES[t.text]! }); return { type: t.text.startsWith('GPIO') ? 'int' : 'bool' }; }
+    if (Object.hasOwn(VALUES, t.text)) { emit({ op: 'push', v: VALUES[t.text]! }); return { type: t.text === 'true' || t.text === 'false' ? 'bool' : 'int' }; }
     if (t.text === 'sio_hw') return register(t);
     const v = find(t.text);
+    if (v?.size) {
+      if (!maybe('[')) stop(t.line, `${t.text} is a list, so it needs [ ] after it to say which one you mean.`);
+      value();
+      need(']');
+      emit({ op: 'item', at: v.at, global: v.global, size: v.size, does: v.name });
+      return { type: v.type, variable: v, item: true };
+    }
     if (v) {
       emit({ op: 'get', at: v.at, global: v.global });
       return { type: v.type, variable: v };
@@ -345,7 +393,7 @@ function parse({ tokens, hasPico, defined }: Words): Program {
     return call(t);
   }
   function register({ line }: Token): Got {
-    if (!hasPico) stop(line, 'sio_hw comes from pico/stdlib.h. Put #include "pico/stdlib.h" back at the top.');
+    if (!included.has('pico/stdlib.h')) stop(line, 'sio_hw comes from pico/stdlib.h. Put #include "pico/stdlib.h" back at the top.');
     if (!maybe('->')) stop(line, 'sio_hw needs -> after it, then the name of a register.');
     const { text } = take();
     if (!isRegister(text)) return stop(line, `The manual has no register called ${text}.${guess(text, Object.keys(REGISTERS))}`);
@@ -363,10 +411,39 @@ function parse({ tokens, hasPico, defined }: Words): Program {
     if (gives !== 'void' || takes.join() !== 'uint,uint') stop(t.line, `${t.text} has to start void ${t.text}(uint pin, uint32_t events), or the chip can't run it.`);
     emit({ op: 'push', v: f });
   }
+  /** A list of bytes, or the & of a single one, for a function that sends or receives them. */
+  function buffer(asks: string) {
+    const single = maybe('&'), t = take(), v = t.kind === 'name' ? find(t.text) : undefined;
+    if (!v) return t.kind === 'name' && !WORDS.includes(t.text) ? unknown(t) : stop(t.line, `${asks} needs a list here, or a variable with a & in front, not ${t.text}.`);
+    if (v.size ? single : !single) stop(t.line, v.size ? `${v.name} is a list, so it doesn't need a & here.` : `${v.name} needs a & in front here, to say where it is and not what's in it.`);
+    if (v.type !== 'byte') stop(t.line, `${asks} works in bytes, so ${v.name} has to be uint8_t.`);
+    if (asks === 'i2c_read_blocking') mayChange(v, t.line);
+    emit({ op: 'push', v: buffers.push(v) - 1 });
+  }
+  function print(t: Token): Got {
+    let text = '', has = 0;
+    if (!maybe('(')) stop(t.line, 'printf needs brackets after it.');
+    if (!fn) stop(t.line, 'printf can only be used inside a function.');
+    if (next().kind !== 'text') stop(t.line, 'printf needs some text in quotes first, such as printf("hello\\n");');
+    while (next().kind === 'text') text += letters(take().text, t.line); // two pieces side by side make one
+    const gaps = [...text.matchAll(GAP)].filter(m => m[2] !== '%');
+    for (const [, how = '', c = ''] of gaps) {
+      if (c && 'fFeEgG'.includes(c)) stop(t.line, `This chip only does whole numbers, so printf can't use %${c}. Use %d.`);
+      if (c === 's') stop(t.line, "This chip can't fill a gap with text yet, so printf can't use %s. Put the words in the text itself.");
+      if (!c || !'diuxXc'.includes(c) || how.includes('.')) stop(t.line, `printf doesn't know what to put in %${how}${c}. Use %d for a number${c ? '' : ', or %% for a percent sign'}.`);
+    }
+    while (maybe(',')) { value(); has++; }
+    need(')');
+    if (has !== gaps.length) stop(t.line, `This text has ${gaps.length || 'no'} gap${gaps.length === 1 ? '' : 's'} to fill, and there ${has === 1 ? 'is' : 'are'} ${has || 'no'} number${has === 1 ? '' : 's'} after it.`);
+    emit({ op: 'print', does: text, takes: has });
+    return { type: 'int', does: true, from: 'printf' };
+  }
   function call(t: Token): Got {
     const f = functions.find(g => g.name === t.text), pico = isPico(t.text) ? t.text : null;
-    if (!f && !pico) return unknown(t);
-    if (!f && !hasPico) stop(t.line, `${t.text} comes from pico/stdlib.h. Put #include "pico/stdlib.h" back at the top.`);
+    const prints = !f && t.text === 'printf', header = headerOf(t.text);
+    if (!f && !pico && !prints) return unknown(t);
+    if (!f && !included.has(header)) stop(t.line, `${t.text} comes from ${header}. Put #include ${quoted(header)} ${header === 'pico/stdlib.h' ? 'back ' : ''}at the top.`);
+    if (prints) return print(t);
     if (!maybe('(')) stop(t.line, `${t.text} needs brackets after it.`);
     if (!fn) stop(t.line, `${t.text} can only be used inside a function.`);
     const wants: readonly string[] = f ? f.takes : PICO[pico!];
@@ -374,6 +451,7 @@ function parse({ tokens, hasPico, defined }: Words): Program {
     while (!is(')') && next().kind !== 'end') {
       if (has) need(',');
       if (pico && wants[has] === 'the function to run') handler(pico);
+      else if (pico && / the bytes|^the bytes/.test(wants[has] ?? '')) buffer(pico);
       else value();
       if (f?.takes[has]) into(f.takes[has]!);
       has++;
@@ -386,7 +464,7 @@ function parse({ tokens, hasPico, defined }: Words): Program {
     }
     if (f) emit({ op: 'call', fn: functions.indexOf(f) });
     else emit({ op: 'pico', does: pico!, takes: wants.length });
-    return { type: f ? f.gives : pico === 'gpio_get' ? 'bool' : pico === 'time_us_32' ? 'uint' : 'void', does: true, from: t.text };
+    return { type: f ? f.gives : GIVES[pico!] ?? 'void', does: true, from: t.text };
   }
 
   // -- statements
@@ -520,13 +598,49 @@ function parse({ tokens, hasPico, defined }: Words): Program {
     need(';');
   }
   function variable(called: Token, type: Type, fixed: boolean, shared: boolean) {
-    if (is('[')) stop(called.line, "This chip hasn't learned about lists yet, so there can't be a [ here.");
+    if (is('[')) return list(called, type, fixed, shared);
     const has = maybe('=');
     if (has) value();
     else emit({ op: 'push', v: !fn ? 0 : type === 'bool' ? 1 : LEFT_IN_MEMORY });
     into(type);
     const v = declare(called, type, fixed, shared);
     emit({ op: 'set', at: v.at, global: v.global });
+  }
+  function list(called: Token, type: Type, fixed: boolean, shared: boolean) {
+    const { text: name, line } = called;
+    take();
+    const given = next().kind === 'number' ? take().value : null;
+    if (!is(']')) stop(line, `The size of ${name} has to be a plain number.`);
+    take();
+    if (is('[')) stop(line, "This chip hasn't learned about lists of lists yet.");
+    const has = maybe('='), begins = at;
+    let count = 0, depth = 0;
+    if (has) {
+      need('{');
+      for (let k = at; tokens[k]!.kind !== 'end' && !(depth === 0 && tokens[k]!.text === '}'); k++) { // how many, for a list that doesn't say
+        if (count === 0) count = 1;
+        if (tokens[k]!.text === '(') depth++;
+        if (tokens[k]!.text === ')') depth--;
+        if (depth === 0 && tokens[k]!.text === ',' && tokens[k + 1]!.text !== '}') count++;
+      }
+    }
+    const size = given ?? count;
+    if (size < 1 || (given === null && !has)) stop(line, `${name} needs a size, such as ${name}[8].`);
+    if (size > 10_000) stop(line, `${name} is too big. This chip hasn't the memory for ${size} of them.`);
+    if (count > size) stop(line, `${name} has room for ${size}, and there are ${count} here.`);
+    const v = declare(called, type, fixed, shared, size), junk = type === 'bool' ? 1 : type === 'byte' ? LEFT_IN_MEMORY & 0xff : type === 'half' ? LEFT_IN_MEMORY & 0xffff : LEFT_IN_MEMORY;
+    emit({ op: 'fill', at: v.at, global: v.global, size, v: has || !fn ? 0 : junk });
+    if (begins === at) return;
+    for (let i = 0; i < count; i++) {
+      if (i) need(',');
+      emit({ op: 'push', v: i });
+      value();
+      into(type);
+      emit({ op: 'place', at: v.at, global: v.global, size, does: name });
+      emit({ op: 'pop' });
+    }
+    maybe(',');
+    need('}');
   }
 
   // -- the program as a whole
@@ -598,8 +712,8 @@ function parse({ tokens, hasPico, defined }: Words): Program {
    */
   function saveWork() {
     for (const { keep: kept, from, to, fn: f } of rounds.sort((a, b) => a.from - b.from)) { // outside loops first
-      for (const [at, g] of globals.entries()) {
-        const reads = g.fixed || g.shared ? [] : code.flatMap((o, i) => (i >= from && i < to && o.op === 'get' && o.global && o.at === at ? [i] : []));
+      for (const g of globals) {
+        const { at } = g, reads = g.fixed || g.shared || g.size ? [] : code.flatMap((o, i) => (i >= from && i < to && o.op === 'get' && o.global && o.at === at ? [i] : []));
         if (!reads.length || touches(at, from, to)) continue;
         const spare = f.slots++;
         (code[kept] as { copies: [number, number][] }).copies.push([at, spare]);
@@ -617,8 +731,12 @@ function parse({ tokens, hasPico, defined }: Words): Program {
   code.push(...boot.map(o => ('to' in o ? { ...o, to: o.to + start } : o)));
   emit({ op: 'call', fn: main });
   for (const g of globals) { g.from = 0; }
-  return { code, start, globals, functions, notes };
+  return { code, start, globals, functions, notes, buffers };
 }
+
+const STANDS: Record<string, string> = { n: '\n', t: '\t', r: '\r', '0': '\0', '"': '"', "'": "'", '\\': '\\' };
+/** What's inside some quotes, with \n and its friends turned into what they stand for. */
+const letters = (piece: string, line: number) => piece.slice(1, -1).replace(/\\(.)/g, (all: string, c: string) => STANDS[c] ?? stop(line, `${all} doesn't stand for anything. For a new line, use \\n.`));
 
 /** How many letters would have to change to turn one word into the other. Two swapped neighbours count as one. */
 function distance(a: string, b: string): number {

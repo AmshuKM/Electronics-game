@@ -1,5 +1,5 @@
 // What the machines have in common: trying a program out, and the cards that every story has.
-import { createChip, type Chip, type Level } from '../chip/chip';
+import { createChip, share, type Chip } from '../chip/chip';
 import type { Program } from '../chip/compile';
 import type { Choice, Game, Step, Text } from '../game/game';
 
@@ -17,7 +17,7 @@ export function tryOut(program: Program, ...upDown: number[]): Chip {
   return chip;
 }
 
-export interface Stretch { level: Level; from: number; lasts: number } // microseconds
+export interface Stretch { level: number; from: number; lasts: number } // microseconds
 /** How long a pin stayed at each level, once it had first changed. The last one is still going. */
 export function stretches({ edges, now }: Chip, pin = OUTPUT): Stretch[] {
   const mine = edges.filter(e => e.pin === pin);
@@ -31,6 +31,9 @@ export function settledOn(chip: Chip): number {
   const seen = Array.from({ length: 9 }, () => { chip.run(1.3 * MS); return numberOn(chip); });
   return seen.reduce((best, n) => (seen.filter(s => s === n).length > seen.filter(s => s === best).length ? n : best));
 }
+
+/** How much of the time a pin is on for, over the last little while: where a needle points, or how bright a lamp looks. */
+export const levelOn = (chip: Chip, pin = OUTPUT, ms = 40) => share(chip, pin, ms * MS);
 
 /** Where a clock's hand is, in seconds, when each pulse on its pin moves it on by one, and where it should be. Both start from its first pulse. */
 export function handOf(chip: Pick<Chip, 'now' | 'rises' | 'began'>, pin: number): { hand: number; right: number } {
@@ -49,10 +52,10 @@ export const PICK = 'Change anything you like and load it. Reset puts the old pr
 const EITHER_WAY = "Pick any answer. You'll find out either way.";
 
 /** The card for mending it. Once the program has been changed, it says what the change did. A near miss can have hints of its own. */
-export const mend = (title: string, body: string, nudge: string, exact: string, near: Record<string, [nudge: string, exact: string]> = {}): Step => ({
+export const mend = (title: string, body: string, nudge: string, exact: string, near: Record<string, [nudge: string, exact: string, title?: string, body?: string]> = {}): Step => ({
   id: 'mend',
-  title: g => (isUnchanged(g) ? title : 'Not quite'),
-  body: g => (isUnchanged(g) ? body : g.machine.instead(g.trial)),
+  title: g => (isUnchanged(g) ? title : near[g.trial]?.[2] ?? 'Not quite'),
+  body: g => (isUnchanged(g) ? body : near[g.trial]?.[3] ?? g.machine.instead(g.trial)),
   hints: [
     g => (isUnchanged(g) ? nudge : near[g.trial]?.[0] ?? 'Go one line at a time, and look for the first line that does something you didn\'t expect.'),
     g => (isUnchanged(g) ? exact : near[g.trial]?.[1] ?? `Press Reset to put the old program back. ${exact}`),
@@ -78,10 +81,9 @@ export function whatIf({ body, hint, right, wrong, how, howHints, sheet, seen, a
   ];
 }
 
-export const ending = (title: string): Step => ({
+export const ending = (title: string, how = "You found the fault by going one line at a time, not by guessing. That's how real programs get mended: look for the first line that doesn't do what you expected."): Step => ({
   id: 'end', title,
-  body: g => `${g.did.has('found')
-    ? "You found the fault by going one line at a time, not by guessing. That's how real programs get mended: look for the first line that doesn't do what you expected."
+  body: g => `${g.did.has('found') ? how
     : 'You got it going again. Next time, try finding the fault first: go one line at a time until something doesn\'t do what you expected.'} The lighthouse keeps your working program, whatever is on the mat now.`,
   hints: ['Try changing some of the numbers.', PICK],
   choices: [{ label: 'Back to the lighthouse', leave: true }, { label: 'Break it again', again: true }],

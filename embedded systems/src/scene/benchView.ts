@@ -4,14 +4,14 @@ import { aim, onScreen, type Rect, type View } from '../../../src/scene/camera';
 import { matModel } from '../../../src/scene/models';
 import { add, canvasTexture, darkWire, redWire, through, tube } from '../../../src/scene/paint';
 import { share } from '../chip/chip';
-import type { Game, MachineId, Part } from '../game/game';
+import { canPress, type Game, type MachineId, type Part } from '../game/game';
 import { boardModel, deviceFor, leg, widthOf, type Device } from './models';
 
 export interface BenchView extends View {
   show(game: Game): void;
   /** Where the label goes for one of the machine's parts, or for its wires, in window pixels. */
   where(part: number, wires?: boolean): { x: number; y: number } | null;
-  /** Whether the button is here. */
+  /** Whether the part that can be held is here. */
   pick(x: number, y: number): boolean;
 }
 
@@ -20,9 +20,10 @@ const BOARD = new Vector3(0, 0, -1.02), FRONT = 1.2; // how far in front of the 
 /** Where the parts go from left to right, which is the order of their pins, so no wire crosses another. */
 function places(kinds: Part['kind'][]): number[] {
   const wide = widthOf(kinds[0]!) > 1.5;
-  return kinds.length === 1 ? [wide ? 0.6 : 0.9] : kinds.length === 2 ? (wide ? [-1.05, 1.5] : [-1.35, 1.35]) : [-1.65, 0.25, 1.8];
+  return kinds.length === 1 ? [wide ? 0.6 : 0.9] : kinds.length === 2 ? (wide ? [-1.05, 1.5] : [-1.35, 1.35]) : wide ? [-1.65, 0.25, 1.8] : [-1.75, 0, 1.75];
 }
 
+const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer']; // these change without any of their pins doing so
 interface Placed { part: Part; device: Device; power: number[]; middle: Vector3 }
 
 export function createBenchView(calm: boolean): BenchView {
@@ -53,7 +54,7 @@ export function createBenchView(calm: boolean): BenchView {
   lamplight.position.set(0, 0.75, FRONT);
   scene.add(sky, fill, work, work.target, lamplight);
 
-  let game: Game | null = null, shown: MachineId | null = null, placed: Placed[] = [], time = 0, changed = true, lit: Placed | undefined; // the part that gives light
+  let game: Game | null = null, shown: MachineId | null = null, placed: Placed[] = [], time = 0, still = 0.1, changed = true, lit: Placed | undefined; // still: the time that moving parts are shown at, which stands still while the chip is paused. lit: the part that gives light
 
   /** A wire from a leg of the board to one of a part's posts. */
   function wire(from: Vector3, to: Vector3, material: typeof redWire, lift: number, thick = 0.036): Vector3 {
@@ -64,14 +65,15 @@ export function createBenchView(calm: boolean): BenchView {
 
   function build({ machine }: Game) {
     for (const o of [...parts.children]) { parts.remove(o); o.traverse(m => { if (m instanceof Mesh) m.geometry.dispose(); }); }
-    const across = [...machine.parts].sort((a, b) => a.pins[0]! - b.pins[0]!), spots = places(across.map(p => p.kind));
+    const order = ({ pins }: Part) => (pins[0]! > 15 ? -1 : pins[0]!); // a wire from the back edge comes over the top, and down on the left
+    const across = [...machine.parts].sort((a, b) => order(a) - order(b)), spots = places(across.map(p => p.kind));
     placed = machine.parts.map(part => {
-      const { kind, pins } = part, nth = across.indexOf(part), device = deviceFor(part), at = new Vector3(spots[nth], 0, FRONT);
+      const { pins } = part, nth = across.indexOf(part), device = deviceFor(part), at = new Vector3(spots[nth], 0, FRONT);
       device.group.position.copy(at);
       parts.add(device.group);
       const ends = device.ends.map(e => e.clone().add(at).add(new Vector3(0, 0.19, 0.06))), many = pins.length > 1;
-      const middles = pins.map((pin, i) => wire(leg(`GP${pin}`), ends[i]!, redWire, kind === 'button' && nth === 0 ? 0.36 : 0.14, many ? 0.024 : undefined));
-      wire(leg('GND', Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
+      const middles = pins.map((pin, i) => wire(leg(`GP${pin}`), ends[i]!, redWire, pin > 15 ? 0.45 : canPress(part) && nth === 0 && !many ? 0.36 : 0.14, many ? 0.024 : undefined));
+      wire(leg('GND', pins[0]! < 10 ? 2 : Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
       return { part, device, power: pins.map(() => 0), middle: middles[Math.floor(pins.length / 2)]! };
     });
     lit = placed.find(p => ['lamp', 'board', 'signal'].includes(p.part.kind));
@@ -83,9 +85,10 @@ export function createBenchView(calm: boolean): BenchView {
     if (!calm) time += dt;
     let busy = changed, moved = changed;
     changed = false;
-    const { chip, running, held } = game;
-    for (const { part: { kind, pins }, power, device } of placed) {
-      const button = kind === 'button';
+    const { chip, world, running, held } = game;
+    if (running) still = time;
+    for (const { part, power, device } of placed) {
+      const { kind, pins } = part, button = canPress(part);
       pins.forEach((pin, i) => {
         const goal = button ? +held : running ? share(chip, pin, LOOKBACK) : chip.level(pin), was = power[i]!, near = Math.abs(goal - was) < 0.003;
         // eased, so a lamp told to flicker fast glows evenly and nothing flashes hard
@@ -93,8 +96,8 @@ export function createBenchView(calm: boolean): BenchView {
         if (!near || (was > 0 && (kind === 'bell' || kind === 'horn') && !calm && running)) busy = true;
         if (!near && button) moved = true;
       });
-      if (kind === 'clock' && running) busy = true;
-      device.show(power, running ? time : 0.1, chip);
+      if (MOVES.includes(kind) && running) busy = true;
+      device.show(power, still, chip, world);
     }
     lamplight.intensity = lit ? (lit.power.reduce((a, b) => a + b, 0) / lit.power.length) * (lit.power.length > 1 ? 1.4 : 4) : 0; // a row of lamps mustn't light up its own unlit ones
     return moved ? 'moving' : busy ? 'lively' : 'still';
@@ -119,7 +122,7 @@ export function createBenchView(calm: boolean): BenchView {
       return onScreen(v.copy(p.device.group.position).add(new Vector3(0, 0, 0.92)), camera);
     },
     pick(x, y) {
-      const button = placed.find(p => p.part.kind === 'button');
+      const button = placed.find(p => canPress(p.part));
       if (!button) return false;
       ray.setFromCamera(pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
       return ray.intersectObject(button.device.group, true).length > 0;

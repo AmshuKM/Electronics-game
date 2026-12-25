@@ -1,20 +1,20 @@
 // The strip: a roll of paper that records each pin, high or low, with the newest at the right-hand edge.
-import type { Chip } from '../chip/chip';
+import { before, type Chip } from '../chip/chip';
 import type { Game } from '../game/game';
 
 const WIDE = 600, TALL = 40; // the drawing's own units
 
 /** The line for one pin. However many changes fall in the same place, they're drawn as one upright stroke. A part with several pins shares the paper between them. */
 export function trace({ edges, now, level }: Pick<Chip, 'edges' | 'now' | 'level'>, pin: number, seconds: number, nth = 0, of = 1): string {
-  const y = (is: number) => ((nth + (is ? 0.15 : 0.85)) * TALL) / of;
+  const y = (is: number) => Number((((nth + 0.85 - 0.7 * is) * TALL) / of).toFixed(1)); // a pin that's switched very fast is drawn at how much of the time it's on
   const span = seconds * 1e6, at = (t: number) => Math.round(((t - now) / span + 1) * WIDE);
   const seen = edges.filter(e => e.pin === pin && e.at >= now - span);
-  let is: number = seen[0] ? 1 - seen[0].level : level(pin), d = `M${Math.max(0, at(0))} ${y(is)}`;
+  let is: number = seen[0] ? before(edges, edges.indexOf(seen[0]), pin) : level(pin), d = `M${Math.max(0, at(0))} ${y(is)}`;
   for (let i = 0; i < seen.length;) {
     const x = at(seen[i]!.at);
-    let ends = is;
-    while (i < seen.length && at(seen[i]!.at) === x) ends = seen[i++]!.level;
-    d += `H${x}V${y(1 - is)}${ends === is ? `V${y(is)}` : ''}`;
+    let ends = is, least = is, most = is;
+    while (i < seen.length && at(seen[i]!.at) === x) { ends = seen[i++]!.level; least = Math.min(least, ends); most = Math.max(most, ends); }
+    d += `H${x}${least < Math.min(is, ends) ? `V${y(least)}` : ''}${most > Math.max(is, ends) ? `V${y(most)}` : ''}V${y(ends)}`;
     is = ends;
   }
   return `${d}H${WIDE}`;
@@ -43,7 +43,7 @@ export function createStrip() {
   let rows: { pins: number[]; row: HTMLElement; paths: Element[]; ticks: Element; level: HTMLElement; spells: HTMLElement }[] = [], built = '', drawn = '', chip: Chip | null = null;
 
   function build({ machine }: Game) {
-    rows = machine.parts.map(({ name, pins }) => {
+    rows = machine.parts.filter(p => p.kind !== 'probe').map(({ name, pins }) => { // a voltage isn't on or off, so it has no line here
       const row = document.createElement('div'), label = document.createElement('p'), who = document.createElement('b'), level = document.createElement('span'), spells = document.createElement('small');
       const paths = pins.map(() => svg('path')), ticks = svg('path', { class: 'tick' });
       who.textContent = pins.length > 1 ? `Pins ${pins[0]} to ${pins.at(-1)}` : `Pin ${pins[0]}`;
@@ -67,7 +67,7 @@ export function createStrip() {
       for (const { pins, paths, ticks, level, spells } of rows) {
         ticks.setAttribute('d', marks);
         pins.forEach((pin, i) => paths[i]!.setAttribute('d', trace(chip!, pin, span, i, pins.length)));
-        const is = pins.map(chip.level).join(''), says = pins.length > 1 ? '' : lasted(chip, pins[0]!);
+        const levels = pins.map(chip.level), fast = chip.counter(pins[0]!) !== null, is = fast ? `${Math.round(levels[0]! * 100)}%` : levels.join(''), says = pins.length > 1 || fast ? '' : lasted(chip, pins[0]!);
         if (level.textContent !== is) level.textContent = is;
         if (spells.textContent !== says) spells.textContent = says;
       }

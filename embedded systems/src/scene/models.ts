@@ -1,8 +1,9 @@
 // The chip's board, and one model for each kind of part that can be wired to it.
-import { BoxGeometry, CircleGeometry, Color, Group, MeshStandardMaterial, PlaneGeometry, TorusGeometry, Vector3, type Mesh, type Object3D } from 'three';
+import { BoxGeometry, CircleGeometry, Color, DoubleSide, Group, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3, type Mesh, type Object3D } from 'three';
 import { glowSprite } from '../../../src/scene/models';
 import { add, ball, brass, canvasTexture, darkWire, paint, redWire, rod, softBox, steel, strokes, turned } from '../../../src/scene/paint';
 import type { Chip } from '../chip/chip';
+import type { World } from '../chip/world';
 import type { Part } from '../game/game';
 import { handOf } from '../machines/shared';
 
@@ -15,10 +16,11 @@ const FRONT = 'GP0 GP1 GND GP2 GP3 GP4 GP5 GND GP6 GP7 GP8 GP9 GND GP10 GP11 GP1
 const BACK = 'VBUS VSYS GND 3V3EN 3V3 VREF GP28 GND GP27 GP26 RUN GP22 GND GP21 GP20 GP19 GP18 GND GP17 GP16'.split(' ');
 const across = (i: number) => (i - 9.5) * PITCH;
 
-/** Where a leg on the front edge is, from the middle of the board. `nth` picks between the grounds, counting from the right. */
+/** Where a leg is, from the middle of the board. `nth` picks between the grounds on the front edge, counting from the right. */
 export function leg(name: string, nth = 0): Vector3 {
+  if (!FRONT.includes(name) && BACK.includes(name)) return new Vector3(across(BACK.indexOf(name)), 0.17, 0.1 - WIDE / 2);
   const at = FRONT.map((n, i) => ({ n, i })).filter(l => l.n === name).reverse()[nth];
-  if (!at) throw new Error(`There's no ${name} on the front edge`);
+  if (!at) throw new Error(`There's no ${name} on the board`);
   return new Vector3(across(at.i), 0.17, WIDE / 2 - 0.1);
 }
 
@@ -62,7 +64,7 @@ export interface Device {
   /** Where its wires go, from its own middle: one for each of its pins, in order, then the one to ground. */
   ends: Vector3[];
   /** For each pin, 0 is off and 1 is on. A lamp can be anywhere between. */
-  show(power: number[], time: number, chip?: Chip): void;
+  show(power: number[], time: number, chip?: Chip, world?: World): void;
 }
 
 const WIDE_PART = 1.84;
@@ -75,7 +77,7 @@ function base(group: Group, material = charcoal(), ends = ENDS, wide = 1.05) {
   for (const { x, z } of ends) { add(group, rod(0.06 * thin, 0.075 * thin, 0.12), brass, x, 0.22, z + 0.06); add(group, ball(0.06 * thin, 12), brass, x, 0.29, z + 0.06); }
 }
 
-export function deviceFor({ kind, pins }: Pick<Part, 'kind' | 'pins'>): Device {
+export function deviceFor({ kind, pins, scale }: Part): Device {
   switch (kind) {
     case 'lamp': return lamp();
     case 'bell': return bell();
@@ -84,6 +86,11 @@ export function deviceFor({ kind, pins }: Pick<Part, 'kind' | 'pins'>): Device {
     case 'board': return lampRow(['8', '4', '2', '1'].map(name => ({ name, glass: '#4b5957' })));
     case 'signal': return lampRow([{ name: 'red', glow: '#ff4326', glass: '#7d2f25' }, { name: 'white', glow: '#ffedc9', glass: '#8b918a' }, { name: 'green', glow: '#2fd07a', glass: '#235c42' }]);
     case 'clock': return dial(pins[0]!);
+    case 'needle': return gauge(scale!);
+    case 'printer': return printer();
+    case 'bucket': return bucket();
+    case 'probe': return probe();
+    case 'vane': return vane();
   }
 }
 
@@ -129,9 +136,10 @@ function lampRow(lamps: { name: string; glow?: string; glass?: string }[]): Devi
   return { group, ends, show: power => show.forEach((s, i) => s(power[i]!)) };
 }
 
-/** A clock with two hands: its own, which each pulse moves on by a second, and a thin red one for the true time. */
-function dial(pin: number): Device {
-  const group = new Group(), face = new Group(), R = 0.46;
+const R = 0.46; // a round face
+/** A round face in a wooden case, tipped up a little to be read. Returns the face, for its hands to go on. */
+function roundFace(group: Group, draw: (g: CanvasRenderingContext2D) => void): Group {
+  const face = new Group();
   base(group);
   face.position.set(0, 0.34, 0.1);
   face.rotation.x = 0.28;
@@ -142,22 +150,33 @@ function dial(pin: number): Device {
     g.fillStyle = g.strokeStyle = '#1c3038';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '700 58px sans-serif';
-    for (let s = 0; s < 60; s++) {
-      const a = (s / 60) * Math.PI * 2, long = s % 10 === 0 ? 34 : s % 5 === 0 ? 24 : 12;
-      g.lineWidth = s % 5 ? 4 : 9;
-      g.beginPath(); g.moveTo(Math.sin(a) * 240, -Math.cos(a) * 240); g.lineTo(Math.sin(a) * (240 - long), -Math.cos(a) * (240 - long)); g.stroke();
-      if (s % 10 === 0) g.fillText(String(s || 60), Math.sin(a) * 168, -Math.cos(a) * 168);
-    }
+    draw(g);
   });
   add(face, new CircleGeometry(R, 56), new MeshStandardMaterial({ map, roughness: 0.7 }), 0, 0.103, 0).rotation.x = -Math.PI / 2;
   add(face, new TorusGeometry(R + 0.01, 0.03, 8, 56), brass, 0, 0.105, 0).rotation.x = Math.PI / 2;
-  const hand = new Group(), right = new Group();
+  add(face, rod(0.045, 0.045, 0.08, 20), brass, 0, 0.14, 0);
+  group.add(face);
+  return face;
+}
+/** A mark near the edge of a face, `a` round from the top. */
+function tickMark(g: CanvasRenderingContext2D, a: number, long: number, thick: number) {
+  g.lineWidth = thick;
+  g.beginPath(); g.moveTo(Math.sin(a) * 240, -Math.cos(a) * 240); g.lineTo(Math.sin(a) * (240 - long), -Math.cos(a) * (240 - long)); g.stroke();
+}
+
+/** A clock with two hands: its own, which each pulse moves on by a second, and a thin red one for the true time. */
+function dial(pin: number): Device {
+  const group = new Group(), face = roundFace(group, g => {
+    g.font = '700 58px sans-serif';
+    for (let s = 0; s < 60; s++) {
+      const a = (s / 60) * Math.PI * 2;
+      tickMark(g, a, s % 10 === 0 ? 34 : s % 5 === 0 ? 24 : 12, s % 5 ? 4 : 9);
+      if (s % 10 === 0) g.fillText(String(s || 60), Math.sin(a) * 168, -Math.cos(a) * 168);
+    }
+  }), hand = new Group(), right = new Group();
   add(hand, softBox(0.06, 0.02, 0.4, 0.008), darkWire, 0, 0.13, -0.14);
   add(right, softBox(0.03, 0.014, 0.46, 0.005), redWire, 0, 0.155, -0.16);
-  add(face, rod(0.045, 0.045, 0.08, 20), brass, 0, 0.14, 0);
   face.add(hand, right);
-  group.add(face);
   const turn = (seconds: number) => -((seconds % 60) / 60) * Math.PI * 2;
   return {
     group, ends: ENDS,
@@ -165,6 +184,114 @@ function dial(pin: number): Device {
       const at = chip ? handOf(chip, pin) : { hand: 0, right: 0 };
       hand.rotation.y = turn(at.hand);
       right.rotation.y = turn(at.right);
+    },
+  };
+}
+
+const SWEEP = Math.PI * 1.36; // from nothing to hard over
+/** A dial whose needle goes further round the more its pin is on. */
+function gauge({ full, unit }: NonNullable<Part['scale']>): Device {
+  const group = new Group(), at = (part: number) => (part - 0.5) * SWEEP, face = roundFace(group, g => {
+    g.font = '700 54px sans-serif';
+    for (let n = 0; n <= full; n += full / 40) {
+      const tens = Math.abs(n / 10 - Math.round(n / 10)) < 0.01;
+      tickMark(g, at(n / full), tens ? 34 : 15, tens ? 9 : 4);
+      if (tens) g.fillText(String(Math.round(n)), Math.sin(at(n / full)) * 166, -Math.cos(at(n / full)) * 166);
+    }
+    g.font = '700 46px sans-serif';
+    g.fillText(unit, 0, 168);
+  }), needle = new Group();
+  add(needle, softBox(0.036, 0.018, 0.5, 0.006), redWire, 0, 0.14, -0.15);
+  face.add(needle);
+  return { group, ends: ENDS, show: ([power]) => { needle.rotation.y = -at(power!); } };
+}
+
+const LINES = 6, LETTERS = 24; // that fit on the paper in view
+/** A little printer. Its paper shows the last few lines it printed. */
+function printer(): Device {
+  const group = new Group(), map = canvasTexture(512, 384, blank), paper = new MeshStandardMaterial({ map, roughness: 0.9 });
+  let shown = '';
+  base(group);
+  add(group, softBox(0.94, 0.3, 0.42, 0.05), paint('#e8d3a4', { contrast: 0.03 }), 0, 0.33, 0.2);
+  add(group, softBox(0.84, 0.05, 0.08, 0.02), charcoal(), 0, 0.485, 0.06);
+  add(group, ball(0.035, 14), new MeshStandardMaterial({ color: '#2fd07a', emissive: '#2fd07a', emissiveIntensity: 0.6 }), 0.36, 0.47, 0.3);
+  add(group, rod(0.06, 0.06, 0.1, 18), brass, 0.51, 0.36, 0.2).rotation.z = Math.PI / 2;
+  add(group, new PlaneGeometry(0.8, 0.6), paper, 0, 0.7, -0.1).rotation.x = -0.72;
+  function blank(g: CanvasRenderingContext2D) {
+    g.fillStyle = '#fffdf4';
+    g.fillRect(0, 0, 512, 384);
+    g.fillStyle = 'rgba(29,106,104,.09)';
+    for (let i = 0; i < LINES; i += 2) g.fillRect(0, i * 64, 512, 64);
+  }
+  return {
+    group, ends: ENDS,
+    show(_, __, chip, world) {
+      const text = chip ? world?.printer?.text(chip.now) ?? '' : '';
+      if (text === shown) return;
+      shown = text;
+      const g = (map.image as HTMLCanvasElement).getContext('2d')!, lines = text.split('\n').flatMap(l => l.match(new RegExp(`.{1,${LETTERS}}`, 'gu')) ?? ['']).slice(-LINES);
+      blank(g);
+      g.fillStyle = '#17302f';
+      g.font = '700 36px monospace';
+      lines.forEach((line, i) => g.fillText(line, 14, (LINES - lines.length + i) * 64 + 45));
+      map.needsUpdate = true;
+    },
+  };
+}
+
+/** A rain gauge: a little see-saw that fills on one side until it tips. */
+function bucket(): Device {
+  const group = new Group(), saw = new Group(), water = new MeshStandardMaterial({ color: '#4aa3b8', roughness: 0.15 });
+  base(group, cream());
+  for (const s of [-1, 1]) add(group, softBox(0.07, 0.34, 0.07, 0.02), charcoal(), 0, 0.36, 0.08 + s * 0.24);
+  add(group, rod(0.025, 0.025, 0.56, 12), brass, 0, 0.5, 0.08).rotation.x = Math.PI / 2;
+  saw.position.set(0, 0.5, 0.08);
+  for (const s of [-1, 1]) {
+    add(saw, softBox(0.42, 0.04, 0.38, 0.015), steel, s * 0.2, 0.02, 0).rotation.z = s * 0.2;
+    add(saw, softBox(0.05, 0.13, 0.38, 0.015), steel, s * 0.4, 0.11, 0);
+    add(saw, softBox(0.3, 0.02, 0.32, 0.008), water, s * 0.23, 0.075, 0);
+  }
+  add(saw, softBox(0.04, 0.24, 0.38, 0.015), steel, 0, 0.12, 0);
+  group.add(saw);
+  return { group, ends: ENDS, show: ([power]) => { saw.rotation.z = 0.24 - power! * 0.48; } };
+}
+
+/** A temperature sensor on its three legs. It reddens as it warms up. */
+function probe(): Device {
+  const group = new Group(), skin = new MeshStandardMaterial({ color: '#2a3134', roughness: 0.45, emissive: '#ff5a2a', emissiveIntensity: 0 });
+  base(group, cream());
+  add(group, rod(0.3, 0.34, 0.08, 36), brass, 0, 0.23, 0.08);
+  for (const x of [-0.1, 0, 0.1]) add(group, rod(0.018, 0.018, 0.16, 8), steel, x, 0.33, 0.08);
+  add(group, rod(0.2, 0.2, 0.3, 32), skin, 0, 0.55, 0.08);
+  const name = canvasTexture(256, 96, g => { g.fillStyle = '#2a3134'; g.fillRect(0, 0, 256, 96); g.fillStyle = '#dfe6e2'; g.textAlign = 'center'; g.font = '700 62px sans-serif'; g.fillText('TMP36', 128, 70); });
+  add(group, new PlaneGeometry(0.34, 0.13), new MeshStandardMaterial({ map: name, roughness: 0.6 }), 0, 0.702, 0.08).rotation.x = -Math.PI / 2;
+  return { group, ends: ENDS, show: (_, __, ___, world) => { skin.emissiveIntensity = Math.min(1, Math.max(0, ((world?.degrees ?? 18) - 18.4) / 14)); } };
+}
+
+/** Three cups on a post, which go round with the wind. */
+function vane(): Device {
+  const group = new Group(), hub = new Group(), cup = paint('#d63f2b', { contrast: 0.03 }, 0.5).clone(), ends = [new Vector3(-0.18, 0.1, -0.42), new Vector3(0, 0.1, -0.42), new Vector3(0.18, 0.1, -0.42)];
+  cup.side = DoubleSide;
+  base(group, charcoal(), ends);
+  add(group, rod(0.1, 0.16, 0.14, 28), steel, 0, 0.27, 0.08);
+  add(group, rod(0.035, 0.05, 0.4, 14), steel, 0, 0.5, 0.08);
+  hub.position.set(0, 0.72, 0.08);
+  add(hub, ball(0.07, 16), brass);
+  for (let i = 0; i < 3; i++) {
+    const arm = new Group();
+    arm.rotation.y = (i / 3) * Math.PI * 2;
+    add(arm, rod(0.016, 0.016, 0.36, 8), steel, 0.18, 0, 0).rotation.z = Math.PI / 2;
+    add(arm, new SphereGeometry(0.13, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), cup, 0.4, 0, 0).rotation.x = Math.PI / 2;
+    hub.add(arm);
+  }
+  group.add(hub);
+  let was = 0;
+  return {
+    group, ends,
+    show(_, time, __, world) {
+      const passed = Math.min(0.1, Math.max(0, time - was));
+      was = time;
+      hub.rotation.y += passed * (world?.knots ?? 0) * 0.32;
     },
   };
 }

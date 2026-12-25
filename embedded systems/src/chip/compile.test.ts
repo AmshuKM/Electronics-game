@@ -91,7 +91,6 @@ test('real C that comes later is named, with something to use instead', () => {
   expect(inMain('static int a = 0;')[1]).toContain('Put the variable above main instead.');
   expect(inMain('float a = 1;')[1]).toContain('Use int instead, for whole numbers.');
   expect(inMain('int a = 1.5;')[1]).toContain('whole numbers');
-  expect(inMain('int a[3];')[1]).toContain('lists');
   expect(inMain('int *a;')[1]).toContain('pointers');
   expect(inMain('int a = "hello";')[1]).toContain('text');
 });
@@ -165,8 +164,63 @@ test('const and volatile go in either order', () => {
   expect(wrong('volatile a = 2;\nint main() { }')[1]).toBe('volatile needs a kind after it, such as int or bool, not a.');
 });
 
+test('lists hold several things, each with a number', () => {
+  expect(x('int a[3] = {4, 5}; x = a[0] * 100 + a[1] * 10 + a[2];')).toBe(450);
+  expect(x('int a[] = {1, 2, 3}; a[1] += 5; a[2]++; ++a[0]; x = a[0] * 100 + a[1] * 10 + a[2];')).toBe(274);
+  expect(x('int a[2] = {7, 8}; x = a[0]++ * 100 + a[0] * 10 + --a[1];')).toBe(787);
+  expect(x('int a[4]; for (int i = 0; i < 4; i++) a[i] = i * i; for (int i = 0; i < 4; i++) x += a[i];')).toBe(14);
+  expect(x('g[1] = 6; x = g[0] + g[1] + after;', 'int before = 1;\nint g[3];\nint after = 9;')).toBe(15);
+  expect(x('int a[2] = {two(), two() + 1}; int b = 9; a[a[0] - 1] = 5; x = a[0] * 100 + a[1] * 10 + b;', 'int two() { return 2; }')).toBe(259);
+});
+
+test('small numbers wrap where they should', () => {
+  expect(x('uint8_t a = 250; a += 10; x = a;')).toBe(4);
+  expect(x('uint8_t a = 0; a--; x = a;')).toBe(255);
+  expect(x('uint8_t a = 0; x = a-- * 1000 + a;')).toBe(255);
+  expect(x('uint8_t d[2] = {0x01, 0x2C}; x = d[0] << 8 | d[1];')).toBe(300);
+  expect(x('uint8_t d[1] = {255}; int old = d[0]++; x = old * 10 + d[0];')).toBe(2550);
+  expect(x('uint16_t a = 65535; a++; x = a;')).toBe(0);
+  expect(x('uint8_t a = 200, b = 100; x = a + b;')).toBe(300); // sums are done as ints
+});
+
+test('mistakes with lists are explained', () => {
+  expect(inMain('int a[2]; a = 1;')[1]).toBe('a is a list, so it needs [ ] after it to say which one you mean.');
+  expect(inMain('int a = 1; a[0] = 2;')[1]).toBe("a isn't a list, so it can't have [ ] after it.");
+  expect(inMain('int a[];')[1]).toBe('a needs a size, such as a[8].');
+  expect(inMain('int a[2] = {1, 2, 3};')[1]).toBe('a has room for 2, and there are 3 here.');
+  expect(inMain('int n = 3; int a[n];')[1]).toBe('The size of a has to be a plain number.');
+  expect(inMain('int a[2][2];')[1]).toContain('lists of lists');
+});
+
+const PRINTS = '#include <stdio.h>\n';
+test('printf is checked against what it is given', () => {
+  const says = (line: string) => wrong(`${PRINTS}int main() {\n${line}\n}`)[1];
+  expect(says('printf("%d of %02x, 100%%\\n", 1, 2);')).toBe('nothing'); expect(says('printf("a" "b");')).toBe('nothing');
+  expect(says('printf("%d %d", 1);')).toBe('This text has 2 gaps to fill, and there is 1 number after it.');
+  expect(says('printf("hi", 1, 2);')).toBe('This text has no gaps to fill, and there are 2 numbers after it.');
+  expect(says('printf("%.1f", 1);')).toContain('whole numbers'); expect(says('printf("%s", 1);')).toContain('%s');
+  expect(says('printf("%q", 1);')).toContain("doesn't know what to put in %q"); expect(says('printf("50%");')).toContain('%% for a percent sign');
+  expect(says('printf(1);')).toContain('needs some text in quotes'); expect(says('printf("hello);')).toContain('needs another "');
+  expect(says('printf("\\q");')).toContain("\\q doesn't stand for anything");
+  expect(says("int a = 'a' + '\\n'; a++;")).toBe('nothing');
+  expect(inMain('printf("hi");')[1]).toBe('printf comes from stdio.h. Put #include <stdio.h> at the top.');
+});
+
+test('each family of functions needs its own file at the top', () => {
+  expect(inMain('adc_init();')[1]).toBe('adc_init comes from hardware/adc.h. Put #include "hardware/adc.h" at the top.');
+  expect(wrong('#include "hardware/pwm.h"\nint main() { pwm_set_wrap(1, 2); }')[1]).toBe('nothing');
+  expect(wrong('#include "hardware/pmw.h"\nint main() { }')[1]).toContain('can\'t find "hardware/pmw.h"');
+});
+
+test('what a bus function is given to read or fill has to be bytes', () => {
+  const talk = (what: string, above = '') => wrong(`#include "hardware/i2c.h"\n${above}\nint main() {\nuint8_t reg = 1; uint8_t data[2]; int big[2]; i2c_write_blocking(i2c0, 0x48, ${what}, 1, true);\n}`)[1];
+  expect(talk('&reg')).toBe('nothing'); expect(talk('data')).toBe('nothing');
+  expect(talk('reg')).toContain('needs a & in front'); expect(talk('&data')).toContain("doesn't need a &");
+  expect(talk('big')).toContain('has to be uint8_t'); expect(talk('7')).toContain('needs a list here');
+});
+
 test('nothing typed can break it', () => {
-  const sheet = `${HEAD}#define L 15\nvolatile uint n = 0;\nvoid f(uint pin, uint32_t e) { n++; }\nint main() {\n  gpio_set_irq_enabled_with_callback(L, 4, true, &f);\n  for (int i = 0; i < 3; i++) { sio_hw->gpio_set = i % 2 ? 1 : 0; }\n}`;
+  const sheet = `${HEAD}#include <stdio.h>\n#define L 15\nvolatile uint n = 0;\nvoid f(uint pin, uint32_t e) { n++; }\nuint8_t d[3] = {1, 2};\nint main() {\n  printf("%d\\n", d[1]);\n  gpio_set_irq_enabled_with_callback(L, 4, true, &f);\n  for (int i = 0; i < 3; i++) { sio_hw->gpio_set = i % 2 ? 1 : 0; }\n}`;
   for (let i = 0; i <= sheet.length; i++) {
     compile(sheet.slice(0, i));
     compile(sheet.slice(0, i) + sheet.slice(i + 1));

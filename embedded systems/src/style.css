@@ -9,11 +9,14 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
 .at-mat #dock { top: 76px; width: 816px; display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 14px; }
 .at-mat #card { flex: 0 0 344px; max-height: 100%; }
 #sheet {
-  flex: 1; max-height: 100%; display: flex; flex-direction: column; padding: 14px 16px 14px; border-radius: 6px 9px 7px 10px;
+  position: relative; flex: 1; max-height: 100%; display: flex; flex-direction: column; padding: 14px 16px 14px; border-radius: 6px 9px 7px 10px;
   background: var(--paper); box-shadow: 0 5px 0 #0003, 0 18px 40px #0004;
 }
 #sheet-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 #sheet-bar h2 { flex: 1 0 auto; margin: 0; font-size: 25px; }
+/* with four buttons there's no room for the heading, so only a screen reader gets it */
+#sheet-bar.four h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#sheet-bar.four .tool { flex: 1 0 auto; }
 .tool { min-height: 44px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 12px 10px 13px 9px; background: #fff; }
 .tool:hover { background: #fff1c9; }
 #run { min-width: 76px; border-color: var(--teal); background: var(--teal); color: #fff; font-weight: 700; }
@@ -35,6 +38,8 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
 #ink > span::before { content: counter(line); position: absolute; left: 0; width: 31px; text-align: right; font-size: 13px; color: #4d6463; }
 #ink > .now { background: #ffe9b0; }
 #ink > .now::before { content: '\25B6'; color: var(--tomato); font-size: 14px; }
+#ink > .stop::before { background: var(--tomato); color: #fff; border-radius: 0 9px 9px 0; }
+#ink > .now.stop::before { color: #ffe9b0; }
 #ink > .wrong { background: #f9d5cd; box-shadow: inset 5px 0 0 var(--tomato); }
 #ink .note { color: #4b6a2c; font-style: italic; }
 #ink .word { color: #15615f; font-weight: 700; }
@@ -56,6 +61,31 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
 #bits span:last-child { border-radius: 0 6px 8px 0; }
 #bits .one { background: var(--mustard); }
 #bits span::after { content: attr(data-pin); display: block; background: #cfdedd; font: 11px/15px var(--code); }
+
+/* fast pulses: the counter as it climbs, the level across it, and the pin underneath */
+#counter, #bus { margin: 12px 0 0; }
+#counter figcaption, #bus figcaption { margin-bottom: 5px; font-size: 15px; line-height: 1.35; }
+#counter svg, #bus svg { display: block; width: 100%; fill: none; stroke-width: 2.4; stroke-linejoin: round; }
+#counter svg { height: 104px; border: 2px solid #17302f2e; border-radius: 8px; background: #fff; stroke: var(--teal); }
+#counter path, #bus path { vector-effect: non-scaling-stroke; }
+#level-line { stroke: #a86f00; stroke-dasharray: 6 5; }
+#pin-line { stroke: var(--tomato); }
+
+/* a small logic analyser: the bus's two wires, and what was said */
+#said { display: grid; gap: 6px; }
+#said > div:not([hidden]) { padding: 7px 9px 8px; border: 2px solid #17302f2e; border-radius: 8px; background: #fff; }
+#bus svg { height: 36px; stroke: var(--teal); stroke-width: 1.8; }
+#bus path + path { stroke: var(--tomato); }
+#bus p { margin: 5px 0 0; display: flex; flex-wrap: wrap; gap: 5px; font: 14px/1.5 var(--code); }
+#bus p:empty { display: none; }
+#bus span { padding: 0 7px; border-radius: 6px; background: #cfdedd; }
+#bus .yes { background: var(--teal); color: #fff; }
+#bus .no { background: var(--tomato); color: #fff; font-weight: 700; }
+
+/* the printer's paper */
+#printout { margin: 12px 0 0; }
+#printed { margin: 0; min-height: 66px; max-height: 172px; overflow: auto; padding: 8px 12px; border: 2px solid #17302f2e; border-width: 0 2px; background: repeating-linear-gradient(#fffdf4 0 22px, #e9f1ec 22px 44px); background-position: 0 8px; font: 15px/22px var(--code); white-space: pre-wrap; overflow-wrap: anywhere; }
+#printed.blank { color: #4d6463; font-style: italic; }
 
 #manual { flex: none; margin-top: 12px; border: 2px solid var(--ink); border-radius: 9px 12px 10px 13px; background: #fff; overflow: auto; }
 #manual[open] { flex: 0 1 auto; min-height: 120px; }
@@ -101,6 +131,8 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
   .at-mat #dock { bottom: 18px; width: 432px; flex-direction: column-reverse; align-items: stretch; justify-content: flex-start; gap: 12px; }
   .at-mat #card { flex: none; max-height: 52%; }
   #sheet { flex: 0 1 auto; min-height: 0; overflow: auto; }
+  #sheet > * { flex-shrink: 0; }
+  #paper { flex-shrink: 1; min-height: 212px; } /* eight lines, however much is under it */
   .at-mat #choices { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 }
 /* anything phone-sized: one column to scroll, with the card first */
@@ -110,6 +142,7 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
   #sheet { margin-top: 10px; padding: 12px; overflow: visible; }
   #sheet-bar h2 { flex: 1 0 100%; font-size: 23px; }
   .tool { flex: 1; padding: 0 10px; }
+  #sheet-bar.four .tool { flex: 1 0 40%; }
   /* stays put while the program scrolls under it, with a copy of the card's note */
   #sheet-bar { position: sticky; top: 0; z-index: 1; margin: -12px -12px 8px; padding: 12px 12px 8px; border-radius: 6px 9px 0 0; background: var(--paper); }
   #echo:not(:empty) { display: block; flex: 1 0 100%; margin: 0; padding: 6px 12px; border-radius: 10px; background: #ffe9b0; font-size: 15px; line-height: 1.3; }

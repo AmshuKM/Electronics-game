@@ -8,7 +8,7 @@ const WATCHED = 20_000, GLITCH = 5 * MS; // lamps lit one line after another sti
 
 /** What the three lamps showed together, and for how long. The last one is still going. */
 function shows({ edges, now }: Chip) {
-  const on = new Map(PINS.map(p => [p, 0 as 0 | 1])), all: { is: number; from: number; lasts: number }[] = [{ is: 0, from: 0, lasts: now }];
+  const on = new Map(PINS.map(p => [p, 0])), all: { is: number; from: number; lasts: number }[] = [{ is: 0, from: 0, lasts: now }];
   for (const e of edges) {
     if (!on.has(e.pin)) continue;
     on.set(e.pin, e.level);

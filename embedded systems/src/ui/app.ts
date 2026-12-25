@@ -4,11 +4,13 @@ import type { Stage } from '../../../src/scene/stage';
 import type { Store } from '../../../src/save/store';
 import { createChip, type Chip } from '../chip/chip';
 import { compile } from '../chip/compile';
-import { buttonOf, isMended, outputsOf, pass, play, resume, start, type Action, type Game, type GameEvent, type MachineId } from '../game/game';
+import type { World } from '../chip/world';
+import { buttonOf, isMended, outputsOf, pass, play, press, resume, start, type Action, type Game, type GameEvent, type MachineId } from '../game/game';
 import { floorOf, MACHINES, machine, roomCard, startsOn, suggested, type Does, type Floor } from '../machines/lighthouse';
 import { emptySave, merge, pack, type Save } from '../save/record';
 import type { BenchView } from '../scene/benchView';
 import type { TowerView } from '../scene/towerView';
+import { createFigures } from './figures';
 import { createPanel } from './panel';
 import { createSheet } from './sheet';
 import { createStrip } from './strip';
@@ -30,7 +32,7 @@ export interface App {
 const WONT_SAVE = "This browser won't save your progress, so it will be gone when you close the page.";
 const STARTED_OVER = 'The lighthouse was started over in another tab, so this is back to how you first found it.';
 const LONGEST_TICK = 0.1; // seconds: a tab that's been in the background carries on, it doesn't catch up
-const TAP = 130_000, VISIT = 400_000; // microseconds a quick tap lasts, and a press from the lighthouse
+const TAP = 130_000, VISIT = 400_000, SPELL = 4_000_000; // microseconds a quick tap lasts, a press from the lighthouse, and a spell of blowing or warming
 const DAWN = [0, 0.08, 0.16, 0.24, 0.32, 1]; // how light it is outside, for each machine that's awake on this floor: halfway there is a muddy colour
 const AGAIN = 0.6; // seconds between one ring and the next, for as long as the pin stays on
 
@@ -40,7 +42,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
   let open: { id: MachineId; game: Game } | null = null; // what's on the mat, or null in the lighthouse
   let picked: MachineId | null = null, said: string | null = null, warning = '', warned = false;
   let holding = false, pressedAt = 0, letGo: number | null = null; // on the chip's clock: when the button went down, and when a tap is over
-  let waking: Partial<Record<MachineId, { source: string; chip: Chip; letGo: number }>> = {}; // mended programs, running in the lighthouse
+  let waking: Partial<Record<MachineId, { source: string; chip: Chip; world: World; letGo: number }>> = {}; // mended programs, running in the lighthouse
   let floor: Floor = startsOn(save); // which part of the lighthouse is in view
   const quietFor = new Map<string, number>();
   sound.on = save.sound;
@@ -143,7 +145,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
     if (what === 'stairs') return climb(floorOf(id));
     if (what === 'press') {
       const w = waking[id], button = buttonOf(machine(id));
-      if (w && button) { w.chip.hold(button.pins[0]!, true, button.chatters); w.letGo = w.chip.now + VISIT; }
+      if (w && button) { press(button, w.chip, true); w.letGo = w.chip.now + (button.kind === 'vane' || button.kind === 'probe' ? SPELL : VISIT); }
     } else if (what === 'restart') delete waking[id]; // showing it again gives it a fresh chip
     else {
       refresh();
@@ -175,7 +177,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       if (m?.mended === undefined || !m.on) continue;
       const got = waking[id]?.source === m.mended ? null : compile(m.mended);
       if (!got) next[id] = waking[id];
-      else if ('program' in got) next[id] = { source: m.mended, chip: createChip(got.program), letGo: 0 };
+      else if ('program' in got) { const world = machine(id).world?.() ?? {}; next[id] = { source: m.mended, world, chip: createChip(got.program, world), letGo: 0 }; }
     }
     waking = next;
   }
@@ -189,7 +191,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
     }
   }
 
-  const panel = createPanel({ send, leave, does, startOver, setSound }), sheet = createSheet(send), strip = createStrip();
+  const panel = createPanel({ send, leave, does, startOver, setSound }), sheet = createSheet(send), strip = createStrip(), figures = createFigures();
   const tags = createTags(stage, finger), things = createThings(stage, pick, climb);
   function show() {
     if (open) {
@@ -203,7 +205,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       panel.showRoom(roomCard(save, picked, floor), warning);
     }
     const next = suggested(save, floor), awake = MACHINES.map(m => m.id).filter(id => save.machines[id]?.mended !== undefined);
-    stage.room.show({ floor, next, awake, chips: Object.fromEntries(Object.entries(waking).map(([id, w]) => [id, w.chip])) });
+    stage.room.show({ floor, next, awake, chips: Object.fromEntries(Object.entries(waking).map(([id, w]) => [id, w.chip])), worlds: Object.fromEntries(Object.entries(waking).map(([id, w]) => [id, w.world])) });
     things.show(save, floor, next, picked);
     panel.showSound(sound.on);
     document.documentElement.style.setProperty('--warmth', String(open ? +isMended(open.game) : DAWN[awake.filter(id => floorOf(id) === floor).length]));
@@ -211,6 +213,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
   function live(game: Game) {
     sheet.live(game);
     strip.draw(game);
+    figures.live(game);
     tags.live(game);
     panel.live(game);
   }
@@ -222,7 +225,8 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       if (!open) {
         for (const [id, w] of Object.entries(waking) as [MachineId, NonNullable<(typeof waking)[MachineId]>][]) {
           const button = buttonOf(machine(id));
-          if (button && w.letGo && w.chip.now >= w.letGo) { w.chip.hold(button.pins[0]!, false, button.chatters); w.letGo = 0; }
+          if (button && w.letGo && w.chip.now >= w.letGo) { press(button, w.chip, false); w.letGo = 0; }
+          w.world.tick?.(w.letGo > 0, micros);
           w.chip.run(micros);
           if (w.chip.edges.length > 1000) w.chip.edges.splice(0, 500); // the lighthouse only needs the latest
           if (floorOf(id) === floor) ring(id, w.chip, seconds); // the other floor is out of earshot

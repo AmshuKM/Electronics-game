@@ -1,6 +1,6 @@
 # The sleeping lighthouse: course map
 
-Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse and the clock room (floors 1 and 2) are built.
+Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse, the clock room and the weather room (floors 1 to 3) are built.
 
 **Who it's for.** A curious adult who has never written a line of code.
 
@@ -50,7 +50,7 @@ Status: the overall shape was approved on 25 December 2026. The machines and the
 |---|---|---|---|---|
 | 3.1 | Reading light | Only has off and full | Dimming with fast pulses (PWM) | 2.3 |
 | 3.2 | Thermometer | Jumps about, and drops every fraction | Turning voltages into numbers (ADC), averaging, whole-number maths | 2.1 |
-| 3.3 | Weather log | Prints gibberish | Serial, baud rates, text, printing to find faults | 2.3 |
+| 3.3 | Weather log | Prints gibberish, and its total is wrong | Serial, baud rates, text, printing to find faults | 2.3 |
 | 3.4 | Wind gauge | Can't find its sensor | I2C and SPI, datasheets, the logic analyser | 2.2, 3.3 |
 
 **Commission:** a weather station that says when to bring the boats in.
@@ -146,6 +146,8 @@ Facts about pins come from the [Pico's own software kit](https://github.com/rasp
 
 **The boathouse is built**, with its four machines and its commission ([design](superpowers/specs/2026-12-25-boathouse-design.md)).
 
-**So is the clock room** ([design](superpowers/specs/2026-12-25-clock-room-design.md)). The pretend chip now has registers, a timer and interrupts, and the program's sheet has a manual page and a view of the register. Breakpoints, promised for floors 2 and 3, are still to come.
+**So is the clock room** ([design](superpowers/specs/2026-12-25-clock-room-design.md)). The pretend chip has registers, a timer and interrupts, and the program's sheet has a manual page and a view of the register.
 
-Next is the weather room. It needs pins that read and give more than on and off, and ways for chips to talk to each other.
+**And the weather room** ([design](superpowers/specs/2026-12-25-weather-room-design.md)). The chip can now dim, measure, print and talk to a sensor. The sheet shows the counter, the bus and the paper, and a program can be stopped at a line.
+
+Next is the engine room. It needs things that move and push back, a chip that can be restarted from outside, and a view of its memory.

@@ -2,8 +2,9 @@
 import { isEdited, type Action, type Game } from '../game/game';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const GUTTER = 40; // pixels: where the line numbers are
 const SHOWN = 16; // bits of the register: none of these machines uses a pin above 15
-const INK = /(\/\/.*$|\/\*[^]*?(?:\*\/|$))|(#\s*\w+|\b(?:int|bool|uint|uint32_t|void|const|volatile|if|else|while|for|break|continue|return)\b)|(\b(?:\d\w*|true|false|GPIO_\w+)\b)/gm;
+const INK = /(\/\/.*$|\/\*[^]*?(?:\*\/|$))|(#\s*\w+|\b(?:int|bool|uint|uint8_t|uint16_t|uint32_t|void|const|volatile|if|else|while|for|break|continue|return)\b)|("(?:[^"\\\n]|\\.)*"|\b(?:\d\w*|true|false|GPIO_\w+|uart[01]|i2c[01])\b)/gm;
 
 /** One line of the program, coloured in. Typed text only ever goes in as text. */
 function inkLine(text: string): HTMLElement {
@@ -21,14 +22,17 @@ function inkLine(text: string): HTMLElement {
 }
 
 export function createSheet(send: (a: Action) => void) {
-  const code = $<HTMLTextAreaElement>('code'), ink = $('ink'), run = $('run'), load = $('load'), status = $('status'), memory = $('memory'), register = $('register'), manual = $<HTMLDetailsElement>('manual');
-  let shown: string | null = null, marked = -1, wrong = -1, boxes = '', running = false, page = '', bits = -1;
+  const code = $<HTMLTextAreaElement>('code'), ink = $('ink'), run = $('run'), load = $('load'), status = $('status'), memory = $('memory'), register = $('register'), manual = $<HTMLDetailsElement>('manual'), stopAt = $('stop');
+  let shown: string | null = null, marked = -1, wrong = -1, boxes = '', running = false, page = '', bits = -1, canStop = false, stops: ReadonlySet<number> = new Set();
   const cells = Array.from({ length: SHOWN }, (_, i) => { const cell = document.createElement('span'); cell.dataset.pin = String(SHOWN - 1 - i); return cell; });
   $('bits').append(...cells);
 
   run.addEventListener('click', () => send({ type: running ? 'pause' : 'run' }));
   $('step').addEventListener('click', () => send({ type: 'step' }));
   load.addEventListener('click', () => send({ type: 'load' }));
+  const cursor = () => code.value.slice(0, code.selectionStart).split('\n').length;
+  stopAt.addEventListener('click', () => send({ type: 'stop at', line: cursor() }));
+  code.addEventListener('click', e => { if (canStop && e.offsetX < GUTTER) send({ type: 'stop at', line: cursor() }); });
   code.addEventListener('input', () => send({ type: 'write', sheet: code.value }));
   code.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing) return;
@@ -51,10 +55,18 @@ export function createSheet(send: (a: Action) => void) {
   function show(g: Game) {
     if (page !== g.machine.id) open(g);
     register.hidden = !/\bsio_hw\b/.test(g.loaded);
+    canStop = !!g.machine.canStop;
+    stopAt.hidden = !canStop;
+    $('sheet-bar').classList.toggle('four', canStop);
     if (code.value !== g.sheet) code.value = g.sheet; // setting it loses the cursor, so only when it has to
     if (g.sheet !== shown) {
       shown = g.sheet;
       ink.replaceChildren(...g.sheet.split('\n').map(inkLine));
+      stops = new Set();
+    }
+    if (stops !== g.stops || isEdited(g)) {
+      stops = isEdited(g) ? new Set() : g.stops; // its lines aren't these lines any more
+      [...ink.children].forEach((row, i) => row.classList.toggle('stop', stops.has(i + 1)));
     }
     wrong = mark(wrong, g.mistake?.line ?? -1, 'wrong');
     running = g.running;
@@ -106,7 +118,7 @@ export function createSheet(send: (a: Action) => void) {
         return box;
       }));
     }
-    now.forEach(({ type, value }, i) => put(memory.children[i]!.lastElementChild as HTMLElement, type === 'bool' ? String(value !== 0) : String(value)));
+    now.forEach(({ shows }, i) => put(memory.children[i]!.lastElementChild as HTMLElement, shows));
   }
 
   return { show, live };

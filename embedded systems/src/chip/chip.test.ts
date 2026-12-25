@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest';
 import { createChip, share, type Chip } from './chip';
 import { compile } from './compile';
+import { createPrinter, type World } from './world';
 
 const MS = 1000;
-function chipFor(body: string, above = ''): Chip {
+function chipFor(body: string, above = '', world?: World): Chip {
   const got = compile(`#include "pico/stdlib.h"\n${above}\nint main() {\n${body}\n}`); // the body starts on line 4
   if ('mistake' in got) throw new Error(`line ${got.mistake.line}: ${got.mistake.says}`);
-  return createChip(got.program);
+  return createChip(got.program, world);
 }
 const OUT = 'gpio_init(15); gpio_set_dir(15, GPIO_OUT);';
 
@@ -44,9 +45,9 @@ test('it keeps its own time', () => {
 test('one line at a time: it stops before the next line, and jumps over waits', () => {
   const c = chipFor(`int n = 1;\nsleep_ms(500);\nn = twice(n);\nn++;`, 'int twice(int a) { return a * 2; }');
   expect(c.line).toBe(4); expect(c.now).toBe(0);
-  c.step(); expect(c.line).toBe(5); expect(c.memory()).toEqual([{ name: 'n', value: 1, type: 'int' }]);
+  c.step(); expect(c.line).toBe(5); expect(c.memory()).toEqual([{ name: 'n', value: 1, type: 'int', shows: '1' }]);
   c.step(); expect(c.line).toBe(6); expect(c.now).toBeGreaterThan(500 * MS);
-  c.step(); expect(c.line).toBe(2); expect(c.memory()).toEqual([{ name: 'a', value: 1, type: 'int' }]); // into the function
+  c.step(); expect(c.line).toBe(2); expect(c.memory()).toEqual([{ name: 'a', value: 1, type: 'int', shows: '1' }]); // into the function
   c.step(); expect(c.line).toBe(7); expect(c.memory()[0]!.value).toBe(2);
   c.step(); expect(c.stopped?.crashed).toBe(false); expect(c.line).toBeNull();
   const lines = c.lines; c.step(); expect(c.lines).toBe(lines);
@@ -208,4 +209,81 @@ test('one line skips a loop that is only waiting, but not an interrupt', () => {
   d.step(); expect(d.inside).toBe('main'); expect(d.line).toBe(6); expect(box(d, 'n')).toBe(1);
   d.step(); expect(d.inside).toBe('main'); d.step(); expect(d.inside).toBe('hit'); // the next bounce
   const e = chipFor('while (true) { }'); e.step(); expect(e.now).toBeLessThan(5000 * MS); // it gives up in the end
+});
+
+// ---- fast pulses, measuring, printing and talking
+
+const PWM = '#include "hardware/pwm.h"', DIM = (wrap: number, level: number) => `gpio_set_function(15, GPIO_FUNC_PWM);\npwm_set_wrap(7, ${wrap});\npwm_set_enabled(pwm_gpio_to_slice_num(15), true);\npwm_set_gpio_level(15, ${level});\nsleep_ms(500);`;
+
+test('a counter keeps a pin on for part of the time', () => {
+  const at = (wrap: number, level: number) => { const c = chipFor(DIM(wrap, level), PWM); c.run(100 * MS); return [c.level(15), share(c, 15, 40 * MS)]; };
+  expect(at(99, 25)).toEqual([0.25, 0.25]); expect(at(99, 100)).toEqual([1, 1]); expect(at(4, 25)).toEqual([1, 1]); expect(at(99, 0)).toEqual([0, 0]);
+  expect(at(999, 100)[0]).toBeCloseTo(0.1); expect(at(99, -1)[0]).toBe(1); // a level can't be below 0, so it wraps to a huge one
+  const c = chipFor(DIM(99, 25), PWM); c.run(100 * MS); expect(c.counter(15)).toEqual({ wrap: 99, level: 25, on: true }); expect(c.counter(14)).toBeNull();
+  const seen = chipFor(`${DIM(99, 25).replace('sleep_ms(500);', '')}\nint on = 0;\nfor (int i = 0; i < 1000; i++) { on += gpio_get(15); sleep_us(7); }\nsleep_ms(500);`, PWM);
+  seen.run(100 * MS); expect(seen.memory().find(m => m.name === 'on')!.value).toBeGreaterThan(150); expect(seen.memory().find(m => m.name === 'on')!.value).toBeLessThan(350);
+});
+
+test('changing the counter is on the strip, even though its pulses are far too quick for it', () => {
+  const c = chipFor(`${DIM(99, 25)}\npwm_set_gpio_level(15, 75);\nsleep_ms(500);`, PWM);
+  c.run(900 * MS); expect(c.edges.map(e => e.level)).toEqual([0.25, 0.75]);
+});
+
+const ADC = '#include "hardware/adc.h"';
+test('measuring gives a slightly different number each time, close to the truth', () => {
+  const c = chipFor('adc_init(); adc_gpio_init(26); adc_select_input(0);\nint seen[200];\nfor (int i = 0; i < 200; i++) seen[i] = adc_read();\nint sum = 0;\nfor (int i = 0; i < 200; i++) sum += seen[i];\nsleep_ms(99);', ADC, { millivolts: pin => (pin === 26 ? 1650 : 0) });
+  c.run(40 * MS); const mean = c.memory().find(m => m.name === 'sum')!.value / 200; expect(Math.abs(mean - 2048)).toBeLessThan(3);
+  expect(c.memory().find(m => m.name === 'seen')!.shows).toMatch(/^20[345]\d(, 20[345]\d){7}, \u2026$/); expect(new Set(c.memory().find(m => m.name === 'seen')!.shows.split(' ')).size).toBeGreaterThan(4);
+  const off = chipFor('int a = adc_read();', ADC); off.run(MS); expect(off.stopped).toMatchObject({ crashed: true }); expect(off.stopped!.says).toContain('adc_init');
+});
+
+const UART = '#include <stdio.h>', printed = (body: string, baud = 9600) => {
+  const printer = createPrinter(12, baud), c = chipFor(body, UART, { printer });
+  c.run(400 * MS);
+  return { text: printer.text(c.now), c };
+};
+const START = (baud: number, pin = 12) => `stdio_uart_init_full(uart0, ${baud}, ${pin}, -1);`;
+test('the printer prints what it hears', () => {
+  expect(printed(`${START(9600)}\nprintf("Hour %d: %3d|%-3d|%03d %x %c%%\\n", 7, 5, 6, -4, 255, 65);\nprintf("ok");`).text).toBe('Hour 7:   5|6  |-04 ff A%\nok');
+  const wrong = printed(`${START(115200)}\nfor (int i = 0; i < 20; i++) printf("Hour %d\\n", i);`).text; // twelve times too fast
+  expect(wrong).not.toContain('Hour'); expect(wrong.length).toBeGreaterThan(3); expect(wrong.length).toBeLessThan(40);
+  expect(printed(`${START(9600, 13)}\nprintf("hello");`).text).toBe(''); // that pin can only listen
+  expect(printed('printf("hello");').text).toBe('');
+});
+
+test('printing takes time, and a full queue makes the program wait', () => {
+  const quick = printed(`${START(9600)}\nprintf("0123456789");\nuint32_t t = time_us_32();\nsleep_ms(900);`).c; expect(quick.memory()[0]!.value).toBeLessThan(MS);
+  const slow = printed(`${START(9600)}\nfor (int i = 0; i < 8; i++) printf("0123456789");\nuint32_t t = time_us_32();\nsleep_ms(900);`).c;
+  expect(slow.memory()[0]!.value).toBeGreaterThan(48 * MS); expect(slow.memory()[0]!.value).toBeLessThan(55 * MS); // all but 32 of 80 letters, at about a thousandth of a second each
+});
+
+const I2C = '#include "hardware/i2c.h"\nuint8_t data[2];\nuint8_t reg = 1;', BUS = 'i2c_init(i2c0, 100000); gpio_set_function(4, GPIO_FUNC_I2C); gpio_set_function(5, GPIO_FUNC_I2C); gpio_pull_up(4); gpio_pull_up(5);';
+const TALK = (address: string) => `int sent = i2c_write_blocking(i2c0, ${address}, &reg, 1, true);\nint got = i2c_read_blocking(i2c0, ${address}, data, 2, false);\nsleep_ms(9);`;
+const sensor = { sda: 4, scl: 5, address: 0x48, register: (n: number) => [0x57, 0x01, 0x2c][n] ?? 0xff };
+test('a sensor on the bus answers to its own address, and nobody answers to another', () => {
+  const c = chipFor(`${BUS}\n${TALK('0x48')}`, I2C, { sensor }); c.run(3 * MS);
+  expect(Object.fromEntries(c.memory().map(m => [m.name, m.shows]))).toMatchObject({ sent: '1', got: '2', data: '1, 44' });
+  expect(c.messages.map(m => [m.address, m.reads, m.answered, m.bytes])).toEqual([[0x48, false, true, [1]], [0x48, true, true, [1, 0x2c]]]);
+  expect(c.level(4)).toBe(1); expect(c.level(5)).toBe(1); expect(c.edges.filter(e => e.pin === 5).length).toBeGreaterThan(80); // the clock really ticks
+  const d = chipFor(`${BUS}\n${TALK('0x90')}`, I2C, { sensor }); d.run(3 * MS);
+  expect(d.memory().find(m => m.name === 'sent')!.value).toBe(-1); expect(d.messages[0]).toMatchObject({ address: 0x10, answered: false, bytes: [] }); // its top bit has gone
+});
+
+test('a bus that is not ready makes the chip wait for ever, and it says why', () => {
+  const says = (setUp: string, talk = TALK('0x48')) => { const c = chipFor(`${setUp}\n${talk}`, I2C, { sensor }); c.run(3 * MS); return c.stopped?.says ?? ''; };
+  expect(says(BUS.replace('gpio_pull_up(5);', ''))).toContain('gpio_pull_up'); expect(says(BUS.replace('i2c_init(i2c0, 100000);', ''))).toContain('i2c_init'); expect(says(BUS.replace('gpio_set_function(5, GPIO_FUNC_I2C);', ''))).toContain('both of its pins');
+  expect(says(BUS, 'i2c_read_blocking(i2c0, 0x48, data, 3, false);')).toContain('only has room for 2');
+});
+
+test('going past the end of a list stops the chip, and says a real one would not', () => {
+  const c = chipFor('int a[4];\nfor (int i = 0; i <= 4; i++) a[i] = i;'); c.run(9 * MS);
+  expect(c.stopped).toMatchObject({ crashed: true }); expect(c.stopped!.says).toMatch(/^Line 5 uses a\[4\], but a only goes from 0 to 3\. A real chip wouldn't stop you/);
+});
+
+test('it can be told to stop at a line, then carry on', () => {
+  const c = chipFor('int n = 0;\nwhile (true) {\nn++;\nsleep_ms(10);\n}'), at = new Set([6]);
+  expect(c.run(100 * MS, at)).toBe(true); expect(c.line).toBe(6); expect(c.memory()[0]!.value).toBe(0);
+  expect(c.run(100 * MS, at)).toBe(true); expect(c.memory()[0]!.value).toBe(1); expect(c.now).toBeLessThan(11 * MS);
+  c.step(); c.step(); c.step(); expect(c.line).toBe(6); c.carryOn(); expect(c.run(5 * MS, at)).toBe(false);
+  expect(c.run(100 * MS)).toBe(false);
 });

@@ -8,6 +8,7 @@ import { LAMPS } from '../machines/shared';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { TowerState } from '../scene/towerView';
 import { createApp, type App, type LightStage } from './app';
+import { busLines, counterLines, piecesOf } from './figures';
 import { rich } from './panel';
 import { lasted, trace } from './strip';
 
@@ -49,20 +50,22 @@ const load = () => {
   heard = [];
   app = createApp(stage, { on: true, play(e) { heard.push(e); } }, openStore(storage, kind), () => ++clock);
 };
-type Repair = Exclude<MachineId, 'mooring' | 'egg'>;
+type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station'>;
 const FIX: Record<Repair, [string | RegExp, string]> = {
   lantern: [/1\);  \/\/ off/, '0);  // off'], bell: ['if (gpio', 'if (!gpio'], slipway: ['    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);'], foghorn: ['i <= count', 'i < count'],
+  reading: ['slice, 4)', 'slice, 99)'], wind: ['0x90', '0x48'], log: [/19200([^]*)total = rain/, '9600$1total += rain'],
+  thermometer: [/int raw = adc_read\(\);\n    int mv = raw \* 3300 \/ 4096;\n.*\n([^]*)degrees \* 10/, 'int sum = 0;\n    for (int i = 0; i < 64; i++) sum += adc_read();\n    int mv = sum * 3300 / 64 / 4096;\n$1mv - 500'],
   tide: ['bit == 1', 'bit != 0'], signal: ['gpio_out = 1', 'gpio_set = 1'],
   clock: [/( {2}while \(true\) \{[^]*?\n) {4}sleep_ms\(990\);/, '  uint32_t last = time_us_32();\n$1    while (time_us_32() - last < 1000000) { }\n    last += 1000000;'],
   counter: [/visitors\+\+;\n\}([^]*)EDGE_FALL,/, 'uint32_t now = time_us_32();\n  if (now - last > 50000 && (events & GPIO_IRQ_EDGE_FALL)) visitors++;\n  last = now;\n}$1EDGE_FALL | GPIO_IRQ_EDGE_RISE,'],
 };
-const LABEL: Record<Repair, string> = { lantern: 'Door lantern', bell: 'Doorbell', slipway: 'Slipway light', foghorn: 'Foghorn', tide: 'Tide board', signal: 'Harbour signal', clock: 'Striking clock', counter: 'Visitor counter' };
+const LABEL: Record<Repair, string> = { lantern: 'Door lantern', bell: 'Doorbell', slipway: 'Slipway light', foghorn: 'Foghorn', tide: 'Tide board', signal: 'Harbour signal', clock: 'Striking clock', counter: 'Visitor counter', reading: 'Reading light', thermometer: 'Thermometer', log: 'Weather log', wind: 'Wind gauge' };
 const mend = (id: Repair) => { hit(LABEL[id], 'Open it'); type(...FIX[id]); if (id === 'counter') type('void opened', 'uint32_t last = 0;\nvoid opened'); hit('Load'); };
 
 beforeEach(() => { stored = null; refuse = false; clock = 0; load(); });
 
 test('the first thing seen is the sleeping lighthouse, with one thing to open', () => {
-  expect(title()).toBe('The lighthouse is asleep'); expect(room).toEqual({ floor: 'boathouse', next: 'lantern', awake: [], chips: {} });
+  expect(title()).toBe('The lighthouse is asleep'); expect(room).toEqual({ floor: 'boathouse', next: 'lantern', awake: [], chips: {}, worlds: {} });
   expect($('sheet').hidden).toBe(true); expect(find('Run')).toBeUndefined();
   hit('Open the door lantern');
   expect(at).toBe('mat'); expect(title()).toBe('It should blink'); expect(focused()).toBe('It should blink');
@@ -173,6 +176,58 @@ test("the manual and the register are there for the machines that need them", ()
   expect($('register').getAttribute('aria-label')).toBe('The register gpio_out. Every bit is 0.');
   hit('Run'); wait(0.2); expect($('register').getAttribute('aria-label')).toBe('The register gpio_out. There is a 1 for pin 13.'); expect($('bits').textContent).toBe('0010000000000000');
   hit('Back to the lighthouse', 'Tide board', 'Open it'); expect($('manual').hidden).toBe(true); expect($('register').hidden).toBe(true);
+});
+
+test('there are stairs up and down from the middle floor', () => {
+  hit('Up to the clock room'); expect(find('Down to the boathouse')).toBeDefined(); hit('Up to the weather room');
+  expect(title()).toBe('The weather room is all at sea'); expect($('body').textContent).toContain('easier once the boathouse is awake'); expect(room).toMatchObject({ floor: 'weather room', next: 'reading' });
+  expect(find('Up to')).toBeUndefined(); expect(find('Tide board')).toBeUndefined(); hit('Down to the clock room'); expect(room.floor).toBe('clock room');
+});
+
+const upstairs = () => hit('Up to the clock room', 'Up to the weather room');
+test('all of the weather room can be mended, and the lighthouse runs it', () => {
+  upstairs();
+  for (const id of ['wind', 'log', 'thermometer', 'reading'] as const) { mend(id); expect(room.awake, id).toContain(id); hit('Back to the lighthouse'); }
+  expect(title()).toBe('Four machines are awake'); expect($('body').textContent).toContain('a weather station');
+  hit('Reading light', 'Press its button'); wait(1); expect(room.chips.reading!.level(15)).toBe(0.25);
+  const breeze = room.chips.wind!.level(15); hit('Wind gauge', 'Blow on its sensor'); wait(3); expect(room.chips.wind!.level(15)).toBeGreaterThan(breeze + 0.3); expect(room.worlds.wind!.knots).toBeGreaterThan(30);
+  wait(5); expect(room.chips.wind!.level(15)).toBeCloseTo(breeze, 1); // and it dies down
+  hit('Weather log', 'Tip its bucket'); wait(4); expect(room.worlds.log!.printer!.text(room.chips.log!.now)).toMatch(/: 1 mm, total 1\n/);
+});
+
+test('labels and the strip can say something in between', () => {
+  const says = () => [...$('tags').children].map(t => t.textContent);
+  upstairs(); mend('reading'); hit('Button'); wait(0.4); expect(says()).toEqual(['Button: up', 'pin 14: 1', 'Light: 25%', 'pin 15: 25%']); expect($('strip').textContent).toContain('Pin 15 light reads 25%');
+  hit('Back to the lighthouse'); mend('thermometer'); wait(1); expect(says()[0]).toBe('Sensor: in the air'); expect(says()[1]).toBe('pin 26: 0.68 V'); expect(says()[2]).toMatch(/^Needle: 18\.[2-6] \u00b0C$/);
+  expect($('strip').children).toHaveLength(1); // a voltage has no line on the strip
+  hit('Back to the lighthouse', 'Wind gauge', 'Open it', 'Run'); wait(0.5); expect(says()[2]).toBe('Needle: 0.0 knots');
+});
+
+test('the counter, the bus and the paper are there when a program uses them, and say what they show', () => {
+  hit('Open the door lantern'); for (const id of ['counter', 'bus', 'printout', 'stop']) expect($(id).hidden, id).toBe(true);
+  hit('Back to the lighthouse'); upstairs(); hit('Reading light', 'Open it'); expect($('counter').hidden).toBe(false); expect($('bus').hidden).toBe(true);
+  hit('Run', 'Button'); wait(0.4); expect($('counter-says').textContent).toBe('It counts from 0 to 4, and the level is 25. So pin 15 is on all of the time.'); expect($('counter').classList.contains('over')).toBe(true);
+  hit('Back to the lighthouse', 'Wind gauge', 'Open it'); expect($('bus-quiet').textContent).toBe('Nothing has been said yet.'); hit('Run'); wait(0.3);
+  expect($('bus').getAttribute('aria-label')).toBe('The bus. 0x10, write, nobody answered. 0x10, read, nobody answered.');
+  type(...FIX.wind); hit('Load'); wait(0.3); expect($('bus').getAttribute('aria-label')).toBe('The bus. 0x48, write, answered, 0x01. 0x48, read, answered, 0x00, 0x7D.');
+  hit('Back to the lighthouse', 'Weather log', 'Open it'); expect($('printed').textContent).toBe('Nothing on it yet.'); type(...FIX.log); hit('Load', 'Rain bucket'); wait(3.3); expect($('printed').textContent).toBe('Hour 1: 1 mm, total 1\n');
+});
+
+test('the program can be stopped at a line, by its number or from the keyboard', () => {
+  upstairs(); hit('Wind gauge', 'Open it');
+  const at = (line: number) => { const i = code().value.split('\n').slice(0, line - 1).join('\n').length + 1; code().setSelectionRange(i, i); };
+  at(34); hit('Stop here'); expect(message()).toBe('It will stop when it gets to line 34.'); expect([...$('ink').children].findIndex(l => l.classList.contains('stop')) + 1).toBe(34);
+  hit('Run'); wait(0.4); expect(find('Run')).toBeDefined(); expect(message()).toBe('It has stopped at line 34, as you asked.'); expect(marked()).toBe(34);
+  at(31); hit('Stop here'); expect(message()).toBe('Nothing runs on line 31. It will stop when it gets to line 32.');
+  type('0x90', '0x48'); expect(document.querySelector('.stop')).toBeNull(); hit('Stop here'); expect(message()).toContain('Load the sheet first');
+});
+
+test('the drawings are true to what they draw', () => {
+  expect(counterLines({ wrap: 99, level: 50 }).pin).toBe('M0 98H50V118H100V98H150V118H200V98H250V118H300'); // half on, half off, three times
+  expect(counterLines({ wrap: 4, level: 25 })).toMatchObject({ level: 'M0 14H300', pin: 'M0 98H300' }); expect(counterLines({ wrap: 99, level: 0 }).pin).toBe('M0 118H300');
+  const m = { at: 0, lasts: 1, address: 0x48, reads: true, answered: true, bytes: [1, 0x2c] };
+  expect(piecesOf(m)).toEqual(['0x48', 'read', 'answered', '0x01', '0x2C']); expect(busLines(m).scl.match(/V4/g)!.length).toBe(30); // a start, 27 bits, and a stop
+  const steps = { now: 1e6, level: () => 0.75, edges: [{ at: 250_000, pin: 15, level: 0.25 }, { at: 500_000, pin: 15, level: 0.75 }] }; expect(trace(steps, 15, 1)).toBe('M0 34H150V27H300V13H600'); // off, then a quarter, then three quarters
 });
 
 test('a chattering switch can be stepped through', () => {

@@ -45,6 +45,7 @@
           <button type="button" class="tool" id="run">Run</button>
           <button type="button" class="tool" id="step">One line</button>
           <button type="button" class="tool" id="load">Load</button>
+          <button type="button" class="tool" id="stop" hidden>Stop here</button>
           <p id="echo" aria-hidden="true"></p>
         </div>
         <div id="paper">
@@ -57,6 +58,19 @@
           <figcaption>The register <code>gpio_out</code>, pins 15 to 0</figcaption>
           <div id="bits"></div>
         </figure>
+        <figure id="counter" role="img" hidden>
+          <figcaption id="counter-says"></figcaption>
+          <svg viewBox="0 0 300 122" preserveAspectRatio="none" aria-hidden="true"><path id="count-line"/><path id="level-line"/><path id="pin-line"/></svg>
+        </figure>
+        <figure id="bus" role="img" hidden>
+          <figcaption>The bus: its clock, its data, and what was said</figcaption>
+          <div id="said">
+            <div hidden><svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path/><path/></svg><p></p></div>
+            <div hidden><svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path/><path/></svg><p></p></div>
+          </div>
+          <p id="bus-quiet"></p>
+        </figure>
+        <section id="printout" hidden aria-label="The printer's paper"><pre id="printed" tabindex="0"></pre></section>
         <details id="manual" hidden>
           <summary>The chip's manual</summary>
           <p id="manual-about"></p>
@@ -75,8 +89,9 @@
     <p>The sleeping lighthouse is a game about embedded systems: the small chips inside everyday machines, and the programs that run them. You learn by watching what a program really does, and mending it.</p>
     <p>Your progress stays in this browser. Nothing about you or what you do here is sent anywhere, and nothing is tracked.</p>
     <h3>What's simplified</h3>
-    <p>The chip here is a pretend one, modelled on the Raspberry Pi Pico. It runs far slower than a real one, and knows only the parts of C that these two floors need. Real buttons chatter as they're pressed. The ones in the boathouse are perfect, but two of the ones upstairs aren't.</p>
+    <p>The chip here is a pretend one, modelled on the Raspberry Pi Pico. It runs far slower than a real one, and knows only the parts of C that these three floors need. Real buttons chatter as they're pressed. The ones in the boathouse are perfect, but some of the ones upstairs aren't.</p>
     <p>A real pin can't drive a bell or a foghorn by itself. On the mat, each of those has a small board under it that does the heavy work.</p>
+    <p>The temperature sensor behaves like a real one, a TMP36. The wind sensor and its datasheet are made up, but it's spoken to just as a real one would be.</p>
     <div class="answers"><button type="button" class="choice">Close</button></div>
   </dialog>
   <script type="module" src="./src/main.ts"></script>

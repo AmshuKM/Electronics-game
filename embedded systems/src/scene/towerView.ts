@@ -7,23 +7,30 @@ import { aim, onScreen, type Look, type Rect, type View } from '../../../src/sce
 import { glowSprite } from '../../../src/scene/models';
 import { add, ball, brass, canvasTexture, darkWire, paint, random, rod, softBox, strokes, through, tube, turned } from '../../../src/scene/paint';
 import { share, type Chip } from '../chip/chip';
+import type { World } from '../chip/world';
 import { outputsOf, type MachineId } from '../game/game';
-import { floorOf, FLOORS, MACHINES, type Floor } from '../machines/lighthouse';
-import { clockRoom, FACING, ROOM, type ClockRoomId, type Show } from './clockRoom';
+import { floorOf, FLOORS, MACHINES, STOREYS, type Floor } from '../machines/lighthouse';
+import { clockRoom } from './clockRoom';
 import { glowing, soundRings } from './models';
+import { towerRoom, type Show } from './towerRoom';
+import { weatherRoom } from './weatherRoom';
 
-export interface TowerState { floor: Floor; next: MachineId | null; awake: MachineId[]; chips: Partial<Record<MachineId, Chip>> }
+export interface TowerState { floor: Floor; next: MachineId | null; awake: MachineId[]; chips: Partial<Record<MachineId, Chip>>; worlds: Partial<Record<MachineId, World>> }
 export interface TowerView extends View {
   show(state: TowerState): void;
-  /** Where the label goes for a machine, or for the stairs, in window pixels. */
-  where(id: MachineId | 'stairs'): { x: number; y: number } | null;
+  /** Where the label goes for a machine, or for the stairs up or down, in window pixels. */
+  where(id: MachineId | 'up' | 'down'): { x: number; y: number } | null;
   pick(x: number, y: number): MachineId | null;
   towards(id: MachineId): void;
   approach(near: number): void;
 }
 
 const WHOLE: Look = { at: new Vector3(0.1, 2.72, 0.2), yaw: 0.5, pitch: 0.27, halfWidth: 5, halfHeight: 4.75 };
-const UPSTAIRS: Look = { at: new Vector3(-1.3, 1.14, -0.95), yaw: FACING, pitch: 0.06, halfWidth: 1.22, halfHeight: 0.85 }; // low enough that the wall above doesn't hide the one behind
+const GROUND = 0.6, TOWER = new Vector3(-1.3, GROUND, -1.1), BANDS = 5, TALL = 0.86; // the tower's painted bands
+/** The rooms in the tower, from the lowest band up: which side each one opens on, and how thick its walls are, so that the boathouse next door stays out of sight. */
+const ROOMS = [{ facing: -0.2, thick: 0.135 }, { facing: -0.42, thick: 0.19 }];
+/** What's seen from each floor. A room is looked at from low enough that the wall above doesn't hide the one behind. */
+const LOOKS: Look[] = [WHOLE, ...ROOMS.map(({ facing }, i): Look => ({ at: new Vector3(TOWER.x, 1.14 + i * TALL, TOWER.z + 0.15), yaw: facing, pitch: 0.06, halfWidth: 1.22 - i * 0.09, halfHeight: 0.85 }))];
 const FRAME = 1 / 30; // the sea is never quite still, so its small movements are drawn at half speed to spare a phone's battery
 const LOOKBACK = 40_000; // microseconds of a pin's past that a lamp shows
 const { lerp } = MathUtils;
@@ -34,13 +41,15 @@ const THINGS: Record<MachineId, { x: number; y: number; reach: number; glow: num
   slipway: { x: 0, y: 0.62, reach: 0.55, glow: 2.1 }, mooring: { x: 0.2, y: 0.95, reach: 0.5, glow: 2 }, foghorn: { x: 0.35, y: 0.75, reach: 0.65, glow: 2.6 },
   tide: { x: -0.12, y: 0.24, reach: 0.25, glow: 0.95 }, signal: { x: 0.02, y: -0.2, reach: 0.22, glow: 0.9 }, clock: { x: 0, y: 0.46, reach: 0.24, glow: 1 },
   counter: { x: 0.12, y: 0.22, reach: 0.25, glow: 0.85 }, egg: { x: 0, y: -0.36, reach: 0.22, glow: 0.8 },
+  reading: { x: 0.02, y: 0.17, reach: 0.26, glow: 0.8 }, thermometer: { x: 0.02, y: 0.27, reach: 0.2, glow: 0.85 }, log: { x: 0.06, y: -0.2, reach: 0.24, glow: 0.85 },
+  wind: { x: 0.05, y: 0.42, reach: 0.24, glow: 0.85 }, station: { x: 0.05, y: -0.32, reach: 0.22, glow: 0.8 },
 };
-type BoathouseId = Exclude<MachineId, ClockRoomId>;
+type BoathouseId = 'lantern' | 'bell' | 'slipway' | 'foghorn' | 'mooring';
 
 const white = () => paint('#f4ead6', { contrast: 0.03 }), cream = () => paint('#e8d3a4', { contrast: 0.03 }), tomato = () => paint('#d63f2b', { contrast: 0.04 }, 0.6), teal = () => paint('#1f6d6a', { contrast: 0.05 });
 const wood = () => paint('#93592e', { angle: 0, wobble: 0.1 }), dark = () => paint('#7a4a27', { angle: 0, wobble: 0.2 }), charcoal = () => paint('#26363a', { contrast: 0.03 }), rock = () => paint('#7c867c', { contrast: 0.1, wobble: 2 }), grass = () => paint('#5b8a4e', { contrast: 0.08, wobble: 2 });
 
-const GROUND = 0.6, TOWER = new Vector3(-1.3, GROUND, -1.1), SHED = { x: 0.95, z: -0.5, wide: 2.5, deep: 2.1, tall: 1.55, ridge: 0.95 };
+const SHED = { x: 0.95, z: -0.5, wide: 2.5, deep: 2.1, tall: 1.55, ridge: 0.95 };
 const FACE = SHED.z + SHED.deep / 2; // the boathouse's front wall
 
 function set(parent: Object3D, x: number, y: number, z: number, turn = 0): Group {
@@ -87,11 +96,11 @@ function island(world: Group) {
   boulder(world, -0.25, 0.1, -0.65, 2.75, 0.56, 1.95, grass());
 }
 
-/** The tower: one painted band for each floor above the boathouse, and the great lamp on top, which stays dark for now. Returns the clock room, in its lowest band. */
+/** The tower: one painted band for each floor above the boathouse, and the great lamp on top, which stays dark for now. Returns the rooms that are built, and what's in them. */
 function tower(world: Group) {
-  const t = set(world, TOWER.x, TOWER.y - 0.12, TOWER.z), BANDS = 5, TALL = 0.86, wide = (h: number) => lerp(1.12, 0.72, h / (BANDS * TALL)), glass = new MeshStandardMaterial({ color: '#16272b', roughness: 0.15 });
+  const t = set(world, TOWER.x, TOWER.y - 0.12, TOWER.z), wide = (h: number) => lerp(1.12, 0.72, h / (BANDS * TALL)), glass = new MeshStandardMaterial({ color: '#16272b', roughness: 0.15 });
   add(t, rod(1.16, 1.28, 0.3, 48), rock(), 0, 0.12, 0);
-  for (let i = 1; i < BANDS; i++) {
+  for (let i = ROOMS.length; i < BANDS; i++) {
     const low = 0.25 + i * TALL, mid = i * TALL + TALL / 2, w = wide(mid), window = set(t, 0, low + TALL * 0.5, 0, 0.5 + (i % 2 ? 0.5 : -0.35));
     add(t, turned([[wide(i * TALL), low], [wide((i + 1) * TALL), low + TALL]], 48), i % 2 ? white() : tomato());
     add(window, softBox(0.36, 0.48, 0.12, 0.03, 0.12), i % 2 ? teal() : white(), 0, 0, w);
@@ -108,7 +117,12 @@ function tower(world: Group) {
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; add(t, rod(0.018, 0.018, 0.76, 6), charcoal(), Math.cos(a) * 0.5, deck + 0.63, Math.sin(a) * 0.5); }
   add(t, turned([[0.66, deck + 0.98], [0.68, deck + 1.02], [0.34, deck + 1.32], [0.09, deck + 1.48], [0, deck + 1.5]], 40), teal());
   add(t, ball(0.1), brass, 0, deck + 1.55, 0);
-  return clockRoom(t, tomato(), white());
+  const [clocks, weather] = ROOMS.map(({ facing, thick }, i) => towerRoom(t, {
+    facing, thick, floor: 0.27 + i * TALL, tall: 0.83, wide: wide(i * TALL), top: wide((i + 1) * TALL), window: 0.5 + (i % 2 ? 0.5 : -0.35),
+    outside: i % 2 ? white() : tomato(), frame: i % 2 ? teal() : white(), ...(i % 2 ? { walls: '#d3e2da', panels: '#c4553d', rug: '#1f6d6a' } : { walls: '#ecd9ae', panels: '#1f6d6a', rug: '#d63f2b' }),
+  }));
+  const below = clockRoom(clocks!), above = weatherRoom(weather!);
+  return { rooms: [clocks!, weather!], show: { ...below.show, ...above.show }, at: { ...below.at, ...above.at } };
 }
 
 /** The boathouse. Returns the light that shows through its door. */
@@ -249,9 +263,12 @@ export function createTowerView(calm: boolean): TowerView {
   moon.shadow.camera.near = 5;
   hearth.position.set(SHED.x, GROUND + 0.8, FACE + 0.7);
   const lamps = (['lantern', 'slipway', 'mooring'] as const).map(id => { const light = new PointLight('#ffb768', 0, 0, 2); light.position.copy(at[id]).add(new Vector3(0, -0.05, 0.25)); return { id, light }; });
-  const roomLight = new PointLight('#ffcf94', 0, 3.2, 1.6); // in the clock room, near its ceiling
-  roomLight.position.set(TOWER.x + 0.1, GROUND + ROOM.floor + ROOM.tall - 0.24, TOWER.z + 0.45);
-  scene.add(sky, fill, moon, moon.target, hearth, roomLight, ...lamps.map(l => l.light));
+  const roomLights = ROOMS.map(({ facing }, i) => { // near each room's ceiling
+    const light = new PointLight('#ffcf94', 0, 3.2, 1.6);
+    light.position.set(TOWER.x + Math.sin(facing) * 0.45, GROUND + 0.86 + i * TALL, TOWER.z + Math.cos(facing) * 0.45);
+    return light;
+  });
+  scene.add(sky, fill, moon, moon.target, hearth, ...roomLights, ...lamps.map(l => l.light));
 
   const glow = glowSprite(); // draws the eye to the suggested next thing
   glow.material.depthTest = false;
@@ -265,7 +282,8 @@ export function createTowerView(calm: boolean): TowerView {
     return { id, target };
   });
 
-  let state: TowerState = { floor: 'boathouse', next: null, awake: [], chips: {} }, near = 0, by: MachineId = 'lantern', time = 0, saved = 0, first = true, changing = true, warm = 0, cosy = 0, beckon = 0, up = 0, climb = 0; // cosy is how awake the clock room is, and climb is how far up the stairs the view has got
+  let state: TowerState = { floor: 'boathouse', next: null, awake: [], chips: {}, worlds: {} }, near = 0, by: MachineId = 'lantern', time = 0, saved = 0, first = true, changing = true, beckon = 0, up = 0, climb = 0; // climb is how far up the stairs the view has got: 0 is outside, 1 is the first room, and so on
+  const warmth = STOREYS.map(() => 0); // how awake each floor is
   const pins = Object.fromEntries(MACHINES.map(m => [m.id, outputsOf(m).flatMap(p => p.pins)])) as Record<MachineId, number[]>, power = Object.fromEntries(IDS.map(id => [id, pins[id].map(() => 0)])) as Record<MachineId, number[]>;
   const awakeOn = (floor: Floor) => state.awake.filter(id => floorOf(id) === floor).length / FLOORS[floor].length;
 
@@ -277,13 +295,14 @@ export function createTowerView(calm: boolean): TowerView {
     const passed = saved, ease = (now: number, goal: number, speed: number) => (calm || first || Math.abs(goal - now) < 0.003 ? goal : now + (goal - now) * (1 - Math.exp(-passed * speed)));
     saved = 0;
     first = false;
-    const goals = { warm: awakeOn('boathouse'), cosy: awakeOn('clock room'), beckon: +!!state.next, up: +state.awake.includes('lantern'), climb: +(state.floor === 'clock room') };
-    warm = ease(warm, goals.warm, 2.5);
-    cosy = ease(cosy, goals.cosy, 2.5);
+    const goals = { beckon: +!!state.next, up: +state.awake.includes('lantern'), climb: STOREYS.indexOf(state.floor) };
+    let settled = true, seen = false;
+    STOREYS.forEach((floor, i) => { const goal = awakeOn(floor); warmth[i] = ease(warmth[i]!, goal, 2.5); if (warmth[i] !== goal) settled = false; });
+    const warm = warmth[0]!;
     climb = ease(climb, goals.climb, 3.2);
     beckon = ease(beckon, goals.beckon, 4);
     up = ease(up, goals.up, 4);
-    let settled = warm === goals.warm && cosy === goals.cosy && climb === goals.climb && beckon === goals.beckon && up === goals.up, seen = false;
+    settled &&= climb === goals.climb && beckon === goals.beckon && up === goals.up;
     for (const id of IDS) {
       const chip = state.chips[id];
       pins[id].forEach((pin, i) => {
@@ -293,7 +312,7 @@ export function createTowerView(calm: boolean): TowerView {
         if (is !== was) seen = true;
         if (is !== goal) settled = false;
       });
-      show[id](power[id], calm ? 0.1 : time, chip);
+      show[id](power[id], calm ? 0.1 : time, chip, state.worlds[id]);
     }
     if (calm && !changing && !seen) return 'still';
     changing = !settled;
@@ -301,10 +320,13 @@ export function createTowerView(calm: boolean): TowerView {
     for (const { id, light } of lamps) light.intensity = power[id][0]! * 5;
     inside.emissiveIntensity = warm * 0.9;
     hearth.intensity = warm * 7;
-    upstairs.open(climb);
-    upstairs.glow(cosy);
-    roomLight.intensity = climb * (0.9 + cosy * 2.2);
-    const day = lerp(warm, cosy, climb);
+    upstairs.rooms.forEach((room, i) => {
+      const how = Math.max(0, 1 - Math.abs(climb - i - 1)), cosy = warmth[i + 1]!;
+      room.open(how);
+      room.glow(cosy);
+      roomLights[i]!.intensity = how * (0.9 + cosy * 2.2);
+    });
+    const step = Math.min(Math.floor(climb), warmth.length - 2), day = lerp(warmth[step]!, warmth[step + 1]!, climb - step);
     sky.intensity = 1.05 + day * 0.65;
     fill.intensity = 0.65 + day * 0.35;
     moon.intensity = 900 * (1 - day * 0.25);
@@ -328,8 +350,8 @@ export function createTowerView(calm: boolean): TowerView {
 
   const look: Look = { ...WHOLE, at: new Vector3() };
   function point(free: Rect) {
-    const close = floorOf(by) === 'clock room' ? 0.42 : 1.3, mix = (of: 'yaw' | 'pitch' | 'halfWidth' | 'halfHeight') => lerp(WHOLE[of], UPSTAIRS[of], climb);
-    look.at.lerpVectors(WHOLE.at, UPSTAIRS.at, climb).lerp(at[by], near);
+    const close = floorOf(by) === 'boathouse' ? 1.3 : 0.42, step = Math.min(Math.floor(climb), LOOKS.length - 2), from = LOOKS[step]!, to = LOOKS[step + 1]!, part = climb - step, mix = (of: 'yaw' | 'pitch' | 'halfWidth' | 'halfHeight') => lerp(from[of], to[of], part);
+    look.at.lerpVectors(from.at, to.at, part).lerp(at[by], near);
     look.yaw = mix('yaw');
     look.pitch = mix('pitch');
     look.halfWidth = lerp(mix('halfWidth'), close, near);
@@ -344,7 +366,12 @@ export function createTowerView(calm: boolean): TowerView {
     towards(id) { by = id; },
     approach(to) { near = to; },
     where(id) {
-      if (id === 'stairs') return onScreen(state.floor === 'boathouse' ? v.set(TOWER.x - 1.4, 2.25, TOWER.z) : v.set(TOWER.x + 0.62, 0.56, TOWER.z + 0.9), camera);
+      if (id === 'up' || id === 'down') {
+        const storey = STOREYS.indexOf(state.floor), look = LOOKS[storey]!;
+        if (!storey) return onScreen(v.set(TOWER.x - 1.4, 2.25, TOWER.z), camera);
+        // beside the opening, whichever way it faces
+        return onScreen(v.set(Math.cos(look.yaw), 0, -Math.sin(look.yaw)).multiplyScalar(id === 'up' ? -0.62 : 0.62).add(look.at).setY(look.at.y + (id === 'up' ? 0.8 : -0.72)), camera);
+      }
       const { x, y } = THINGS[id];
       return onScreen(v.set(at[id].x + x, at[id].y + y, at[id].z), camera);
     },
