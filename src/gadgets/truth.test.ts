@@ -166,3 +166,16 @@ test('with the fuse popped, no first card asks for the switch', () => {
     expect(g.stepId).toBe('try'); expect(title(g), gadget.id).toBe('The fuse has popped'); expect(body(g)).toContain('press the fuse'); expect(read(stepOf(g).hints[0], g)).toContain('fuse');
   }
 });
+
+test('two or more extra batteries that pop the fuse are all named, and lifting them off ends the trouble', () => {
+  const part = (gadget: typeof lamp, id: string) => gadget.spares.find(s => s.id === id)!.make(), on = (gadget: typeof lamp, id: string, a: string, b: string): Action => ({ type: 'place', part: part(gadget, id), a, b });
+  // on the lamp each is joined to the first back to front, by wires of its own. On the train each lies across a wire. Either way, taking one off still leaves the other
+  const back = (a: string, b: string) => [on(lamp, 'pack6', a, b), on(lamp, 'wire', MINUS, a), on(lamp, 'wire', PLUS, b)];
+  for (const [gadget, actions] of [[lamp, [...back(post(3, 0), post(3, 1)), ...back(post(3, 2), post(3, 3))]], [train, [on(train, 'pack', post(1, 0), post(0, 0)), on(train, 'pack', post(3, 0), post(3, 1))]]] as const) {
+    const g = run(start(gadget), ...actions); expect(title(g), gadget.id).toBe('The fuse has popped');
+    expect(body(g), gadget.id).toBe('There are 2 extra batteries on the mat, and together they let too much current through. Lift them off, then press the fuse.');
+    expect(read(stepOf(g).hints[1], g)).toBe('Tap each extra 6 V pack, then Lift off. Then tap Press the fuse.');
+    const extras = g.board.placed.filter(p => p.part.kind === 'pack' && p.part.id !== 'pack').map(p => lift(p.part.id)), after = run(g, ...extras, { type: 'reset-fuse' });
+    expect(extras).toHaveLength(2); expect(after.board.fuse, gadget.id).toBe('ok'); expect(title(after), gadget.id).not.toBe('The fuse has popped');
+  }
+});

@@ -70,6 +70,11 @@ export function fuseWords(g: Game): Words | null {
     const { name, where } = extraName(board, extra);
     return { title, body: `The ${name}${where && `${where},`} lets too much current through. Lift it off, then press the fuse.`, hint: `Tap the ${name}, then Lift off. Then tap Press the fuse.` };
   }
+  const packs = board.placed.filter(p => p.part.kind === 'pack' && isExtra(p, g.gadget.start));
+  if (packs.length > 1 && pops(ready) && !pops(packs.reduce((b, p) => lift(b, p.part.id), ready))) {
+    const names = [...new Set(packs.map(p => lower(p.part.name)))];
+    return { title, body: `There are ${packs.length} extra batteries on the mat, and together they let too much current through. Lift them off, then press the fuse.`, hint: `Tap each extra ${names.length > 1 ? 'battery' : names[0]}, then Lift off. Then tap Press the fuse.` };
+  }
   return pops(ready)
     ? { title, body: "Something lets the battery's push straight round. Take that away, then press the fuse.", hint: 'Look for a way round with nothing in it to slow the push down. Lift a wire out of it, then tap Press the fuse.' }
     : { title, body: 'The fuse has popped, so nothing can work until you press it.', hint: 'Tap Press the fuse.' };
