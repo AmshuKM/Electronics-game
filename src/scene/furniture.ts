@@ -17,7 +17,9 @@ export interface FairyLight { glass: MeshStandardMaterial; halo: Sprite }
 export interface Cat { body: Group; head: Group; tail: Group; open: Group; shut: Group }
 /** Where the torch's light comes from, which way it points, and its glass, which glows. */
 export interface Torch { at: Vector3; from: Vector3; towards: Vector3; glass: MeshStandardMaterial }
-export interface Room { group: Group; shade: MeshStandardMaterial; lampBulb: Vector3; torch: Torch; strand: FairyLight[]; cat: Cat; anchors: Record<'lamp' | 'lights' | 'torch' | 'train', Vector3> }
+/** place puts the engine this far round the track, from 0 to 1, with its truck behind it. */
+export interface Train { place(lap: number): void; engine: Group; lamp: FairyLight }
+export interface Room { group: Group; shade: MeshStandardMaterial; lampBulb: Vector3; torch: Torch; strand: FairyLight[]; cat: Cat; train: Train; anchors: Record<'lamp' | 'lights' | 'torch' | 'train', Vector3> }
 
 /** Puts a group somewhere, turned to face a way. */
 function set(parent: Object3D, x: number, y: number, z: number, turn = 0): Group {
@@ -36,13 +38,13 @@ export function buildRoom(): Room {
   door(group);
   rug(group);
   armchair(group);
-  const shade = lamp(group), torch = cabinet(group), cat = sleepingCat(group), engine = railway(group);
+  const shade = lamp(group), torch = cabinet(group), cat = sleepingCat(group), train = railway(group);
   shelf(group);
   pictures(group);
   plant(group);
   return {
-    group, shade, torch, cat, strand: fairyLights(group), lampBulb: TABLE.clone().add(new Vector3(0.08, 1.15, 0)),
-    anchors: { lamp: TABLE.clone().add(new Vector3(0.08, 1.95, 0)), lights: new Vector3(WINDOW.x, WINDOW.y - 1.05, BACK + 0.4), torch: torch.at, train: engine },
+    group, shade, torch, cat, train, strand: fairyLights(group), lampBulb: TABLE.clone().add(new Vector3(0.08, 1.15, 0)),
+    anchors: { lamp: TABLE.clone().add(new Vector3(0.08, 1.95, 0)), lights: new Vector3(WINDOW.x, WINDOW.y - 1.05, BACK + 0.4), torch: torch.at, train: train.engine.position.clone().setY(0.4) },
   };
 }
 
@@ -310,8 +312,9 @@ function sleepingCat(room: Group): Cat {
   return { body, head, tail, open, shut };
 }
 
-/** An oval track round the rug, with a train that has stopped. Returns where the train is. */
-function railway(room: Group): Vector3 {
+export const STATION = 0.08; // how far round the track the train is found
+/** An oval track round the rug, with a train that has stopped. */
+function railway(room: Group): Train {
   const on = (a: number, out = 0): [number, number, number] => [RUG.x + Math.cos(a) * (TRACK.x + out), 0, RUG.z + Math.sin(a) * (TRACK.z + out)];
   const SLEEPERS = 44, sleepers = new InstancedMesh(softBox(0.36, 0.03, 0.08, 0.01), dark(), SLEEPERS), one = new Object3D();
   const heading = (a: number) => Math.atan2(-Math.cos(a) * TRACK.z, -Math.sin(a) * TRACK.x); // the way the track runs
@@ -329,9 +332,25 @@ function railway(room: Group): Vector3 {
     add(room, tube(loop, 0.016, 160), steel);
   }
 
-  const piece = (a: number) => set(room, ...on(a), heading(a));
+  const line = through(...Array.from({ length: 32 }, (_, i) => on((i / 32) * Math.PI * 2))), lap = (line.closed = true, line.getLength());
+  const under = new MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTexture(64, 64, g => {
+    const r = g.createRadialGradient(32, 32, 6, 32, 32, 32);
+    r.addColorStop(0, 'rgba(20,10,4,.6)');
+    r.addColorStop(1, 'rgba(20,10,4,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, 64, 64);
+  }) });
+  const piece = () => set(room, 0, 0, 0);
+  /** Real shadows are only drawn again when shapes in the room change, so a soft dark patch goes along underneath instead. */
+  const shaded = (g: Group) => {
+    g.traverse(o => { o.castShadow = false; });
+    const patch = new Mesh(new PlaneGeometry(0.95, 0.6), under);
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.y = 0.042;
+    g.add(patch);
+  };
   const wheels = (g: Group, xs: number[]) => { for (const x of xs) for (const z of [-0.12, 0.12]) add(g, rod(0.065, 0.065, 0.035, 16), dark(), x, 0.12, z).rotation.x = Math.PI / 2; };
-  const engine = piece(0.6);
+  const engine = piece();
   add(engine, softBox(0.56, 0.08, 0.26, 0.02), paint('#26363a', { contrast: 0.03 }), 0, 0.18, 0);
   add(engine, rod(0.11, 0.11, 0.34), tomato(), 0.08, 0.32, 0).rotation.z = Math.PI / 2;
   add(engine, softBox(0.2, 0.28, 0.25, 0.02), tomato(), -0.17, 0.35, 0);
@@ -339,10 +358,23 @@ function railway(room: Group): Vector3 {
   add(engine, rod(0.05, 0.032, 0.13), mustard(), 0.17, 0.47, 0);
   add(engine, ball(0.045), brass, 0.02, 0.44, 0);
   add(engine, rod(0.075, 0.075, 0.02), brass, 0.26, 0.32, 0).rotation.z = Math.PI / 2;
+  const lamp: FairyLight = { glass: new MeshStandardMaterial({ color: '#d8c7a0', roughness: 0.2, emissive: '#ffd27a', emissiveIntensity: 0 }), halo: glowSprite() };
+  add(engine, rod(0.05, 0.05, 0.03), lamp.glass, 0.275, 0.32, 0).rotation.z = Math.PI / 2;
+  lamp.halo.position.set(0.32, 0.32, 0);
   wheels(engine, [-0.18, 0, 0.18]);
-  const truck = piece(0.6 + 0.28);
+  shaded(engine);
+  engine.add(lamp.halo);
+  const truck = piece();
   add(truck, softBox(0.46, 0.2, 0.26, 0.02), mustard(), 0, 0.27, 0);
   for (const [x, z, c] of [[-0.12, 0.02, '#1f6d6a'], [0.03, -0.03, '#c9402d'], [0.14, 0.03, '#f0dcb4']] as const) add(truck, softBox(0.12, 0.12, 0.12, 0.02), paint(c), x, 0.4, z).rotation.y = x * 4;
   wheels(truck, [-0.14, 0.14]);
-  return engine.position.clone().setY(0.4);
+  shaded(truck);
+  const put = (g: Group, at: number) => {
+    const u = ((at % 1) + 1) % 1, way = line.getTangentAt(u);
+    g.position.copy(line.getPointAt(u));
+    g.rotation.y = Math.atan2(-way.z, way.x);
+  };
+  const place = (at: number) => { put(engine, at); put(truck, at - 0.55 / lap); };
+  place(STATION);
+  return { place, engine, lamp };
 }
