@@ -98,6 +98,7 @@ export function createSheet(send: (a: Action) => void) {
     const { chip } = g, line = isEdited(g) ? -1 : chip.line ?? -1; // its lines aren't these lines any more
     marked = mark(marked, line, 'now');
     put(status, isEdited(g) ? "You've changed the sheet. The chip still has the old program."
+      : !chip.powered ? 'There is no power.'
       : chip.stopped ? (chip.stopped.crashed ? 'The chip has crashed.' : 'The program has finished.')
       : (g.running ? 'Running.' : `Paused. Line ${chip.line} is next.`) + (chip.restarts ? ` The watchdog has restarted it ${chip.restarts === 1 ? 'once' : `${chip.restarts} times`}.` : ''));
 

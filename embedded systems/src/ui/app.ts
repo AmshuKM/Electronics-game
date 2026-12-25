@@ -177,7 +177,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       if (m?.mended === undefined || !m.on) continue;
       const got = waking[id]?.source === m.mended ? null : compile(m.mended);
       if (!got) next[id] = waking[id];
-      else if ('program' in got) { const world = machine(id).world?.() ?? {}; next[id] = { source: m.mended, world, chip: createChip(got.program, world), letGo: 0 }; }
+      else if ('program' in got) { const world = machine(id).world?.(got.program) ?? {}; next[id] = { source: m.mended, world, chip: createChip(got.program, world), letGo: 0 }; }
     }
     waking = next;
   }

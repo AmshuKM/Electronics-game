@@ -36,7 +36,7 @@ const percent = (level: number) => `${Math.round(level * 100)}%`;
 function wiresOf({ kind, pins }: Part, chip: Chip, world: World): string {
   const name = pins.length > 1 ? `pins ${pins[0]}\u2013${pins.at(-1)}` : `pin ${pins[0]}`;
   if (kind === 'lens' && (world.speed ?? 0) > 5) return `${name}: ticking`;
-  if (kind === 'probe') return `${name}: ${((world.millivolts?.(pins[0]!) ?? 0) / 1000).toFixed(2)} V`;
+  if (kind === 'probe' || kind === 'swell') return `${name}: ${((world.millivolts?.(pins[0]!) ?? 0) / 1000).toFixed(2)} V`;
   return `${name}: ${chip.counter(pins[0]!) ? percent(chip.level(pins[0]!)) : pins.map(chip.level).join('')}`;
 }
 

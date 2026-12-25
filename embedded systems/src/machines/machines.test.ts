@@ -14,6 +14,7 @@ test('as found, each machine does what its note complains about', () => {
   expect(FLOORS['clock room'].map(m => trial(m, m.program))).toEqual(['ones', 'one', 'loses', 'each 5', 'dark']);
   expect(FLOORS['weather room'].map(m => trial(m, m.program))).toEqual(['two', 'both', 'gibberish', 'nobody', 'silent']);
   expect(FLOORS['engine room'].map(m => trial(m, m.program))).toEqual(['pulls on', 'slows', 'spills', 'crashes', 'dead']);
+  expect(FLOORS['radio room'].map(m => trial(m, m.program))).toEqual(['drops', 'steps', 'believes', 'loses', 'apart']);
 });
 
 test('every program fits on a narrow sheet, and is a real one', () => {

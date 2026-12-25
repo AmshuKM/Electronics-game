@@ -24,7 +24,7 @@ function places(kinds: Part['kind'][]): number[] {
   return kinds.length === 1 ? [wide ? 0.6 : 0.9] : kinds.length === 2 ? (wide ? [-1.05, 1.5] : [-1.35, 1.35]) : wide ? [-1.65, 0.25, 1.8] : [-1.75, 0, 1.75];
 }
 
-const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist']; // these change without any of their pins doing so
+const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist', 'radio', 'swell', 'recorder', 'buoy']; // these change without any of their pins doing so
 interface Placed { part: Part; device: Device; power: number[]; middle: Vector3 }
 
 export function createBenchView(calm: boolean): BenchView {

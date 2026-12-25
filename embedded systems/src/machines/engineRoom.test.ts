@@ -109,7 +109,7 @@ test('lifeboat hoist: the list only ticks what is true', () => {
 });
 
 /** Pins that are pushed by hand. */
-const pinsAt = (level: number) => { const driven: Record<number, unknown> = {}; return { driven, pins: { level: () => level, drive: (pin, to) => { driven[pin] = to; } } as Pins }; };
+const pinsAt = (level: number) => { const driven: Record<number, unknown> = {}; return { driven, pins: { level: () => level, drive: (pin, to) => { driven[pin] = to; }, later() {} } as Pins }; };
 const push = (w: { move?(p: Pins, now: number): void }, level: number, seconds: number, from = 0) => { const { pins, driven } = pinsAt(level); for (let ms = 1; ms <= seconds * 1000; ms++) w.move!(pins, from + ms * 1000); return driven; };
 test('a boat comes up, shuts the switch, and is floated off again', () => {
   const boat = haul(4); expect(push(boat, 1, 3.9)[9]).toBeNull(); expect(boat.place).toBeCloseTo(0.975); expect(push(boat, 1, 0.2)[9]).toBe(0);
@@ -130,7 +130,7 @@ test('the lens takes its time, ticks as it turns, and is slowed by the wind', ()
 });
 
 test('the gauge answers with a pulse as long as the way down, unless it misses its cue', () => {
-  const oil = tank(fill => fill === 1, 0.6), heard: number[] = [], ping = () => { heard.length = 0; oil.feel!(12, 0, micros => heard.push(micros)); return heard.length ? Math.round((heard[1]! - heard[0]!) / 58) : null; };
+  const oil = tank(fill => fill === 1, 0.6), heard: number[] = [], ping = () => { heard.length = 0; oil.feel!(12, 0, micros => heard.push(micros), 0); return heard.length ? Math.round((heard[1]! - heard[0]!) / 58) : null; };
   expect(ping()).toBe(25); push(oil, 0, 4); expect(ping()).toBe(35); push(oil, 1, 4); expect(oil.place).toBeCloseTo(0.8, 1); expect(ping()).toBeNull(); expect(oil.lost).toBe(true); expect(ping()).toBe(15); expect(oil.lost).toBe(false);
   oil.tick!(true, 0); expect(ping()).toBeNull(); expect(ping()).toBeNull(); oil.tick!(false, 0); expect(ping()).not.toBeNull();
   push(oil, 1, 1.9); expect(oil.trouble).toBe(0); push(oil, 1, 2); expect(oil.place).toBe(1); expect(oil.trouble).toBeGreaterThan(0.1);

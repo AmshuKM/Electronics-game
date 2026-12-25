@@ -58,7 +58,76 @@ function drawPlan({ states, arrows }: Plan): SVGElement[] {
   ];
 }
 
+const NEWLINE = 10, SEEN = 6; // bytes of a message that there's room to show
+/** A byte as a letter, if it is one. */
+export const letterOf = (byte: number) => (byte === NEWLINE ? '\u21b5' : byte >= 32 && byte < 127 ? String.fromCharCode(byte) : '\u00b7');
+
+/** What was heard, cut up into messages at each ~. The last one only counts once nothing more has come for a while. */
+export function messagesIn({ heard, now }: Pick<Chip, 'heard' | 'now'>): { bytes: number[]; over: boolean }[] {
+  const all: { bytes: number[]; over: boolean }[] = [];
+  for (const { byte } of heard) {
+    if (byte === 0x7e || !all.length) { if (all.length) all.at(-1)!.over = true; all.push({ bytes: [], over: false }); }
+    all.at(-1)!.bytes.push(byte);
+  }
+  if (all.length && now - heard.at(-1)!.at > 5000) all.at(-1)!.over = true;
+  return all;
+}
+/** Whether the check at the end of a message is what the rest of it adds up to. */
+export function verdict(bytes: number[]): string {
+  if (bytes.length < 3) return 'Most of it is missing.';
+  const sum = bytes.slice(1, -1).reduce((a, b) => a + b, 0) & 0xff, says = bytes.at(-1)!;
+  return `It adds up to ${hex(sum)}, and the check says ${hex(says)}.`;
+}
+
 export function createFigures() {
+  const letters = $('letters'), cells = $('cells'), chart = $('chart'), messageList = $('message-list'), flashList = $('flash-list');
+  let messagesShown = '?', flashShown = '?', dots = -1; // ? is for not drawn yet
+  /** The first place for bytes that the program has, and a mark wherever one of its numbers points into it. */
+  function showLetters(chip: Chip) {
+    const place = chip.bytes().sort((a, b) => b.values.length - a.values.length)[0], many = place?.values.length ?? 0;
+    const marks = many > 1 ? chip.memory().filter(m => (m.type === 'int' || m.type === 'uint') && m.value >= 0 && m.value < many) : [];
+    const says = !place ? 'There is nowhere for letters to wait.' : many === 1 ? `${place.name} has room for just one letter.` : `${place.name} has room for ${many} letters.${marks.map(m => ` ${m.name} is at ${m.value}.`).join('')}`;
+    put($('letters-say'), says);
+    letters.setAttribute('aria-label', says);
+    while (cells.children.length > many) cells.lastElementChild!.remove();
+    while (cells.children.length < many) cells.append(document.createElement('span'));
+    place?.values.forEach((v, i) => {
+      const cell = cells.children[i] as HTMLElement, at = marks.filter(m => m.value === i).map(m => m.name).join(' ');
+      put(cell, v ? letterOf(v) : '');
+      if ((cell.dataset.at ?? '') !== at) { cell.dataset.at = at; cell.classList.toggle('marked', !!at); }
+    });
+  }
+  function showChart(g: Game) {
+    const { drawn, total } = g.world.chart ?? { drawn: [], total: 0 };
+    if (total === dots) return;
+    dots = total;
+    const from = 640 - drawn.length;
+    chart.querySelector('path')!.setAttribute('d', drawn.map((v, i) => `${i ? 'L' : 'M'}${from + i} ${250 - Math.round(v * 0.95)}`).join(''));
+    chart.setAttribute('aria-label', total ? 'The chart. Waves, one after another.' : 'The chart. Nothing has been drawn yet.');
+  }
+  const row = (pieces: [string, string][], words: string) => {
+    const el = document.createElement('li'), boxes = document.createElement('span'), says = document.createElement('small');
+    boxes.append(...pieces.map(([text, kind]) => { const b = document.createElement('b'); b.textContent = text; b.className = kind; return b; }));
+    says.textContent = words;
+    el.append(boxes, says);
+    return el;
+  };
+  function showMessages(g: Game) {
+    const last = messagesIn(g.chip).slice(-3), key = last.map(m => `${m.bytes.join()} ${m.over}`).join('|');
+    if (key === messagesShown) return;
+    messagesShown = key;
+    messageList.replaceChildren(...(last.length ? last.map(({ bytes, over }) => {
+      const more = bytes.length - SEEN, extra = more > 0 ? `Then ${more} more, before the next ~.` : '';
+      return row(bytes.slice(0, SEEN).map(b => [hex(b), b === 0x7e ? 'start' : '']), bytes[0] !== 0x7e ? 'Only noise so far.' : g.machine.adds && over ? verdict(bytes) : extra);
+    }) : [row([], 'Nothing has been heard yet.')]));
+  }
+  function showFlash({ chip, loaded }: Game) {
+    const used = chip.flash(), names = new Map([...loaded.matchAll(/#define\s+(\w+)\s+(0x[\da-fA-F]+)/g)].map(m => [Number(m[2]), m[1]!])), key = used.map(s => `${s.at} ${s.erased} ${s.bytes.slice(0, 4).join()}`).join('|');
+    if (key === flashShown) return;
+    flashShown = key;
+    flashList.replaceChildren(...(used.length ? used.map(s => row([[names.get(s.at) ?? hex(s.at), 'start'], ...[...s.bytes.slice(0, 4)].map((b): [string, string] => [hex(b), b === 0xff ? 'blank' : ''])], `${s.erased ? `Rubbed out ${s.erased === 1 ? 'once' : `${s.erased} times`}` : 'Never rubbed out'}.${s.bytes.slice(0, 256).every(b => b === 0xff) ? ' It is blank.' : ''}`)) : [row([], 'Nothing has been saved yet.')]));
+  }
+
   const plan = $('plan'), stack = $('stack'), bar = $('stack-bar'), who = $('stack-calls');
   let planned: Plan | undefined, held = '';
   function showPlan(p: Plan, chip: Chip) {
@@ -104,6 +173,16 @@ export function createFigures() {
     live(g: Game) {
       const pin = outputsOf(g.machine).flatMap(p => p.pins).find(p => g.chip.counter(p)), count = pin === undefined ? null : g.chip.counter(pin);
       counter.hidden = !/\bpwm_/.test(g.loaded) || g.machine.parts.some(p => ['needle', 'motor', 'crane'].includes(p.kind)); // these already show how much of the time their pin is on
+      if (g.chip !== chip) { dots = -1; messagesShown = flashShown = '?'; chip = g.chip; last = undefined; said.forEach(row => { row.hidden = true; }); put($('bus-quiet'), 'Nothing has been said yet.'); }
+      const { shows } = g.machine;
+      letters.hidden = shows !== 'letters';
+      chart.hidden = shows !== 'chart';
+      $('messages').hidden = shows !== 'messages';
+      $('flash').hidden = shows !== 'flash';
+      if (shows === 'letters') showLetters(g.chip);
+      if (shows === 'chart') showChart(g);
+      if (shows === 'messages') showMessages(g);
+      if (shows === 'flash') showFlash(g);
       plan.hidden = !g.machine.plan;
       stack.hidden = !g.machine.stack;
       if (g.machine.plan) showPlan(g.machine.plan, g.chip);
@@ -120,7 +199,6 @@ export function createFigures() {
         draw('pin-line', lines.pin);
         counter.classList.toggle('over', !!count && on && level > wrap + 1);
       }
-      if (g.chip !== chip) { chip = g.chip; last = undefined; said.forEach(row => { row.hidden = true; }); put($('bus-quiet'), 'Nothing has been said yet.'); }
       if (!bus.hidden && g.chip.messages.length) showBus(g.chip.messages);
       if (!printout.hidden) {
         const text = g.world.printer?.text(g.chip.now) ?? '', lines = text.split('\n').slice(-7).join('\n') || 'Nothing on it yet.';

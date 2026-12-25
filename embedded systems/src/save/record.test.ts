@@ -73,11 +73,11 @@ test('upstairs has cards of its own, and nothing is locked', () => {
   expect(card(save({ ...done('boathouse'), tide: m, signal: m, clock: m, counter: m }))).toMatchObject({ body: 'One thing is still missing: an egg timer. This one is yours to design.', buttons: [{ label: 'Design the egg timer' }] });
   expect(card(save({ tide: m })).body).toBe('Next, the harbour signal.');
   expect(card(save(done('clock room')))).toMatchObject({ title: 'The clock room is awake', body: expect.stringContaining('The weather room still needs you.'), buttons: [{ label: 'Up to the weather room', machine: 'reading' }] });
-  expect(card(save({ ...done('clock room'), ...done('weather room'), ...done('engine room') }))).toMatchObject({ buttons: [{ label: 'Down to the boathouse', machine: 'lantern' }] });
-  const all = save({ ...done('boathouse'), ...done('clock room'), ...done('weather room'), ...done('engine room') }); expect(card(all)).toMatchObject({ body: expect.stringContaining("The three floors above are still asleep. They haven't been built yet."), buttons: [] });
+  expect(card(save({ ...done('clock room'), ...done('weather room'), ...done('engine room'), ...done('radio room') }))).toMatchObject({ buttons: [{ label: 'Down to the boathouse', machine: 'lantern' }] });
+  const all = save({ ...done('boathouse'), ...done('clock room'), ...done('weather room'), ...done('engine room'), ...done('radio room') }); expect(card(all)).toMatchObject({ body: expect.stringContaining("The two floors above are still asleep. They haven't been built yet."), buttons: [] });
   expect(roomCard(save({ ...done('boathouse'), tide: m }), null, 'weather room').body).toContain('easier once the clock room is awake');
   expect(roomCard(all, 'wind', 'weather room').buttons.map(b => b.label)).toEqual(['Blow on its sensor', 'Open it again']);
   expect(card(save({ clock: m }), 'clock').buttons.map(b => b.label)).toEqual(['Turn it off', 'Open it again']);
   expect(card(save({ egg: m }), 'egg').buttons.map(b => b.label)).toEqual(['Press its button', 'Open it again']);
-  expect([startsOn(emptySave), startsOn(save(done('boathouse'))), startsOn(all)]).toEqual(['boathouse', 'clock room', 'engine room']);
+  expect([startsOn(emptySave), startsOn(save(done('boathouse'))), startsOn(all)]).toEqual(['boathouse', 'clock room', 'radio room']);
 });

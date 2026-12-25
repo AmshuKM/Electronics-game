@@ -7,6 +7,7 @@ import type { World } from '../chip/world';
 import type { Part } from '../game/game';
 import { handOf } from '../machines/shared';
 import { crane, gauge as oilGauge, hoist, lens, limitSwitch, motor, pump, winch } from './engines';
+import { buoy, recorder, swell, wireless } from './signals';
 
 export const cream = () => paint('#f0dcb4', { contrast: 0.03 }), enamel = () => paint('#d63f2b', { contrast: 0.03 }, 0.36), charcoal = () => paint('#26363a', { contrast: 0.03 });
 
@@ -100,6 +101,10 @@ export function deviceFor({ kind, pins, scale }: Part): Device {
     case 'pump': return pump();
     case 'crane': return crane();
     case 'hoist': return hoist();
+    case 'radio': return wireless();
+    case 'swell': return swell();
+    case 'recorder': return recorder();
+    case 'buoy': return buoy(pins.length);
   }
 }
 

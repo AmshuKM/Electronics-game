@@ -21,9 +21,9 @@ export function trace({ edges, now, level }: Pick<Chip, 'edges' | 'now' | 'level
 }
 
 /** A line for something that isn't a pin, such as a speed: where it's been, and the height of the line it should keep to. */
-export function graph(past: { at: number; value: number }[], now: number, seconds: number, full: number, wants: number): { line: string; wants: string } {
+export function graph(past: { at: number; value: number }[], now: number, seconds: number, full: number, wants?: number): { line: string; wants: string } {
   const y = (value: number) => (TALL - 3 - (Math.min(value, full) / full) * (TALL - 6)).toFixed(1), from = now - seconds * 1e6, seen = past.filter(p => p.at >= from);
-  return { line: seen.map((p, i) => `${i ? 'L' : 'M'}${(((p.at - from) / (seconds * 1e6)) * WIDE).toFixed(1)} ${y(p.value)}`).join(''), wants: `M0 ${y(wants)}H${WIDE}` };
+  return { line: seen.map((p, i) => `${i ? 'L' : 'M'}${(((p.at - from) / (seconds * 1e6)) * WIDE).toFixed(1)} ${y(p.value)}`).join(''), wants: wants === undefined ? '' : `M0 ${y(wants)}H${WIDE}` };
 }
 
 const long = (micros: number) => {
@@ -49,7 +49,7 @@ export function createStrip() {
   let rows: { pins: number[]; row: HTMLElement; paths: Element[]; ticks: Element; level: HTMLElement; spells: HTMLElement; graph?: Part['graph'] }[] = [], built = '', drawn = '', chip: Chip | null = null;
 
   function build({ machine }: Game) {
-    rows = machine.parts.filter(p => p.kind !== 'probe').map(({ name, pins, graph }) => { // a voltage isn't on or off, so it has no line here
+    rows = machine.parts.filter(p => p.kind !== 'probe' && p.kind !== 'swell').map(({ name, pins, graph }) => { // a voltage isn't on or off, so it has no line here
       const row = document.createElement('div'), label = document.createElement('p'), who = document.createElement('b'), level = document.createElement('span'), spells = document.createElement('small');
       const paths = graph ? [svg('path', { class: 'wants' }), svg('path')] : pins.map(() => svg('path')), ticks = svg('path', { class: 'tick' });
       who.textContent = pins.length > 1 ? `Pins ${pins[0]} to ${pins.at(-1)}` : `Pin ${pins[0]}`;
@@ -73,7 +73,7 @@ export function createStrip() {
       for (const { pins, paths, ticks, level, spells, graph: of } of rows) {
         ticks.setAttribute('d', marks);
         if (of) {
-          const past = g.world.past ?? [], { line, wants } = graph(past, chip.now, span, of.full, of.wants), is = `${Math.round((past.at(-1)?.value ?? 0) * 100)}%`;
+          const past = g.world.past ?? [], { line, wants } = graph(past, chip.now, span, of.full, of.wants), value = past.at(-1)?.value ?? 0, is = of.reads?.(value) ?? `${Math.round(value * 100)}%`;
           paths[0]!.setAttribute('d', wants);
           paths[1]!.setAttribute('d', line);
           if (level.textContent !== is) level.textContent = is;

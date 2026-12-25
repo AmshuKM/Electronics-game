@@ -4,12 +4,12 @@ import page from '../../index.html?raw';
 import { openStore } from '../../../src/save/store';
 import type { MachineId } from '../game/game';
 import { FLOORS } from '../machines/lighthouse';
-import { ENGINE_ROOM } from '../machines/testing';
+import { ENGINE_ROOM, RADIO_ROOM } from '../machines/testing';
 import { LAMPS } from '../machines/shared';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { TowerState } from '../scene/towerView';
 import { createApp, type App, type LightStage } from './app';
-import { busLines, counterLines, holding, piecesOf } from './figures';
+import { busLines, counterLines, holding, letterOf, messagesIn, piecesOf, verdict } from './figures';
 import { rich } from './panel';
 import { graph, lasted, trace } from './strip';
 
@@ -52,7 +52,8 @@ const load = () => {
   app = createApp(stage, { on: true, play(e) { heard.push(e); } }, openStore(storage, kind), () => ++clock);
 };
 type Engine = 'winch' | 'motor' | 'pump' | 'crane';
-type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station' | 'hoist' | Engine>;
+type Signal = 'radio' | 'chart' | 'link' | 'logbook';
+type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station' | 'hoist' | 'buoys' | Engine | Signal>;
 const FIX: Record<Repair, [string | RegExp, string]> = {
   lantern: [/1\);  \/\/ off/, '0);  // off'], bell: ['if (gpio', 'if (!gpio'], slipway: ['    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);'], foghorn: ['i <= count', 'i < count'],
   reading: ['slice, 4)', 'slice, 99)'], wind: ['0x90', '0x48'], log: [/19200([^]*)total = rain/, '9600$1total += rain'],
@@ -199,7 +200,7 @@ test('all of the weather room can be mended, and the lighthouse runs it', () => 
 const ENGINES: Record<Engine, string> = { winch: 'Boat winch', motor: 'Lamp motor', pump: 'Oil pump', crane: 'Supply crane' };
 const engineRoom = () => { upstairs(); hit('Up to the engine room'); }, repair = (id: Engine) => { hit(ENGINES[id], 'Open it'); for (const swap of ENGINE_ROOM[id]!) type(...swap); hit('Load'); }, says = () => [...$('tags').children].map(t => t.textContent);
 test('all of the engine room can be mended, and the lighthouse runs it', () => {
-  engineRoom(); expect(title()).toBe('The engine room has seized up'); expect(find('Up to')).toBeUndefined(); expect(room).toMatchObject({ floor: 'engine room', next: 'winch' });
+  engineRoom(); expect(title()).toBe('The engine room has seized up'); expect(find('Up to the radio room')).toBeDefined(); expect(room).toMatchObject({ floor: 'engine room', next: 'winch' });
   for (const id of ['crane', 'pump', 'motor', 'winch'] as const) { repair(id); expect(room.awake, id).toContain(id); hit('Back to the lighthouse'); }
   expect(title()).toBe('Four machines are awake'); expect($('body').textContent).toContain('a lifeboat hoist'); expect(room.next).toBe('hoist');
   hit('Boat winch', 'Press its button'); wait(5); expect(room.worlds.winch!.place).toBe(1); expect(room.chips.winch!.level(15)).toBe(0);
@@ -236,6 +237,42 @@ test('a part can be broken from the card, and mended from the same button', () =
 test('the line under the program says how often the watchdog has stepped in', () => {
   engineRoom(); repair('pump'); wait(9); expect(status()).toBe('Running. The watchdog has restarted it once.'); expect(message()).toBe('The watchdog ran out, and started the chip again from the top.');
   type('(1000, true)', '(50, true)'); hit('Load'); wait(1); expect(status()).toMatch(/^Running\. The watchdog has restarted it \d+ times\.$/);
+});
+
+const SIGNALS: Record<Signal, string> = { radio: "Ship's radio", chart: 'Chart recorder', link: 'Buoy link', logbook: 'Logbook' };
+const radioRoom = () => { engineRoom(); hit('Up to the radio room'); }, tune = (id: Signal) => { hit(SIGNALS[id], 'Open it'); for (const swap of RADIO_ROOM[id]!) type(...swap); hit('Load'); };
+test('all of the radio room can be mended, and the lighthouse runs it', () => {
+  radioRoom(); expect(title()).toBe('The radio room is full of noise'); expect(find('Up to')).toBeUndefined(); expect(room).toMatchObject({ floor: 'radio room', next: 'radio' });
+  for (const id of ['logbook', 'link', 'chart', 'radio'] as const) { tune(id); expect(room.awake, id).toContain(id); hit('Back to the lighthouse'); }
+  expect(title()).toBe('Four machines are awake'); expect($('body').textContent).toContain('a pair of buoys'); expect(room.next).toBe('buoys');
+  wait(3); expect(room.worlds.radio!.printer!.text(room.chips.radio!.now)).toMatch(/^GANNET: .*\nPUFFIN: .*\nTERN: /); expect(room.worlds.chart!.chart!.total).toBeGreaterThan(2000); expect(room.chips.link!.level(15)).toBeCloseTo(room.worlds.link!.place!, 1);
+  hit('Logbook', 'Press its button'); wait(1); hit('Press its button'); wait(1); expect(LAMPS.map(room.chips.logbook!.level)).toEqual([0, 0, 1, 0]);
+});
+
+test('a second buoy runs whatever is loaded, in the lighthouse as well', () => {
+  radioRoom(); hit('Pair of buoys', 'Design it', 'Run'); expect(says()[0]).toBe('The other: not there yet'); wait(3); expect(says()[0]).toMatch(/^The other: (on|off)$/); expect($('strip').textContent).toContain("The other buoy's lamp");
+  type('  while (true) {', '  int next = 0;\n  while (true) {'); type('// how will the two agree?', 'if (now >= next) { tell(now); next = now + 500; }\n    int theirs = hear();\n    if (theirs > now && theirs < now + 1000) ahead += theirs - now;'); hit('Load'); expect(title()).toBe('Pass between them');
+  hit('Cut the connection'); expect(message()).toContain('neither can hear the other'); expect(find('Join it up again')).toBeDefined(); hit('Back to the lighthouse'); wait(4); expect(room.worlds.buoys!.other!.now).toBeGreaterThan(3e6);
+});
+
+test('letters that are waiting are drawn, with a mark where each number points', () => {
+  hit('Open the door lantern'); for (const id of ['letters', 'chart', 'messages', 'flash']) expect($(id).hidden, id).toBe(true); hit('Back to the lighthouse'); radioRoom();
+  hit("Ship's radio", 'Open it', 'Run'); wait(1.5); expect($('letters').getAttribute('aria-label')).toBe('letter has room for just one letter.'); expect($('cells').textContent).toBe('\u21b5'); expect($('printed').textContent).toContain('IME FOR TEA');
+  for (const swap of RADIO_ROOM.radio!) type(...swap); hit('Load'); wait(0.75); expect($('letters-say').textContent).toMatch(/^ring has room for 64 letters\. in is at \d+\. out is at \d+\.$/); expect($('cells').children).toHaveLength(64); expect($('cells').textContent).toContain('PUFFIN'); expect(document.querySelectorAll('#cells .marked').length).toBeGreaterThan(0);
+  expect([letterOf(65), letterOf(10), letterOf(7)]).toEqual(['A', '\u21b5', '\u00b7']);
+});
+
+test('the chart, the messages and the flash are drawn, and say what they show', () => {
+  radioRoom(); hit('Chart recorder', 'Open it'); expect($('chart').getAttribute('aria-label')).toContain('Nothing has been drawn yet'); hit('Run'); wait(1); expect($('chart').querySelector('path')!.getAttribute('d')!.length).toBeGreaterThan(2000); expect($('counter').hidden).toBe(true); expect($('strip').children).toHaveLength(1);
+  hit('Back to the lighthouse', 'Buoy link', 'Open it'); expect($('message-list').textContent).toBe('Nothing has been heard yet.'); hit('Run'); wait(1.35); expect($('message-list').lastElementChild!.textContent).toMatch(/^0x7E0x020x4[01]0x..0x..It adds up to 0x.., and the check says 0x..\.$/);
+  hit('Back to the lighthouse', 'Logbook', 'Open it'); expect($('flash-list').textContent).toBe('Nothing has been saved yet.'); hit('Run', 'Sign in'); wait(0.5); expect($('flash-list').textContent).toMatch(/^BOOK0x010x000x5B0x..Rubbed out once\.$/);
+  hit('Pull the plug'); wait(0.2); expect(status()).toBe('There is no power.'); expect(boxes()).toEqual({}); expect(message()).toContain('The plug is out'); hit('Plug it back in'); wait(0.2); expect(status()).toBe('Running.'); expect(says()).toContain('Visitors: 1');
+});
+
+test('messages are cut up at each ~, and added up', () => {
+  const heard = [1, 0x7e, 2, 1, 44, 47, 0x7e, 2, 0].map((byte, i) => ({ at: i * 1000, byte, lost: false }));
+  expect(messagesIn({ heard, now: 9000 })).toEqual([{ bytes: [1], over: true }, { bytes: [0x7e, 2, 1, 44, 47], over: true }, { bytes: [0x7e, 2, 0], over: false }]); expect(messagesIn({ heard, now: 20_000 }).at(-1)!.over).toBe(true);
+  expect(verdict([0x7e, 2, 1, 44, 47])).toBe('It adds up to 0x2F, and the check says 0x2F.'); expect(verdict([0x7e, 2])).toBe('Most of it is missing.');
 });
 
 test('labels and the strip can say something in between', () => {

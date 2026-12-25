@@ -37,3 +37,16 @@ export const ENGINE_ROOM: Record<string, [string, string][]> = {
   pump: [['stdlib.h"', 'stdlib.h"\n#include "hardware/watchdog.h"'], ['(PUMP, GPIO_OUT);', '(PUMP, GPIO_OUT);\n  watchdog_enable(1000, true);'], ['int down =', 'watchdog_update();\n    int down =']],
   crane: [["\n  lift(crate + 1);  // on to the next\n  printf(\"That's all of them\\n\");\n", ''], ['  lift(1);', '  for (int n = 1; true; n++) lift(n);']],
 };
+/** And for each of the radio room's. */
+export const RADIO_ROOM: Record<string, [string, string][]> = {
+  radio: [
+    ['volatile uint8_t letter;\nvolatile bool fresh = false;', 'volatile uint8_t ring[64];\nvolatile int in = 0;\nint out = 0;'], ['  letter = uart_getc(uart1);\n  fresh = true;', '  ring[in] = uart_getc(uart1);\n  in = (in + 1) % 64;'],
+    ['    while (!fresh) { }\n    fresh = false;\n    uint8_t c = letter;', '    while (out == in) { }\n    uint8_t c = ring[out];\n    out = (out + 1) % 64;'],
+  ],
+  chart: [['  while (true) {\n    fill(0);\n    wait_until_full();\n    draw(0);', '  int half = 0;\n  fill(half);\n  while (true) {\n    wait_until_full();\n    fill(1 - half);\n    draw(half);\n    half = 1 - half;']],
+  link: [
+    ['int length = uart_getc(uart1);', 'int length = uart_getc(uart1);\n  if (length != 2) return -1;\n  int sum = length;'], ['data[i] = uart_getc(uart1);', 'data[i] = uart_getc(uart1);\n    sum += data[i];'],
+    ['int check = uart_getc(uart1);', 'int check = uart_getc(uart1);\n  if ((sum & 0xFF) != check) return -1;'], ['    pwm_set_gpio_level(NEEDLE, waves);', '    if (waves >= 0) pwm_set_gpio_level(NEEDLE, waves);'],
+  ],
+  logbook: [['int count = load(BOOK);', 'int count = load(BOOK);\n  int other = load(SPARE);\n  if (other > count) count = other;'], ['    save(BOOK, count);', '    if (count % 2) save(SPARE, count);\n    else save(BOOK, count);']],
+};

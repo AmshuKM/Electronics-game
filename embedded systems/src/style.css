@@ -87,6 +87,27 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
 #stack.crashed #stack-bar span { background: var(--tomato); }
 #stack-calls { margin: 6px 0 0; padding: 0; list-style: none; font: 14px/1.5 var(--code); }
 
+/* places for letters to wait, with a mark wherever a variable points */
+#letters, #chart, #messages, #flash { margin: 12px 0 0; }
+#letters figcaption, #chart figcaption, #messages figcaption, #flash figcaption { margin-bottom: 5px; font-size: 15px; line-height: 1.35; }
+#cells { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 0 0; max-width: 440px; padding-bottom: 12px; row-gap: 14px; }
+#cells span { position: relative; height: 24px; border: 1.5px solid var(--ink); margin: 0 -1.5px 0 0; background: #fff; font: 15px/21px var(--code); text-align: center; }
+#cells .marked { background: var(--mustard); }
+#cells .marked::after { content: attr(data-at); position: absolute; left: 50%; top: 23px; transform: translateX(-50%); font: 700 12px/13px var(--code); white-space: nowrap; }
+
+#chart svg { display: block; width: 100%; height: 96px; border: 2px solid #17302f2e; border-radius: 8px; background: #fffdf4 repeating-linear-gradient(90deg, #1d6a6822 0 1px, #0000 1px 24px); fill: none; stroke: var(--tomato); stroke-width: 2; stroke-linejoin: round; }
+#chart path { vector-effect: non-scaling-stroke; }
+
+/* messages and flash: a row of bytes, and a few words */
+#message-list, #flash-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+#message-list li, #flash-list li { padding: 6px 9px 7px; border: 2px solid #17302f2e; border-radius: 8px; background: #fff; }
+#message-list span, #flash-list span { display: flex; flex-wrap: wrap; gap: 4px; }
+#message-list b, #flash-list b { padding: 0 6px; border-radius: 6px; background: #cfdedd; font: 14px/1.5 var(--code); }
+#message-list .start, #flash-list .start { background: var(--teal); color: #fff; }
+#flash-list .blank { background: none; box-shadow: inset 0 0 0 1.5px #17302f4d; }
+#message-list small, #flash-list small { display: block; font-size: 14px; line-height: 1.4; }
+#message-list span:not(:empty) + small:not(:empty), #flash-list span:not(:empty) + small { margin-top: 3px; }
+
 /* a small logic analyser: the bus's two wires, and what was said */
 #said { display: grid; gap: 6px; }
 #said > div:not([hidden]) { padding: 7px 9px 8px; border: 2px solid #17302f2e; border-radius: 8px; background: #fff; }

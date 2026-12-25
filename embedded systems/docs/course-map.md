@@ -1,6 +1,6 @@
 # The sleeping lighthouse: course map
 
-Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse, the clock room, the weather room and the engine room (floors 1 to 4) are built.
+Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse, the clock room, the weather room, the engine room and the radio room (floors 1 to 5) are built.
 
 **Who it's for.** A curious adult who has never written a line of code.
 
@@ -152,4 +152,6 @@ Facts about pins come from the [Pico's own software kit](https://github.com/rasp
 
 **And the engine room** ([design](superpowers/specs/2026-12-25-engine-room-design.md)). Things outside the chip now move and push back, a watchdog can restart it, and its stack can fill up. The sheet shows the plan of a state machine, and the stack, which becomes a crash report.
 
-Next is the radio room. It needs data that arrives while the chip is busy, parts of the chip that move data by themselves, a bad connection to talk over, and a memory that lasts through a power cut.
+**And the radio room** ([design](superpowers/specs/2026-12-26-radio-room-design.md)). The chip can now listen, copy by itself, keep things in flash and lose its power. The sheet draws a list with marks where the variables point, the chart, the messages, and the flash. The commission runs the learner's program on two chips at once.
+
+Next is the watch room. It needs several jobs that take turns, a second core, a way to see which job is running when, and a battery that runs down.

@@ -1,3 +1,5 @@
+import type { Chip } from './chip';
+
 // What's outside the chip: things that listen to its pins, answer on its bus, or give it a voltage to measure. The chip knows only this much about them.
 
 export interface World {
@@ -15,6 +17,12 @@ export interface World {
   speed?: number;
   done?: number;
   trouble?: number;
+  /** Whether somebody is sending. */
+  onAir?: boolean;
+  /** What a recorder has drawn lately, from 0 to 255 each, and how many there have been altogether. */
+  chart?: { drawn: number[]; total: number };
+  /** Another chip out there, running the same program. */
+  other?: Chip | null;
   /** Where `speed` or `place` has been, for a graph. */
   past?: { at: number; value: number }[];
   /** Whether a gauge has just missed its cue, and whether there's foam in its way. */
@@ -29,14 +37,19 @@ export interface World {
   /** A thousandth of a second going by for things that move. The pins push them, and they push back. */
   move?(pins: Pins, now: number): void;
   /** A pin has just changed. `later` changes one from outside, so many microseconds from now. */
-  feel?(pin: number, level: number, later: (micros: number, pin: number, to: Held) => void): void;
+  feel?(pin: number, level: number, later: (micros: number, pin: number, to: Held) => void, at: number): void;
   /** Time going by out there. `held` is whether somebody is pressing, warming or blowing on something. */
   tick?(held: boolean, micros: number): void;
 }
 
 /** What something outside is holding a pin at, or null if it has let go. */
 export type Held = 0 | 1 | null;
-export interface Pins { level(pin: number): number; drive(pin: number, to: Held): void }
+export interface Pins {
+  level(pin: number): number;
+  drive(pin: number, to: Held): void;
+  /** The same, so many microseconds from now. */
+  later(micros: number, pin: number, to: Held): void;
+}
 
 /** One message on the bus, as a logic analyser would show it. */
 export interface Message { at: number; lasts: number; address: number; reads: boolean; answered: boolean; bytes: number[] }
@@ -51,10 +64,10 @@ export interface Printer {
 
 const LONGEST = 4000; // characters of paper it remembers
 
-/** A serial printer: it waits for the pin to fall, then looks at it eight times, at the speed it's set to. If that isn't the speed it's sent at, it prints whatever that makes. */
-export function createPrinter(pin: number, baud: number): Printer {
+/** Something that listens to a serial pin: it waits for the pin to fall, then looks at it eight times, at the speed it's set to. If that isn't the speed it's sent at, it hears whatever that makes. */
+export function createEar(baud: number, got: (byte: number) => void) {
   const bit = 1e6 / baud;
-  let changes: { at: number; level: number }[] = [], level = 1, began: number | null = null, bits = 0, byte = 0, text = '';
+  let changes: { at: number; level: number }[] = [], level = 1, began: number | null = null, bits = 0, byte = 0;
   function take(until: number) { // the changes up to a moment
     let i = 0;
     while (i < changes.length && changes[i]!.at <= until) level = changes[i++]!.level;
@@ -74,16 +87,18 @@ export function createPrinter(pin: number, baud: number): Printer {
       take(look);
       if (bits < 8) byte |= (level ? 1 : 0) << bits++;
       else {
-        text = (text + letter(byte)).slice(-LONGEST);
+        got(byte);
         began = null;
       }
     }
   }
-  return {
-    pin,
-    hear(at, to) { listen(at); changes.push({ at, level: to }); },
-    text(now) { listen(now); return text; },
-  };
+  return { hear(at: number, to: number) { listen(at); changes.push({ at, level: to }); }, listen };
+}
+/** A serial printer. If what it hears isn't letters, it prints it anyway. */
+export function createPrinter(pin: number, baud: number): Printer {
+  let text = '';
+  const ear = createEar(baud, byte => { text = (text + letter(byte)).slice(-LONGEST); });
+  return { pin, hear: ear.hear, text(now) { ear.listen(now); return text; } };
 }
 // Old printers had a picture for every byte, and most of them aren't letters. These are the ones that came with the first PCs.
 const LOW = ' \u263a\u263b\u2665\u2666\u2663\u2660\u2022\u25d8\u25cb\u25d9\u2642\u2640\u266a\u266b\u263c\u25ba\u25c4\u2195\u203c\u00b6\u00a7\u25ac\u21a8\u2191\u2193\u2192\u2190\u221f\u2194\u25b2\u25bc';
