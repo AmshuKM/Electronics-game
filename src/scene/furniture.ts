@@ -15,7 +15,9 @@ const tomato = () => paint('#d63f2b', { contrast: 0.03 }, 0.36), mustard = () =>
 
 export interface FairyLight { glass: MeshStandardMaterial; halo: Sprite }
 export interface Cat { body: Group; head: Group; tail: Group; open: Group; shut: Group }
-export interface Room { group: Group; shade: MeshStandardMaterial; lampBulb: Vector3; strand: FairyLight[]; cat: Cat; anchors: Record<'lamp' | 'lights' | 'torch' | 'train', Vector3> }
+/** Where the torch's light comes from, which way it points, and its glass, which glows. */
+export interface Torch { at: Vector3; from: Vector3; towards: Vector3; glass: MeshStandardMaterial }
+export interface Room { group: Group; shade: MeshStandardMaterial; lampBulb: Vector3; torch: Torch; strand: FairyLight[]; cat: Cat; anchors: Record<'lamp' | 'lights' | 'torch' | 'train', Vector3> }
 
 /** Puts a group somewhere, turned to face a way. */
 function set(parent: Object3D, x: number, y: number, z: number, turn = 0): Group {
@@ -39,8 +41,8 @@ export function buildRoom(): Room {
   pictures(group);
   plant(group);
   return {
-    group, shade, cat, strand: fairyLights(group), lampBulb: TABLE.clone().add(new Vector3(0.08, 1.15, 0)),
-    anchors: { lamp: TABLE.clone().add(new Vector3(0.08, 1.95, 0)), lights: new Vector3(WINDOW.x, WINDOW.y - 1.05, BACK + 0.4), torch, train: engine },
+    group, shade, torch, cat, strand: fairyLights(group), lampBulb: TABLE.clone().add(new Vector3(0.08, 1.15, 0)),
+    anchors: { lamp: TABLE.clone().add(new Vector3(0.08, 1.95, 0)), lights: new Vector3(WINDOW.x, WINDOW.y - 1.05, BACK + 0.4), torch: torch.at, train: engine },
   };
 }
 
@@ -210,8 +212,8 @@ function lamp(room: Group): MeshStandardMaterial {
   return linen;
 }
 
-/** The cabinet, with the radio and the torch on top. Returns where the torch is. */
-function cabinet(room: Group): Vector3 {
+/** The cabinet, with the radio and the torch on top. */
+function cabinet(room: Group): Torch {
   const c = set(room, -3.35, 0, 0.75, Math.PI / 2), doors = paint('#a9693a', { angle: 0, wobble: 0.1 });
   add(c, softBox(2.2, 0.95, 0.95, 0.06), wood(), 0, 0.72, 0);
   for (const x of [-0.5, 0.5]) { add(c, softBox(0.96, 0.74, 0.05, 0.02), doors, x, 0.72, 0.48); add(c, ball(0.05), brass, x * 0.25, 0.75, 0.54); }
@@ -225,15 +227,19 @@ function cabinet(room: Group): Vector3 {
   for (const x of [0.14, 0.4]) add(radio, rod(0.07, 0.07, 0.08), paint('#7a2417'), x, 0.22, 0.23).rotation.x = Math.PI / 2;
   add(radio, rod(0.012, 0.012, 1), steel, 0.42, 1.1, -0.1).rotation.z = -0.35;
 
-  const torch = set(c, 0.62, 1.31, 0.16, -0.5), along = Math.PI / 2;
+  // propped up on a book and pointing at the plant, so the leaves throw their shadow up the corner of the room
+  add(c, softBox(0.34, 0.15, 0.3, 0.02), teal(), 0.55, 1.27, 0.36).rotation.y = 0.5;
+  const torch = set(c, 0.42, 1.4, 0.42), along = Math.PI / 2, glass = new MeshStandardMaterial({ color: '#cfe0dc', roughness: 0.15, emissive: '#e4f1ff', emissiveIntensity: 0 });
+  torch.rotation.set(0, 0.32, 0.36);
   add(torch, rod(0.09, 0.09, 0.46), tomato(), -0.1, 0, 0).rotation.z = along;
   add(torch, rod(0.095, 0.095, 0.06), steel, -0.34, 0, 0).rotation.z = along;
   add(torch, rod(0.095, 0.15, 0.16), tomato(), 0.2, 0.02, 0).rotation.z = along;
   add(torch, rod(0.16, 0.16, 0.07), steel, 0.31, 0.02, 0).rotation.z = along;
-  add(torch, rod(0.135, 0.135, 0.02), paint('#cfe0dc', { contrast: 0.02 }, 0.15), 0.35, 0.02, 0).rotation.z = along;
+  add(torch, rod(0.135, 0.135, 0.02), glass, 0.35, 0.02, 0).rotation.z = along;
   add(torch, softBox(0.13, 0.05, 0.07, 0.015), mustard(), -0.06, 0.1, 0);
   c.updateWorldMatrix(true, true);
-  return torch.getWorldPosition(new Vector3());
+  const from = torch.localToWorld(new Vector3(0.4, 0.02, 0)), at = torch.getWorldPosition(new Vector3());
+  return { at, from, towards: torch.localToWorld(new Vector3(1.4, 0.02, 0)).sub(from), glass };
 }
 
 function shelf(room: Group) {
@@ -264,9 +270,12 @@ function pictures(room: Group) {
   }) }), 0, 0, 0.045);
 }
 
-/** It stands in the corner, where the torch will one day throw its shadow on the wall. */
+/** It stands in the corner, turned so that the torch throws a shadow of separate leaves. */
 function plant(room: Group) {
-  const p = set(room, -3.35, 0, -1.75), leaf = paint('#3f8a4c', { contrast: 0.09 });
+  const high = 0.8, stand = set(room, -3.35, 0, -1.95);
+  add(stand, rod(0.42, 0.42, 0.07, 32), wood(), 0, high - 0.035, 0);
+  for (let i = 0; i < 3; i++) add(set(stand, 0, 0, 0, i * 2.1), rod(0.04, 0.03, high), dark(), 0.27, high / 2 - 0.03, 0).rotation.z = 0.16;
+  const p = set(stand, 0, high, 0, 4.6), leaf = paint('#3f8a4c', { contrast: 0.09 });
   add(p, turned([[0, 0], [0.3, 0], [0.4, 0.6], [0.45, 0.62], [0.45, 0.7], [0.36, 0.7], [0.34, 0.6], [0, 0.6]]), cream());
   for (let i = 0; i < 13; i++) {
     const long = 0.55 + random() * 0.55, lean = 0.6 + random() * 0.7, g = set(p, 0, 0.6, 0, i * 2.4);

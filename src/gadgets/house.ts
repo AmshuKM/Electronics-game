@@ -3,14 +3,15 @@ import type { Gadget } from '../game/game';
 import type { Save } from '../save/record';
 import { lamp } from './lamp';
 import { lights } from './lights';
+import { torch } from './torch';
 
 export type ThingId = 'lamp' | 'lights' | 'torch' | 'train';
 export interface Thing { id: ThingId; name: string; many?: true; gadget?: Gadget }
 export const THINGS: Thing[] = [
   { id: 'lamp', name: lamp.name, gadget: lamp },
   { id: 'lights', name: lights.name, many: true, gadget: lights },
-  { id: 'torch', name: 'torch' }, // these two can't be opened yet
-  { id: 'train', name: 'toy train' },
+  { id: 'torch', name: torch.name, gadget: torch },
+  { id: 'train', name: 'toy train' }, // this one can't be opened yet
 ];
 
 const isFixed = (save: Save, thing: Thing) => !!save.gadgets[thing.id]?.fixed;
@@ -24,10 +25,10 @@ export function roomCard(save: Save, picked: ThingId | null): RoomCard {
   const named = (id: ThingId | null) => THINGS.find(t => t.id === id), next = named(suggested(save));
   const thing = named(picked);
   if (!thing) {
-    const works = THINGS.filter(t => isFixed(save, t)).length;
-    if (!next) return { title: 'Two things work again', body: 'The torch and the toy train are still being made.', buttons: [] };
+    const works = ['', 'One thing works again', 'Two things work again', 'Three things work again'][THINGS.filter(t => isFixed(save, t)).length];
+    if (!next) return { title: works!, body: 'The toy train is still being made.', buttons: [] };
     return {
-      ...(works ? { title: 'One thing works again', body: `Next, the ${next.name}.` }
+      ...(works ? { title: works, body: `Next, the ${next.name}.` }
         : { title: "The reading lamp won't turn on", body: 'Everything in this house has stopped working. Open something up, find out why, and it comes back to life.' }),
       buttons: [{ label: `Open the ${next.name}`, does: 'open', thing: next.id }],
     };

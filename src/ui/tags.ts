@@ -1,6 +1,7 @@
 // Real buttons that sit on the posts and parts, and on the things in the room, so everything works by keyboard, touch and screen reader.
 import { THINGS, type ThingId } from '../gadgets/house';
-import { showVolts, type Action, type Game } from '../game/game';
+import { lower } from '../gadgets/shared';
+import { showMilliamps, showVolts, type Action, type Game } from '../game/game';
 import { between, COLS, post, ROWS, type Placed, type PostId } from '../mat/board';
 import type { Spot } from '../scene/matView';
 import type { Stage } from '../scene/stage';
@@ -11,7 +12,7 @@ import { button } from './panel';
 const place = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number) as [number, number];
 const nameOf = (g: Game, p: PostId) => { const [r, c] = place(p); return g.gadget.labels[p] ? `Post ${g.gadget.labels[p]}` : `Post, row ${r + 1}, column ${c + 1}`; };
 
-interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLElement; move: HTMLButtonElement; placed: Placed }
+interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLElement; move: HTMLButtonElement; current: HTMLButtonElement; placed: Placed }
 /** Centred on a point, or with its near edge there: 1 puts it to the right, -1 to the left. */
 const setPlace = (el: HTMLElement, at: { x: number; y: number } | null, side = 0) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(${side * 50 - 50}%, -50%)`; };
 const long = (text: string) => { const s = document.createElement('span'); s.className = 'long'; s.textContent = text; return s; }; // dropped on small screens
@@ -33,12 +34,13 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     const main = button('', 'pill', () => tap({ part: id }));
     const move = button('Move', 'pill small move', () => { tools.hidden = !tools.hidden; });
     move.hidden = placed.part.kind !== 'switch';
-    tools.append(button('Lift off', 'pill small', () => send({ type: 'lift', id })), button('Turn round', 'pill small', () => send({ type: 'turn', id })));
+    const current = button('Read current', 'pill small', () => send({ type: 'current', id }));
+    tools.append(current, button('Lift off', 'pill small', () => send({ type: 'lift', id })), button('Turn round', 'pill small', () => send({ type: 'turn', id })));
     tools.hidden = true;
     tools.className = 'tools';
     root.append(main, move, tools);
     layer.append(root);
-    return { root, main, tools, move, placed };
+    return { root, main, tools, move, current, placed };
   }
 
   function show(g: Game, h: Hands) {
@@ -75,11 +77,12 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       const ends = `from ${nameOf(g, placed.a)} to ${nameOf(g, placed.b)}`;
       const told = part.kind === 'wire' && !!part.fault && g.did.has('blamed'), { red, black } = g.leads;
       const name = part.kind === 'switch' ? `Switch: ${part.on ? 'on' : 'off'}` : told ? 'Snapped' : part.name;
-      const reading = part.kind !== 'wire' && red && black && between(placed, red, black) && part.id in g.across ? `: ${showVolts(g.across[part.id]!)} V` : '';
+      const reading = g.through?.id === part.id ? `: ${showMilliamps(g.through.amps)} mA`
+        : part.kind !== 'wire' && red && black && between(placed, red, black) && part.id in g.across ? `: ${showVolts(g.across[part.id]!)} V` : '';
       tag.main.replaceChildren(...name.split(/(bulb | resistor| pack)/i).map((piece, i) => (i % 2 ? long(piece) : piece)), reading); // "6", "68 ohm" and "4.5 V" on small screens
-      tag.main.setAttribute('aria-label', `${told ? 'Snapped wire' : name}${reading}, ${ends}`);
-      const called = part.name[0]!.toLowerCase() + part.name.slice(1);
-      for (const b of [tag.move, ...tag.tools.querySelectorAll('button')]) b.setAttribute('aria-label', `${b.textContent} ${called}`);
+      tag.main.setAttribute('aria-label', `${told ? 'Snapped wire' : name}${reading}, ${part.kind === 'led' ? 'plus side first, ' : ''}${ends}`);
+      for (const b of [tag.move, ...tag.tools.querySelectorAll('button')]) b.setAttribute('aria-label', `${b.textContent} ${b === tag.current ? 'through ' : ''}${lower(part.name)}`);
+      tag.current.hidden = !g.gadget.amps || part.kind !== 'wire';
       tag.root.classList.toggle('spanned', !!reading);
       tag.root.classList.toggle('match', h.holding?.kind === part.kind);
       tag.root.classList.toggle('told', told);

@@ -1,5 +1,6 @@
 // The card that tells the story, the tray of parts, and everything along the top. In the room, only the card and some buttons.
 import type { RoomCard, ThingId } from '../gadgets/house';
+import { lower } from '../gadgets/shared';
 import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
 import { read, readouts, stepOf, type Action, type Game } from '../game/game';
 import type { Part } from '../mat/board';
@@ -96,7 +97,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     const tiles = [
       ...g.gadget.spares.map(s => ({ id: s.id, label: s.label, part: s.make(), take: s.make })),
       // "old:", because an original can share its id with the spare that replaces it
-      ...g.aside.map(p => ({ id: `old:${p.id}`, label: `Old ${p.name[0]!.toLowerCase()}${p.name.slice(1)}`, part: p, take: () => p })),
+      ...g.aside.map(p => ({ id: `old:${p.id}`, label: `Old ${lower(p.name)}`, part: p, take: () => p })),
     ];
     const key = [g.gadget.id, ...tiles.map(t => t.id + t.label)].join();
     if (key === trayShown) return;

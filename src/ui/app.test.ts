@@ -168,9 +168,10 @@ test('the leads are marked with signs, and the bulb between them shows its readi
   expect(find('Bulb 6')!.textContent).toBe('Bulb 6: 6.0 V'); expect(nameOf(find('Bulb 6')!)).toContain('6.0 V');
 });
 
-test('tapping the torch in the room says it is not ready', () => {
+test('tapping something in the room itself picks it, and the train says it is not ready', () => {
   const app = load();
-  app.click(0, 0); expect(title()).toBe("The torch isn't ready yet");
+  app.click(0, 0); expect(title()).toBe('The torch'); expect(find('Open it')).toBeDefined();
+  hit('Toy train'); expect(title()).toBe("The toy train isn't ready yet");
 });
 
 test('nothing from the mat can be reached from the room, or the other way round', () => {
@@ -183,7 +184,7 @@ test('both can be mended in either order', () => {
   hit('Fairy lights', 'Open them', 'New bulb', 'Bulb 6', 'Switch: off', 'Back to the room');
   expect(room).toEqual({ on: ['lights'], next: 'lamp' });
   hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
-  expect(room.next).toBeNull(); expect(title()).toBe('Two things work again');
+  expect(room.next).toBe('torch'); expect(title()).toBe('Two things work again');
 });
 
 test('the mat flips over to look at, and only on gadgets that flip', () => {
@@ -268,4 +269,39 @@ test('a saved time that is impossibly late does not lose the gadget on the next 
 test('pressing the fuse turns the mat back over, since the fuse is on the front', () => {
   hit('Fairy lights', 'Open them', 'New wire', 'Post, row 1, column 2', 'Post, row 1, column 3', 'Flip', 'Press the fuse');
   expect($('back-of-mat').hidden).toBe(true); expect(message()).toContain('It popped again');
+});
+
+// the torch
+
+const mendTorch = () => {
+  hit('Torch', 'Open it', '68 ohm resistor, from', 'Lift off', 'Put in the tray');
+  document.querySelector<HTMLElement>('[data-id="r68"]')!.click();
+  hit('Post, row 1, column 3', 'Post, row 1, column 4', 'New LED', 'LED, plus side first, from', 'Switch: off');
+};
+
+test('mending the torch turns it on in the room, where it can be switched off and on', () => {
+  mendTorch(); expect(title()).toBe('That fixed it. How did you know?');
+  hit('Back to the room'); expect(room).toEqual({ on: ['torch'], next: 'lamp' }); expect(saved().gadgets.torch!.fixed).toBe(true);
+  hit('Torch'); expect(title()).toBe('The torch works');
+  hit('Turn it off'); expect(room.on).toEqual([]); hit('Turn it on'); expect(room.on).toEqual(['torch']);
+});
+
+test('"Read current" lets the meter take the place of a wire, on the torch only', () => {
+  mendTorch();
+  hit('Wire, from Post, row 3, column 4', 'Read current');
+  expect(message()).toBe("20 mA through this wire. It's the same all the way round the loop.");
+  expect(nameOf(document.activeElement!)).toBe('Wire: 20 mA, from Post, row 3, column 4 to Post, row 3, column 3'); expect(document.activeElement!.parentElement!.classList.contains('spanned')).toBe(true);
+  hit('LED, plus side first, from'); expect(find('Read current')).toBeUndefined(); // only a wire can be stood in for
+  hit('Back to the room', 'Reading lamp', 'Open it', 'Wire, from'); expect(find('Lift off')).toBeDefined(); expect(find('Read current')).toBeUndefined();
+  hit('Back to the room', 'Fairy lights', 'Open them', 'Wire, from'); expect(find('Lift off')).toBeDefined(); expect(find('Read current')).toBeUndefined();
+});
+
+test('the torch has no numbers along the top', () => {
+  hit('Torch', 'Open it');
+  for (const id of ['volts', 'amps', 'watts']) expect($(id).closest('[hidden]'), id).not.toBeNull();
+});
+
+test('an LED keeps its capitals in the tray and on its buttons', () => {
+  hit('Torch', 'Open it', 'LED, plus side first, from'); expect(find('Lift off LED')).toBeDefined();
+  hit('Lift off LED'); expect(find('Old LED')).toBeDefined();
 });

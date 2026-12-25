@@ -1,9 +1,10 @@
 // The living room as a scene: dark until things are mended, then lit by what works. The stage draws it.
-import { DirectionalLight, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLight, Raycaster, Scene, SphereGeometry, SpotLight, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, DirectionalLight, DoubleSide, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLight, Raycaster, Scene, SphereGeometry, SpotLight, Vector2, Vector3 } from 'three';
 import type { ThingId } from '../gadgets/house';
 import { aim, onScreen, type Look, type Rect, type View } from './camera';
 import { buildRoom, WINDOW } from './furniture';
 import { glowSprite } from './models';
+import { canvasTexture, rod } from './paint';
 
 export interface RoomState { on: ThingId[]; next: ThingId | null }
 export interface RoomView {
@@ -16,10 +17,11 @@ export interface RoomView {
 const WHOLE: Look = { at: new Vector3(-0.25, 1.95, -0.1), yaw: 0.62, pitch: 0.44, halfWidth: 5.6, halfHeight: 3.7 };
 const FRAME = 1 / 30; // the room is never quite still, so its small movements are drawn at half speed to spare a phone's battery
 const { lerp } = MathUtils;
+const BEAM = 0.62, REACHES = 2.6; // how wide the torch's beam opens, as an angle to each side, and how far it can be seen in the air
 
 // where each label sits, how far a tap reaches, and how big its glow is
-const THINGS: Record<ThingId, { up: number; side?: number; reach: number; glow: number }> = {
-  lamp: { up: 0.22, reach: 0.95, glow: 3.4 }, lights: { up: 0, side: -0.75, reach: 1.3, glow: 4.6 }, torch: { up: 0.42, reach: 0.42, glow: 1.6 }, train: { up: 0.5, reach: 0.55, glow: 2 },
+const THINGS: Record<ThingId, { up: number; reach: number; glow: number }> = {
+  lamp: { up: 0.22, reach: 0.95, glow: 3.4 }, lights: { up: 1.6, reach: 1.3, glow: 4.6 }, torch: { up: 0.42, reach: 0.42, glow: 1.6 }, train: { up: 0.5, reach: 0.55, glow: 2 },
 };
 const IDS = Object.keys(THINGS) as ThingId[];
 
@@ -47,6 +49,25 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
   twinkle.position.set(WINDOW.x, WINDOW.y + 0.5, -1.7);
   scene.add(sky, fill, moon, moon.target, lamplight, bounce, twinkle);
 
+  // the torch: a light that throws shadows, and the beam you can see on its way there
+  const { from, towards: way, glass: lens } = room.torch, beam = new SpotLight('#dcebff', 0, 0, BEAM, 0.45, 1.2), flare = glowSprite();
+  beam.position.copy(from);
+  beam.target.position.copy(from).add(way);
+  beam.castShadow = true;
+  beam.shadow.mapSize.set(1024, 1024);
+  beam.shadow.bias = -0.002;
+  beam.shadow.radius = 3;
+  beam.shadow.camera.near = 0.1;
+  const haze = new Mesh(rod(Math.tan(BEAM * 0.8) * REACHES, 0.13, REACHES, 40).translate(0, REACHES / 2, 0), new MeshBasicMaterial({
+    color: '#cfe3ff', transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+    map: canvasTexture(4, 64, g => { const fade = g.createLinearGradient(0, 0, 0, 64); fade.addColorStop(0, '#000'); fade.addColorStop(1, '#fff'); g.fillStyle = fade; g.fillRect(0, 0, 4, 64); }),
+  }));
+  haze.position.copy(from);
+  haze.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), way.clone().normalize());
+  flare.position.copy(from);
+  flare.material.color.set('#c4dcff');
+  scene.add(beam, beam.target, haze, flare);
+
   const glow = glowSprite(); // draws the eye to the suggested next thing, even through the armchair
   glow.material.depthTest = false;
   glow.renderOrder = 1;
@@ -62,7 +83,7 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
   });
 
   let state: RoomState = { on: [], next: null }, near = 0, by: ThingId = 'lamp', time = 0, saved = 0, first = true, changing = true;
-  let lamp = 0, lights = 0, awake = 0, beckon = 0;
+  let lamp = 0, lights = 0, torch = 0, awake = 0, beckon = 0;
 
   function tick(dt: number): ReturnType<View['tick']> {
     if (!calm) time += dt;
@@ -70,12 +91,13 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
     if (calm ? !changing : !changing && saved < FRAME) return 'still';
     const passed = saved, ease = (speed: number) => (calm || first ? 1 : 1 - Math.exp(-passed * speed)), towards = (now: number, goal: number, speed: number) => (Math.abs(goal - now) < 0.002 ? goal : now + (goal - now) * ease(speed));
     saved = 0;
-    const lampOn = +state.on.includes('lamp'), lightsOn = +state.on.includes('lights');
+    const lampOn = +state.on.includes('lamp'), lightsOn = +state.on.includes('lights'), torchOn = +state.on.includes('torch');
     lamp = towards(lamp, lampOn, lamp < lampOn ? 4 : 9);
     lights = towards(lights, lightsOn, 4);
+    torch = towards(torch, torchOn, 12);
     awake = towards(awake, lampOn, 3);
     beckon = towards(beckon, state.next ? 1 : 0, 4);
-    const settled = lamp === lampOn && lights === lightsOn && awake === lampOn && beckon === +!!state.next;
+    const settled = lamp === lampOn && lights === lightsOn && torch === torchOn && awake === lampOn && beckon === +!!state.next;
     changing = !settled;
     first = false;
 
@@ -83,6 +105,12 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
     lamplight.intensity = lamp * 17;
     bounce.intensity = lamp * 15;
     twinkle.intensity = lights * 3.2;
+    beam.intensity = torch * 60;
+    lens.emissiveIntensity = torch * 4;
+    haze.material.opacity = torch * 0.28;
+    haze.visible = torch > 0;
+    flare.material.opacity = torch * 0.9;
+    flare.scale.setScalar(torch * 0.9);
     sky.intensity = 0.95 + lamp * 0.5 + lights * 0.12;
     fill.intensity = 0.6 + lamp * 0.35;
     moon.intensity = 430 * (1 - lamp * 0.55);
@@ -126,9 +154,9 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
     towards(thing) { by = thing; },
     approach(to) { near = to; },
     where(thing) {
-      const { up, side = 0 } = THINGS[thing];
       v.copy(anchors[thing]);
-      return onScreen(v.set(v.x + side, v.y + up, v.z), camera);
+      v.y += THINGS[thing].up;
+      return onScreen(v, camera);
     },
     pick(x, y) {
       ray.setFromCamera(pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
