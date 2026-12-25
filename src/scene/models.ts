@@ -3,7 +3,7 @@ import {
   AdditiveBlending, BoxGeometry, ConeGeometry, Group, MeshStandardMaterial, Object3D, PlaneGeometry, Sprite, SpriteMaterial,
   type CanvasTexture, type Curve, type Vector3,
 } from 'three';
-import type { Part } from '../mat/board';
+import { isBlown, type Part } from '../mat/board';
 import { add, ball, brass, canvasTexture, copper, darkWire, glowTexture, paint, random, redWire, rod, softBox, steel, strokes, through, tube, turned } from './paint';
 
 export const REACH = 1.05; // the distance between neighbouring posts
@@ -14,7 +14,7 @@ export interface Model {
   /** The way current takes from a to b, for the dots. */
   path: Curve<Vector3>;
   lever?: Object3D;
-  /** 0 is dark, 1 is full power. */
+  /** 0 is dark, 1 is as bright as it's made to be. */
   glow?: (power: number) => void;
 }
 export interface WireShape { length: number; bow: number; snapped: boolean }
@@ -28,7 +28,7 @@ export function modelFor(part: Part, wire: WireShape): Model {
   switch (part.kind) {
     case 'pack': return pack(part.volts);
     case 'switch': return rocker();
-    case 'bulb': return bulb();
+    case 'bulb': return bulb(part.volts < 3, isBlown(part));
     case 'wire': return wireModel(wire);
   }
 }
@@ -72,29 +72,35 @@ function rocker(): Model {
 }
 
 let glowMap: CanvasTexture | undefined;
-function bulb(): Model {
-  const group = new Group();
-  const base = add(group, turned([[0, 0], [0.27, 0], [0.28, 0.04], [0.21, 0.16], [0.16, 0.17], [0, 0.17]]), cream());
-  const collar = add(group, rod(0.13, 0.13, 0.13), brass, 0, 0.21, 0);
-  const glassPaint = new MeshStandardMaterial({ color: '#fff6e0', transparent: true, opacity: 0.32, roughness: 0.08, emissive: '#ffb24d', emissiveIntensity: 0, depthWrite: false });
-  const glass = add(group, turned([[0.1, 0.27], [0.12, 0.33], [0.23, 0.48], [0.25, 0.61], [0.2, 0.75], [0.1, 0.83], [0, 0.85]]), glassPaint);
+export const glowSprite = () => new Sprite(new SpriteMaterial({ map: (glowMap ??= glowTexture()), transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0 }));
+
+/** A fairy light is the same bulb, but small. One that has blown is dark and smoky, with its filament gone. */
+function bulb(small: boolean, blown: boolean): Model {
+  const group = new Group(), body = new Group(), size = small ? 0.72 : 1;
+  body.scale.setScalar(size);
+  group.add(body);
+  add(body, turned([[0, 0], [0.27, 0], [0.28, 0.04], [0.21, 0.16], [0.16, 0.17], [0, 0.17]]), cream());
+  add(body, rod(0.13, 0.13, 0.13), brass, 0, 0.21, 0);
+  const glassPaint = new MeshStandardMaterial({
+    color: blown ? '#2a2320' : '#fff6e0', transparent: true, opacity: blown ? 0.78 : 0.32, roughness: blown ? 0.6 : 0.08, emissive: '#ffb24d', emissiveIntensity: 0, depthWrite: false,
+  });
+  add(body, turned([[0.1, 0.27], [0.12, 0.33], [0.23, 0.48], [0.25, 0.61], [0.2, 0.75], [0.1, 0.83], [0, 0.85]]), glassPaint);
   const hot = new MeshStandardMaterial({ color: '#6b5544', emissive: '#ffcf7a', emissiveIntensity: 0, roughness: 0.5 });
-  for (const s of [-1, 1]) add(group, tube(through([s * 0.05, 0.27, 0], [s * 0.08, 0.45, 0], [s * 0.1, 0.57, 0]), 0.008, 8), hot);
-  add(group, tube(through([-0.1, 0.57, 0], [-0.06, 0.62, 0.02], [-0.03, 0.56, -0.02], [0.01, 0.62, 0.02], [0.05, 0.56, -0.02], [0.1, 0.57, 0]), 0.014), hot);
-  // the bulb is the light, so nothing in it should shade the mat
-  for (const m of [base, collar, glass, ...group.children]) m.castShadow = false;
-  const halo = new Sprite(new SpriteMaterial({ map: (glowMap ??= glowTexture()), transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0 }));
-  halo.position.y = 0.58;
+  for (const s of [-1, 1]) add(body, tube(through([s * 0.05, 0.27, 0], [s * 0.08, 0.45, 0], [s * 0.1, 0.57, 0]), 0.008, 8), hot);
+  if (!blown) add(body, tube(through([-0.1, 0.57, 0], [-0.06, 0.62, 0.02], [-0.03, 0.56, -0.02], [0.01, 0.62, 0.02], [0.05, 0.56, -0.02], [0.1, 0.57, 0]), 0.014), hot);
+  for (const m of body.children) m.castShadow = false; // the bulb is the light, so nothing in it should shade the mat
+  const halo = glowSprite();
+  halo.position.y = 0.58 * size;
   group.add(halo);
-  lead(group, -1, 0.24, 0.1);
-  lead(group, 1, 0.24, 0.1, darkWire);
+  lead(group, -1, 0.24 * size, 0.1);
+  lead(group, 1, 0.24 * size, 0.1, darkWire);
   return {
     group, path: straight(0.1),
     glow: power => {
       hot.emissiveIntensity = power * 9;
       glassPaint.emissiveIntensity = power * 0.7;
       halo.material.opacity = Math.min(1, Math.sqrt(power) * 0.6);
-      halo.scale.setScalar(1.4 + power * 1.3);
+      halo.scale.setScalar((1.4 + power * 1.3) * size ** 2);
     },
   };
 }
@@ -140,7 +146,7 @@ export function fuseModel(): { group: Group; popped(is: boolean): void } {
 
 const SEGMENTS: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g' };
 
-export function meterModel(): { group: Group; show(text: string): void } {
+export function meterModel(): { group: Group; show(text: string, unit: 'V' | 'ohm' | ''): void } {
   const group = new Group();
   add(group, softBox(1.2, 1.75, 0.3, 0.09, 0.18), mustard(), 0, 0.13, 0).rotation.x = -Math.PI / 2;
   add(group, rod(0.24, 0.26, 0.09, 32), charcoal(), 0, 0.32, 0.36);
@@ -149,11 +155,19 @@ export function meterModel(): { group: Group; show(text: string): void } {
   const panel = add(group, new PlaneGeometry(0.98, 0.45), new MeshStandardMaterial({ map: screen, roughness: 0.35, emissive: '#fff', emissiveMap: screen, emissiveIntensity: 0.4 }), 0, 0.286, -0.46);
   panel.rotation.x = -Math.PI / 2;
   panel.castShadow = false;
-  const show = (text: string) => {
+  const show = (text: string, unit: 'V' | 'ohm' | '') => {
     const g = (screen.image as HTMLCanvasElement).getContext('2d')!;
     g.fillStyle = '#c5d3b0';
     g.fillRect(0, 0, 256, 112);
     g.fillStyle = '#1c2a22';
+    screen.needsUpdate = true;
+    if (/[a-z]/.test(text)) { // words, not digits
+      g.font = '700 56px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(text, 128, 76);
+      g.textAlign = 'start';
+      return;
+    }
     const digits = text.replace('.', '').length, w = digits > 3 ? 34 : 44, h = 76, y = 18, t = 9, gap = digits > 3 ? 11 : 16;
     let x = Math.max(8, 198 - digits * (w + gap)); // right up against the V, however long the number is
     for (const ch of text) {
@@ -166,20 +180,19 @@ export function meterModel(): { group: Group; show(text: string): void } {
       x += w + gap;
     }
     g.font = '700 32px sans-serif';
-    g.fillText('V', 208, 92);
-    screen.needsUpdate = true;
+    g.fillText({ V: 'V', ohm: '\u03a9', '': '' }[unit], 208, 92);
   };
-  show('--');
+  show('--', '');
   return { group, show };
 }
 
-/** The meter's red probe. Its tip is at the origin; `tail` is where the lead joins. */
-export function probeModel(): { group: Group; tail: Object3D } {
+/** One of the meter's probes. Its tip is at the origin; `tail` is where the lead joins. */
+export function probeModel(paint: MeshStandardMaterial): { group: Group; tail: Object3D } {
   const group = new Group(), leaning = new Group(), tail = new Object3D();
   leaning.rotation.set(-0.5, 0, -0.6);
   add(leaning, new ConeGeometry(0.028, 0.26, 12), steel, 0, 0.13, 0).rotation.x = Math.PI;
-  add(leaning, rod(0.1, 0.1, 0.05), redWire, 0, 0.3, 0);
-  add(leaning, rod(0.07, 0.05, 0.7), redWire, 0, 0.62, 0);
+  add(leaning, rod(0.1, 0.1, 0.05), paint, 0, 0.3, 0);
+  add(leaning, rod(0.07, 0.05, 0.7), paint, 0, 0.62, 0);
   tail.position.y = 0.97;
   leaning.add(tail);
   group.add(leaning);

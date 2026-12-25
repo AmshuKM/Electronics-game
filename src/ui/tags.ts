@@ -1,7 +1,8 @@
 // Real buttons that sit on the posts and parts, so the mat works by keyboard, touch and screen reader.
 import { showVolts, type Action, type Game } from '../game/game';
 import { COLS, post, ROWS, type Placed, type PostId } from '../mat/board';
-import type { MatView, Spot } from '../scene/matView';
+import type { Spot } from '../scene/matView';
+import type { Stage } from '../scene/stage';
 import type { Hands } from './hands';
 import { button } from './panel';
 
@@ -10,8 +11,8 @@ const nameOf = (g: Game, p: PostId) => { const [r, c] = place(p); return g.gadge
 
 interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLElement; move: HTMLButtonElement; placed: Placed }
 
-export function createTags(view: MatView, tap: (spot: Spot) => void, send: (a: Action) => void) {
-  const layer = document.getElementById('tags')!;
+export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Action) => void) {
+  const layer = document.getElementById('tags')!, view = stage.mat;
   const posts = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS)).map(p => {
     const main = button('', 'post', () => tap({ post: p })), pill = document.createElement('span');
     pill.className = 'pill';
@@ -98,7 +99,7 @@ export function createTags(view: MatView, tap: (spot: Spot) => void, send: (a: A
     }
   }
   const move = (el: HTMLElement, at: { x: number; y: number } | null) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`; };
-  view.onFrame(follow);
+  stage.onFrame(follow);
 
   return { show };
 }

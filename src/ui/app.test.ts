@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test } from 'vitest';
 import page from '../../index.html?raw';
-import type { MatView } from '../scene/matView';
+import type { Stage } from '../scene/stage';
 import { createApp } from './app';
 
-const view: MatView = { show() {}, frame() {}, where: () => ({ x: 0, y: 0 }), pick: () => null, onFrame() {} };
+const stage: Stage = {
+  mat: { show() {}, where: () => ({ x: 0, y: 0 }), pick: () => null }, room: { show() {}, where: () => ({ x: 0, y: 0 }), pick: () => null },
+  moving: false, go() {}, frame() {}, onFrame() {},
+};
 const $ = (id: string) => document.getElementById(id)!;
 const nameOf = (b: Element) => b.getAttribute('aria-label') ?? b.textContent!.trim();
 const hit = (name: string) => {
@@ -17,7 +20,7 @@ const focused = () => nameOf(document.activeElement!);
 
 beforeEach(() => {
   document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, '');
-  createApp(view, { on: false, play() {} });
+  createApp(stage, { on: false, play() {} });
 });
 
 test('"Stuck?" leaves the part in hand', () => {

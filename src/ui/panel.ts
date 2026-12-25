@@ -1,7 +1,7 @@
 // The card that tells the story, the tray of parts, and the readouts along the top.
 import { read, readouts, stepOf, type Action, type Game } from '../game/game';
 import type { Part } from '../mat/board';
-import type { Rect } from '../scene/matView';
+import type { Rect } from '../scene/camera';
 import type { Hands } from './hands';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;

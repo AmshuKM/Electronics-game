@@ -1,44 +1,36 @@
-// Draws a game: the mat, its parts, the meter, and current on the move.
+// The mat as a scene: its parts, the meter and its leads, and current on the move. The stage draws it.
 import {
-  ACESFilmicToneMapping, Color, ConeGeometry, DirectionalLight, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, Object3D,
-  PerspectiveCamera, PlaneGeometry, PointLight, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderer,
+  Color, ConeGeometry, DirectionalLight, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, Object3D,
+  PerspectiveCamera, PlaneGeometry, PointLight, Raycaster, Scene, SpotLight, Vector2, Vector3,
 } from 'three';
-import { showVolts, type Game } from '../game/game';
-import { COLS, crossesFromA, post, ROWS, type Placed, type PostId } from '../mat/board';
+import { meterShows, type Gadget, type Game } from '../game/game';
+import { COLS, crossesFromA, isBlown, post, ROWS, type Placed, type PostId } from '../mat/board';
+import { aim, onScreen, type Rect, type View } from './camera';
 import { fuseModel, matModel, meterModel, modelFor, postModel, probeModel, REACH, type Model } from './models';
 import { ball, canvasTexture, darkWire, redWire, through, tube } from './paint';
 
-export type Spot = { post: PostId } | { part: string } | { fuse: true };
-export interface Rect { x: number; y: number; width: number; height: number }
+export type Spot = { post: PostId } | { part: string } | { fuse: true } | { meter: true };
 export interface MatView {
   show(game: Game): void;
-  /** Fits the mat into this part of the window. */
-  frame(free: Rect): void;
   /** Where something is, in window pixels. */
   where(spot: Spot): { x: number; y: number } | null;
   pick(x: number, y: number): Spot | null;
-  /** Runs after each drawn frame. */
-  onFrame(fn: () => void): void;
 }
 
 const WIDTH = 7.2, DEPTH = 4.75, PITCH = 1.02;
-const FULL_POWER = 0.6; // watts that count as a brightly lit bulb
-const MAX_DOTS = 160, DOT_GAP = 0.27, ARROW_GAP = 0.7, DOT_SPEED = 16;
+const MAX_DOTS = 320, DOT_GAP = 0.27, ARROW_GAP = 0.7, DOT_SPEED = 16;
 const at = (p: PostId): Vector3 => {
   const [row = 0, col = 0] = (p.match(/\d+/g) ?? []).map(Number);
   return new Vector3((col - 2) * REACH - 0.9, 0, (row - 1.5) * REACH - 0.2);
 };
 const POSTS = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
-const METER = new Vector3(2.65, 0, -0.35), FUSE = new Vector3(-0.9, 0, 2.0);
+const CENTRE = new Vector3(), METER = new Vector3(2.65, 0, -0.35), FUSE = new Vector3(-0.9, 0, 2.0);
 
 interface Shown { key: string; placed: Placed; model: Model; amps: number; power: number; glow: number; drop: number }
+/** A meter lead: the probe on its end, where that's going, and the wire back to the meter. */
+interface Lead { probe: ReturnType<typeof probeModel>; wire: Mesh; rest: Vector3; tip: Vector3; goal: Vector3; from: string; side: number }
 
-/** Throws if the browser has no WebGL. */
-export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.toneMapping = ACESFilmicToneMapping;
+export function createMatView(calm: boolean): MatView & View {
   const scene = new Scene(), camera = new PerspectiveCamera(26, 1, 0.5, 60);
 
   scene.add(matModel(WIDTH, DEPTH));
@@ -55,13 +47,21 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
   shade.position.set(0, -0.4, 0.35);
   scene.add(shade);
   for (const p of POSTS) { const m = postModel(); m.position.copy(at(p)); scene.add(m); }
-  const fuse = fuseModel(), meter = meterModel(), probe = probeModel(), parts = new Group();
+  const fuse = fuseModel(), meter = meterModel(), parts = new Group();
   fuse.group.position.copy(FUSE);
   meter.group.position.copy(METER);
-  scene.add(fuse.group, meter.group, probe.group, parts);
-  const redLead = new Mesh(undefined, redWire), blackLead = new Mesh(undefined, darkWire);
-  redLead.castShadow = blackLead.castShadow = true;
-  scene.add(redLead, blackLead);
+  scene.add(fuse.group, meter.group, parts);
+
+  function lead(paint: typeof redWire, side: number): Lead {
+    const probe = probeModel(paint), wire = new Mesh(undefined, paint), rest = METER.clone().add(new Vector3(side * 0.35, 0.02, 1.62));
+    wire.castShadow = true;
+    scene.add(probe.group, wire);
+    return { probe, wire, rest, tip: rest.clone(), goal: rest.clone(), from: '', side };
+  }
+  const red = lead(redWire, -1), black = lead(darkWire, 1);
+  const clip = new Mesh(undefined, darkWire); // the black lead when it's fixed to the battery
+  clip.castShadow = true;
+  scene.add(clip);
 
   const sky = new HemisphereLight('#cfe6ea', '#4a4036', 1.15), fill = new DirectionalLight('#bcd8e6', 0.7);
   fill.position.set(4, 7, 6);
@@ -84,25 +84,34 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
   scene.add(marks);
 
   const shown = new Map<string, Shown>();
-  const rest = METER.clone().add(new Vector3(-0.35, 0.02, 1.62));
-  const tip = rest.clone(), goal = rest.clone(), mark = new Object3D(), up = new Vector3(0, 1, 0), v = new Vector3();
-  const listeners: (() => void)[] = [];
-  let free: Rect | null = null, aim: Rect | null = null, sized = '', flow = 0, last = performance.now(), settled = false, leadFrom = '';
-  const wake = () => { settled = false; };
+  const mark = new Object3D(), up = new Vector3(0, 1, 0), v = new Vector3();
+  let flow = 0, settled = false, gadget: Gadget | null = null, warmth = 0, warmed = 0; // warmth: how much the gadget lights the mat
+
+  function remove(s: Shown) {
+    parts.remove(s.model.group);
+    s.model.group.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); });
+  }
 
   function show(game: Game) {
-    wake();
+    settled = false;
+    if (game.gadget.id !== gadget?.id) { // a different gadget: clear the mat rather than turning one into the other
+      for (const s of shown.values()) remove(s);
+      shown.clear();
+      for (const l of [red, black]) l.tip.copy(l.rest);
+    }
+    gadget = game.gadget;
+    warmth = gadget.warmth(game);
     const seen = new Set<string>(), opening = shown.size === 0;
     for (const placed of game.board.placed) {
       const { part, a, b } = placed, id = part.id;
       const crowded = part.kind === 'wire' && game.board.placed.some(p => p.part.kind !== 'wire' && [p.a, p.b].sort().join() === [a, b].sort().join());
-      const snapped = !!part.fault && game.did.has('blamed');
-      const key = JSON.stringify([part.kind, part.kind === 'pack' ? part.volts : 0, a, b, crowded, snapped]);
+      const snapped = part.kind === 'wire' && !!part.fault && game.did.has('blamed'), blown = isBlown(part);
+      const key = JSON.stringify([part.kind, part.kind === 'pack' ? part.volts : 0, a, b, crowded, snapped, blown]);
       seen.add(id);
       let s = shown.get(id);
       if (s?.key !== key) {
         const isNew = !s;
-        if (s) parts.remove(s.model.group);
+        if (s) remove(s);
         const from = at(a), to = at(b);
         const model = modelFor(part, { length: from.distanceTo(to), bow: bowOf(from, to, crowded), snapped });
         model.group.position.lerpVectors(from, to, 0.5);
@@ -113,20 +122,24 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
       }
       s.placed = placed;
       s.amps = game.reading?.amps(id) ?? 0;
-      s.power = part.kind === 'bulb' ? Math.min(1.4, (s.amps ** 2 * part.ohms) / FULL_POWER) : 0;
+      s.power = part.kind === 'bulb' ? Math.min(1.8, (s.amps ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)) : 0; // 1 is as bright as it's made to be
     }
-    for (const [id, s] of shown) if (!seen.has(id)) { parts.remove(s.model.group); shown.delete(id); }
+    for (const [id, s] of shown) if (!seen.has(id)) { remove(s); shown.delete(id); }
 
     fuse.popped(game.board.fuse === 'popped');
-    meter.show(game.probe ? showVolts(game.shown[game.probe]!) : '--');
-    goal.copy(game.probe ? at(game.probe).setY(0.21) : rest);
+    const { text, unit } = meterShows(game);
+    meter.show(text, unit);
+    const two = game.gadget.meter === 'two leads', onto = (p: PostId | null, l: Lead) => { if (p) l.goal.copy(at(p)).setY(0.21); else l.goal.copy(l.rest); };
+    onto(game.leads.red ?? game.probe, red);
+    onto(game.leads.black, black);
+    black.probe.group.visible = black.wire.visible = two;
 
     const pack = game.board.placed.find(p => p.part.kind === 'pack');
-    blackLead.visible = !!pack;
-    if (pack) {
+    clip.visible = !!pack && !two;
+    if (pack && !two) {
       const end = at(pack.b).setY(0.17);
-      blackLead.geometry.dispose();
-      blackLead.geometry = tube(through([METER.x - 0.3, 0.12, METER.z + 0.88], [METER.x - 0.75, 0.05, 1.72], [0.2, 0.04, 1.72], [end.x + 0.9, 0.05, 1.7], [end.x + 0.2, 0.12, (end.z + 1.7) / 2], [end.x, end.y, end.z]), 0.028, 60);
+      clip.geometry.dispose();
+      clip.geometry = tube(through([METER.x - 0.3, 0.12, METER.z + 0.88], [METER.x - 0.75, 0.05, 1.72], [0.2, 0.04, 1.72], [end.x + 0.9, 0.05, 1.7], [end.x + 0.2, 0.12, (end.z + 1.7) / 2], [end.x, end.y, end.z]), 0.028, 60);
     }
   }
 
@@ -138,30 +151,13 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
     return (to.x >= from.x ? 1 : -1) * towards * 0.5;
   }
 
-  function frame(rect: Rect) {
-    const size = `${innerWidth}x${innerHeight}`;
-    aim = rect;
-    if (!free || calm || size !== sized) {
-      sized = size;
-      renderer.setSize(innerWidth, innerHeight, false);
-      camera.aspect = innerWidth / innerHeight;
-      point((free = rect));
-    }
-    wake();
-  }
-
-  function point(rect: Rect) {
-    const t = Math.tan((camera.fov * Math.PI) / 360), halfWidth = WIDTH / 2 + 0.45, halfHeight = (DEPTH / 2 + 0.3) * Math.sin(PITCH) + 0.3;
-    const distance = Math.max((halfWidth * innerHeight) / (rect.width * t), (halfHeight * innerHeight) / (rect.height * t)) + 1.2;
-    camera.position.set(0, Math.sin(PITCH) * distance, Math.cos(PITCH) * distance);
-    camera.lookAt(0, 0, 0);
-    camera.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - (rect.x + rect.width / 2), innerHeight / 2 - (rect.y + rect.height / 2), innerWidth, innerHeight);
-    camera.updateMatrixWorld();
-  }
+  const point = (free: Rect) =>
+    aim(camera, free, { at: CENTRE, yaw: 0, pitch: PITCH, halfWidth: WIDTH / 2 + 0.45, halfHeight: (DEPTH / 2 + 0.3) * Math.sin(PITCH) + 0.3 }, 1.2);
 
   function where(spot: Spot) {
     if ('post' in spot) v.copy(at(spot.post)).setY(0.14);
     else if ('fuse' in spot) v.copy(FUSE).setY(0.2);
+    else if ('meter' in spot) v.copy(METER).setY(0.3);
     else {
       const s = shown.get(spot.part);
       if (!s) return null;
@@ -169,8 +165,7 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
       s.model.group.updateMatrixWorld();
       s.model.group.localToWorld(v);
     }
-    v.project(camera);
-    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
+    return onScreen(v, camera);
   }
 
   const ray = new Raycaster(), pointer = new Vector2();
@@ -182,6 +177,7 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
     if (near({ fuse: true }) < 30) return { fuse: true };
     pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
     ray.setFromCamera(pointer, camera);
+    if (ray.intersectObject(meter.group, true).length) return { meter: true };
     let hit: Object3D | null = ray.intersectObject(parts, true)[0]?.object ?? null;
     while (hit && hit.parent !== parts) hit = hit.parent;
     for (const [id, s] of shown) if (s.model.group === hit) return { part: id };
@@ -212,22 +208,15 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
   }
 
   const warm = new Color('#ffd9a0'), cool = new Color('#cfe6ea');
-  function draw(now: number) {
-    requestAnimationFrame(draw);
-    const dt = Math.min(0.05, (now - last) / 1000), ease = (speed: number) => (calm ? 1 : 1 - Math.exp(-dt * speed));
-    last = now;
+  function tick(dt: number): ReturnType<View['tick']> {
+    const ease = (speed: number) => (calm ? 1 : 1 - Math.exp(-dt * speed)), wasSettled = settled;
     const flowing = !calm && [...shown.values()].some(s => Math.abs(s.amps) >= 0.0005);
-    if (!free || (settled && !flowing)) return; // nothing is changing, so don't drain a phone's battery
-    settled = tip.distanceTo(goal) < 0.002;
-    if (aim && aim !== free) {
-      const from = free, to = aim, k = ease(9), part = (n: keyof Rect) => from[n] + (to[n] - from[n]) * k;
-      const there = (['x', 'y', 'width', 'height'] as const).every(n => Math.abs(to[n] - from[n]) < 0.5);
-      point((free = there ? to : { x: part('x'), y: part('y'), width: part('width'), height: part('height') }));
-      if (!there) settled = false;
-    }
+    if (settled && !flowing) return 'still';
+    settled = [red, black].every(l => l.tip.distanceTo(l.goal) < 0.002);
 
     flow += dt * DOT_SPEED;
-    let brightest: Shown | null = null;
+    let shining = 0;
+    v.set(0, 0, 0);
     for (const s of shown.values()) {
       s.drop = Math.max(0, s.drop - dt / 0.35);
       s.model.group.position.y = s.drop ** 2 * 1.3;
@@ -237,32 +226,36 @@ export function createMatView(canvas: HTMLCanvasElement, calm: boolean): MatView
       if (!s.model.glow) continue;
       s.glow += (s.power - s.glow) * ease(s.power > s.glow ? 5 : 10);
       s.model.glow(s.glow);
-      if (!brightest || s.glow > brightest.glow) brightest = s;
+      shining += s.glow;
+      v.addScaledVector(s.model.group.position, s.glow);
     }
-    const glow = brightest?.glow ?? 0;
-    if (brightest) lamplight.position.copy(brightest.model.group.position).setY(0.62);
-    lamplight.intensity = glow * 3.4;
-    sky.color.lerpColors(cool, warm, Math.min(1, glow));
-    sky.intensity = 1.15 + glow * 0.5;
+    // one light stands in for all the bulbs, from the middle of the ones that are lit
+    if (Math.abs(warmth - warmed) > 0.002) settled = false;
+    warmed += (warmth - warmed) * ease(warmth > warmed ? 5 : 10);
+    if (shining > 0.001) lamplight.position.copy(v.divideScalar(shining)).setY(0.62);
+    lamplight.intensity = warmed * 3.4;
+    sky.color.lerpColors(cool, warm, warmed);
+    sky.intensity = 1.15 + warmed * 0.5;
 
-    tip.lerp(goal, ease(11));
-    probe.group.position.copy(tip);
-    const from = tip.toArray().map(n => n.toFixed(2)).join();
-    if (from !== leadFrom) {
-      leadFrom = from;
-      probe.group.updateMatrixWorld();
-      const e = probe.tail.getWorldPosition(new Vector3());
-      redLead.geometry.dispose();
-      redLead.geometry = tube(through([METER.x - 0.55, 0.12, METER.z + 0.55], [METER.x - 0.85, 0.08, METER.z + 0.75], [(METER.x - 0.85 + e.x) / 2, 0.45, (METER.z + 0.9 + e.z) / 2], [e.x, e.y, e.z]), 0.028, 40);
-    }
+    for (const l of [red, black]) follow(l, ease(11));
     placeMarks();
-    scene.updateMatrixWorld();
-    renderer.render(scene, camera);
-    for (const fn of listeners) fn();
+    return wasSettled ? 'lively' : 'moving';
   }
-  requestAnimationFrame(draw);
 
-  return { show, frame, where, pick, onFrame: fn => { listeners.push(fn); } };
+  /** Moves a probe towards its post, and hangs its wire between the probe and the meter. */
+  function follow(l: Lead, k: number) {
+    l.tip.lerp(l.goal, k);
+    l.probe.group.position.copy(l.tip);
+    const from = l.tip.toArray().map(n => n.toFixed(2)).join();
+    if (from === l.from) return;
+    l.from = from;
+    l.probe.group.updateMatrixWorld();
+    const e = l.probe.tail.getWorldPosition(new Vector3()), x = METER.x + l.side * 0.2 - 0.35, z = METER.z + 0.55;
+    l.wire.geometry.dispose();
+    l.wire.geometry = tube(through([x, 0.12, z], [x - 0.3, 0.08, z + 0.2], [(x - 0.3 + e.x) / 2, 0.45, (z + 0.35 + e.z) / 2], [e.x, e.y, e.z]), 0.028, 40);
+  }
+
+  return { show, where, pick, scene, camera, point, tick };
 }
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);

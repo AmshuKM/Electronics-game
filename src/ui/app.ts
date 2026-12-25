@@ -1,7 +1,9 @@
 // Joins the game, the hands, the mat and the panel. Every tap and button comes through here.
 import { lamp } from '../gadgets/lamp';
 import { play, start, type Action } from '../game/game';
-import type { MatView, Rect, Spot } from '../scene/matView';
+import type { Rect } from '../scene/camera';
+import type { Spot } from '../scene/matView';
+import type { Stage } from '../scene/stage';
 import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
 import { createPanel } from './panel';
 import type { createSound } from './sound';
@@ -9,7 +11,7 @@ import { createTags } from './tags';
 
 export interface App { tap(spot: Spot): void; escape(): void; free(): Rect }
 
-export function createApp(view: MatView, sound: ReturnType<typeof createSound>): App {
+export function createApp(stage: Stage, sound: ReturnType<typeof createSound>): App {
   let game = start(lamp), hands = emptyHands, said: string | null = null;
 
   const send = (action: Action) => {
@@ -24,6 +26,7 @@ export function createApp(view: MatView, sound: ReturnType<typeof createSound>):
       if (game.board.fuse === 'popped') send({ type: 'reset-fuse' });
       return;
     }
+    if ('meter' in spot) return;
     const t = 'post' in spot ? tapPost(game, hands, spot.post) : tapPart(game, hands, spot.part);
     if (t.action) return send(t.action);
     hands = t.hands;
@@ -36,9 +39,9 @@ export function createApp(view: MatView, sound: ReturnType<typeof createSound>):
     show();
   };
 
-  const panel = createPanel(send, hold), tags = createTags(view, tap, send);
+  const panel = createPanel(send, hold), tags = createTags(stage, tap, send);
   function show() {
-    view.show(game);
+    stage.mat.show(game);
     panel.show(game, hands, said);
     tags.show(game, hands);
     document.documentElement.style.setProperty('--warmth', lamp.warmth(game).toFixed(3));
