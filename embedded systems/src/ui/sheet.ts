@@ -2,7 +2,8 @@
 import { isEdited, type Action, type Game } from '../game/game';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const INK = /(\/\/.*$|\/\*[^]*?(?:\*\/|$))|(#\s*\w+|\b(?:int|bool|void|const|if|else|while|for|break|continue|return)\b)|(\b(?:\d\w*|true|false|GPIO_OUT|GPIO_IN)\b)/gm;
+const SHOWN = 16; // bits of the register: none of these machines uses a pin above 15
+const INK = /(\/\/.*$|\/\*[^]*?(?:\*\/|$))|(#\s*\w+|\b(?:int|bool|uint|uint32_t|void|const|volatile|if|else|while|for|break|continue|return)\b)|(\b(?:\d\w*|true|false|GPIO_\w+)\b)/gm;
 
 /** One line of the program, coloured in. Typed text only ever goes in as text. */
 function inkLine(text: string): HTMLElement {
@@ -20,8 +21,10 @@ function inkLine(text: string): HTMLElement {
 }
 
 export function createSheet(send: (a: Action) => void) {
-  const code = $<HTMLTextAreaElement>('code'), ink = $('ink'), run = $('run'), load = $('load'), status = $('status'), memory = $('memory');
-  let shown: string | null = null, marked = -1, wrong = -1, boxes = '', running = false;
+  const code = $<HTMLTextAreaElement>('code'), ink = $('ink'), run = $('run'), load = $('load'), status = $('status'), memory = $('memory'), register = $('register'), manual = $<HTMLDetailsElement>('manual');
+  let shown: string | null = null, marked = -1, wrong = -1, boxes = '', running = false, page = '', bits = -1;
+  const cells = Array.from({ length: SHOWN }, (_, i) => { const cell = document.createElement('span'); cell.dataset.pin = String(SHOWN - 1 - i); return cell; });
+  $('bits').append(...cells);
 
   run.addEventListener('click', () => send({ type: running ? 'pause' : 'run' }));
   $('step').addEventListener('click', () => send({ type: 'step' }));
@@ -35,6 +38,8 @@ export function createSheet(send: (a: Action) => void) {
     if (!document.execCommand('insertText', false, `\n${indent}`)) { code.setRangeText(`\n${indent}`, code.selectionStart, code.selectionEnd, 'end'); send({ type: 'write', sheet: code.value }); }
   });
 
+  manual.addEventListener('toggle', () => { if (!running) ink.children[marked - 1]?.scrollIntoView({ block: 'nearest' }); }); // it takes room from the program
+
   const put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
   function mark(was: number, now: number, name: string): number {
     if (was === now && ink.children[now - 1]?.classList.contains(name)) return now;
@@ -44,6 +49,8 @@ export function createSheet(send: (a: Action) => void) {
   }
 
   function show(g: Game) {
+    if (page !== g.machine.id) open(g);
+    register.hidden = !/\bsio_hw\b/.test(g.loaded);
     if (code.value !== g.sheet) code.value = g.sheet; // setting it loses the cursor, so only when it has to
     if (g.sheet !== shown) {
       shown = g.sheet;
@@ -59,6 +66,21 @@ export function createSheet(send: (a: Action) => void) {
     if (!g.running && !isEdited(g) && marked > 0 && document.activeElement !== code) ink.children[marked - 1]?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** The page of the chip's manual for this machine, folded away until it's wanted. */
+  function open({ machine: { id, manual: about } }: Game) {
+    page = id;
+    manual.hidden = !about;
+    manual.open = false;
+    if (!about) return;
+    $('manual-about').textContent = about.about;
+    $('manual-entries').replaceChildren(...about.entries.flatMap(([name, does]) => {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = name;
+      dd.textContent = does;
+      return [dt, dd];
+    }));
+  }
+
   /** What changes as the chip runs. */
   function live(g: Game) {
     const { chip } = g, line = isEdited(g) ? -1 : chip.line ?? -1; // its lines aren't these lines any more
@@ -66,6 +88,13 @@ export function createSheet(send: (a: Action) => void) {
     put(status, isEdited(g) ? "You've changed the sheet. The chip still has the old program."
       : chip.stopped ? (chip.stopped.crashed ? 'The chip has crashed.' : 'The program has finished.')
       : g.running ? 'Running.' : `Paused. Line ${chip.line} is next.`);
+
+    if (!register.hidden && chip.outs !== bits) {
+      bits = chip.outs;
+      cells.forEach((cell, i) => { const on = (bits >> (SHOWN - 1 - i)) & 1; put(cell, String(on)); cell.classList.toggle('one', on === 1); });
+      const ones = cells.flatMap(cell => (cell.classList.contains('one') ? [cell.dataset.pin!] : []));
+      register.setAttribute('aria-label', `The register gpio_out. ${ones.length ? `There is a 1 for pin ${ones.join(', ')}` : 'Every bit is 0'}.`);
+    }
 
     const now = chip.memory(), names = now.map(m => m.name).join();
     if (names !== boxes) {

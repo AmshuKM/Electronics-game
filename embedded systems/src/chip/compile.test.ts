@@ -86,7 +86,9 @@ test('brackets with the wrong things in them', () => {
 });
 
 test('real C that comes later is named, with something to use instead', () => {
-  expect(inMain('uint a = 1;')[1]).toBe("uint is real C, but this chip hasn't learned it yet. Use int instead.");
+  expect(inMain('long a = 1;')[1]).toBe("long is real C, but this chip hasn't learned it yet. Use int instead.");
+  expect(inMain('uint64_t a = time_us_64();')[1]).toContain('Use uint32_t instead.');
+  expect(inMain('static int a = 0;')[1]).toContain('Put the variable above main instead.');
   expect(inMain('float a = 1;')[1]).toContain('Use int instead, for whole numbers.');
   expect(inMain('int a = 1.5;')[1]).toContain('whole numbers');
   expect(inMain('int a[3];')[1]).toContain('lists');
@@ -120,8 +122,51 @@ test('C that runs but looks like a slip gets a note', () => {
   expect(notes('a++; if (a == 2) { a = 3; }')).toEqual([]);
 });
 
+test('uint32_t divides, compares and wraps as a number with no minus', () => {
+  expect(x('uint32_t a = 0; a--; x = a > 5;')).toBe(1);
+  expect(x('int a = 0; a--; x = a > 5;')).toBe(0);
+  expect(x('uint32_t a = 0xFFFFFFFF; x = a / 2;')).toBe(2147483647);
+  expect(x('uint a = 0xF0000000; x = a >> 28;')).toBe(15);
+  expect(x('int a = 0xF0000000; x = a >> 28;')).toBe(-1);
+  expect(x('uint32_t a = 3000000000; a /= 1000; x = a;')).toBe(3000000);
+  expect(x('int a = -1; uint32_t b = 1; x = a < b;')).toBe(0); // a famous trap: the minus is lost
+  expect(x('uint32_t now = 5, last = 0xFFFFFFFE; x = now - last;')).toBe(7); // across the wrap
+  expect(x('uint32_t a = 7; a %= 4; x = a == 3 && half(9u) == 4;', 'uint32_t half(uint32_t n) { return n / 2; }')).toBe(1);
+});
+
+test('registers are read and written by their real names', () => {
+  expect(x('sio_hw->gpio_out = 5; sio_hw->gpio_set = 2; x = sio_hw->gpio_out;')).toBe(7);
+  expect(x('sio_hw->gpio_out = 7; sio_hw->gpio_clr = 2; sio_hw->gpio_togl = 12; x = sio_hw->gpio_out;')).toBe(9);
+  expect(x('sio_hw->gpio_out |= 4; sio_hw->gpio_out |= 1; sio_hw->gpio_out &= ~4; x = sio_hw->gpio_out;')).toBe(1);
+  expect(x('gpio_pull_up(3); x = (sio_hw->gpio_in >> 3) & 1;')).toBe(1);
+});
+
+test('misused registers are explained', () => {
+  expect(inMain('sio_hw->gpio_set |= 1;')[1]).toBe("The manual says gpio_set is write only, so there's nothing to read back from it. Use a plain =.");
+  expect(inMain('int a = sio_hw->gpio_clr;')[1]).toContain('write only');
+  expect(inMain('sio_hw->gpio_in = 1;')[1]).toBe('The manual says gpio_in is read only. It shows what the pins read, and a program can\'t change it.');
+  expect(inMain('sio_hw->gpio_ser = 1;')[1]).toBe('The manual has no register called gpio_ser. Did you mean gpio_set?');
+  expect(inMain('sio_hw.gpio_out = 1;')[1]).toBe('sio_hw needs -> after it, then the name of a register.');
+  expect(inMain('int a = 1; a->b = 2;')[1]).toContain('pointers');
+});
+
+test('an interrupt needs a function of the right shape', () => {
+  const ask = (fn: string, above = '') => wrong(`${above}\nint main() {\ngpio_set_irq_enabled_with_callback(1, GPIO_IRQ_EDGE_FALL, true, ${fn});\n}`)[1];
+  const good = 'void f(uint pin, uint32_t events) { }';
+  expect(ask('&f', good)).toBe('nothing'); expect(ask('f', good)).toBe('nothing');
+  expect(ask('&g', good)).toBe('Nothing here is called g.');
+  expect(ask('&f', 'void f() { }')).toBe("f has to start void f(uint pin, uint32_t events), or the chip can't run it.");
+  expect(ask('7', good)).toBe('gpio_set_irq_enabled_with_callback needs the name of a function here, with a & in front, not 7.');
+  expect(inMain('int a = 1; int b = &a;')[1]).toContain('pointers');
+});
+
+test('const and volatile go in either order', () => {
+  expect(x('x = a + b;', 'volatile int a = 2;\nconst volatile int b = 3;')).toBe(5);
+  expect(wrong('volatile a = 2;\nint main() { }')[1]).toBe('volatile needs a kind after it, such as int or bool, not a.');
+});
+
 test('nothing typed can break it', () => {
-  const sheet = `${HEAD}#define L 15\nint main() {\n  for (int i = 0; i < 3; i++) { gpio_put(L, i % 2 ? 1 : 0); }\n}`;
+  const sheet = `${HEAD}#define L 15\nvolatile uint n = 0;\nvoid f(uint pin, uint32_t e) { n++; }\nint main() {\n  gpio_set_irq_enabled_with_callback(L, 4, true, &f);\n  for (int i = 0; i < 3; i++) { sio_hw->gpio_set = i % 2 ? 1 : 0; }\n}`;
   for (let i = 0; i <= sheet.length; i++) {
     compile(sheet.slice(0, i));
     compile(sheet.slice(0, i) + sheet.slice(i + 1));

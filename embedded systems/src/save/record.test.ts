@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { openStore } from '../../../src/save/store';
-import { play, resume, start, type Game } from '../game/game';
+import { play, resume, start, type Game, type MachineId } from '../game/game';
 import { lantern } from '../machines/lantern';
-import { roomCard, suggested } from '../machines/lighthouse';
+import { FLOORS, roomCard, startsOn, suggested, type Floor } from '../machines/lighthouse';
 import { emptySave, LONGEST, merge, pack, parse, type Save } from './record';
 
 const load = (g: Game, from: string, to: string) => play(play(g, { type: 'write', sheet: g.sheet.replace(from, to) }), { type: 'load' });
@@ -52,13 +52,29 @@ test('it sits beside the house in the same browser, and neither touches the othe
 
 test('the lighthouse card says what to do next', () => {
   const m = pack(mended, 1), four = save({ lantern: m, bell: m, slipway: m, foghorn: m }), all = save({ ...four.machines, mooring: m });
-  expect(suggested(emptySave)).toBe('lantern'); expect(suggested(save({ lantern: m }))).toBe('bell'); expect(suggested(all)).toBeNull();
-  expect(roomCard(emptySave, null).title).toBe('The lighthouse is asleep');
-  expect(roomCard(save({ lantern: m }), null)).toMatchObject({ title: 'One machine is awake', body: 'Next, the doorbell.' });
-  expect(roomCard(save({ lantern: m, bell: m, foghorn: m }), null).title).toBe('Three machines are awake');
-  expect(roomCard(four, null)).toMatchObject({ title: 'Four machines are awake', buttons: [{ label: 'Design the mooring light' }] });
-  expect(roomCard(all, null)).toMatchObject({ title: 'The boathouse is awake', buttons: [] });
-  expect(roomCard(emptySave, 'foghorn')).toMatchObject({ body: "This one's easier after the door lantern.", buttons: [{ label: 'Open it' }] });
-  expect(roomCard(all, 'bell').buttons.map(b => b.label)).toEqual(['Press its button', 'Open it again']);
-  expect(roomCard(save({ foghorn: { ...m, on: false } }), 'foghorn').buttons[0]!.label).toBe('Turn it on');
+  const card = (s: Save, picked: MachineId | null = null) => roomCard(s, picked, 'boathouse'), next = (s: Save) => suggested(s, 'boathouse');
+  expect(next(emptySave)).toBe('lantern'); expect(next(save({ lantern: m }))).toBe('bell'); expect(next(all)).toBeNull();
+  expect(card(emptySave).title).toBe('The lighthouse is asleep');
+  expect(card(save({ lantern: m }))).toMatchObject({ title: 'One machine is awake', body: 'Next, the doorbell.' });
+  expect(card(save({ lantern: m, bell: m, foghorn: m })).title).toBe('Three machines are awake');
+  expect(card(four)).toMatchObject({ title: 'Four machines are awake', buttons: [{ label: 'Design the mooring light' }] });
+  expect(card(all)).toMatchObject({ title: 'The boathouse is awake', body: 'Everything here is running your programs. The clock room still needs you.', buttons: [{ label: 'Up to the clock room', does: 'stairs' }] });
+  expect(card(emptySave, 'foghorn')).toMatchObject({ body: "This one's easier after the door lantern.", buttons: [{ label: 'Open it' }] });
+  expect(card(all, 'bell').buttons.map(b => b.label)).toEqual(['Press its button', 'Open it again']);
+  expect(card(all, 'mooring').buttons.map(b => b.label)).toEqual(['Press its button', 'Start it again', 'Open it again']);
+  expect(card(save({ foghorn: { ...m, on: false } }), 'foghorn').buttons[0]!.label).toBe('Turn it on');
+});
+
+test('upstairs has cards of its own, and nothing is locked', () => {
+  const m = pack(mended, 1), done = (floor: Floor) => Object.fromEntries(FLOORS[floor].map(({ id }) => [id, m]));
+  const card = (s: Save, picked: MachineId | null = null) => roomCard(s, picked, 'clock room');
+  expect(card(emptySave)).toMatchObject({ title: 'The clock room has stopped', buttons: [{ label: 'Open the tide board', does: 'open' }] });
+  expect(card(emptySave).body).toContain("easier once the boathouse is awake"); expect(card(save(done('boathouse'))).body).not.toContain('easier');
+  expect(card(save({ ...done('boathouse'), tide: m, signal: m, clock: m, counter: m }))).toMatchObject({ body: 'One thing is still missing: an egg timer. This one is yours to design.', buttons: [{ label: 'Design the egg timer' }] });
+  expect(card(save({ tide: m })).body).toBe('Next, the harbour signal.');
+  expect(card(save(done('clock room')))).toMatchObject({ title: 'The clock room is awake', buttons: [{ label: 'Down to the boathouse', machine: 'lantern' }] });
+  expect(card(save({ ...done('boathouse'), ...done('clock room') }))).toMatchObject({ body: expect.stringContaining("haven't been built yet"), buttons: [] });
+  expect(card(save({ clock: m }), 'clock').buttons.map(b => b.label)).toEqual(['Turn it off', 'Open it again']);
+  expect(card(save({ egg: m }), 'egg').buttons.map(b => b.label)).toEqual(['Press its button', 'Open it again']);
+  expect([startsOn(emptySave), startsOn(save(done('boathouse')))]).toEqual(['boathouse', 'clock room']);
 });

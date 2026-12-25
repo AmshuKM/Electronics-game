@@ -1,32 +1,26 @@
 // Each story from first card to last, and what happens when things are done out of order.
 import { expect, test } from 'vitest';
-import { pass, play, read, resume, start, stepOf, type Action, type Game, type Machine } from '../game/game';
+import { pass, play, read, resume, start, type Machine } from '../game/game';
 import { bell } from './bell';
+import { clock } from './clock';
+import { counter } from './counter';
+import { egg } from './egg';
 import { foghorn } from './foghorn';
 import { lantern } from './lantern';
 import { MACHINES } from './lighthouse';
 import { mooring } from './mooring';
+import { signal } from './signal';
 import { slipway } from './slipway';
+import { act, body, button, choose, load, press, steps, title, wait } from './testing';
+import { tide } from './tide';
 
-const title = (g: Game) => read(stepOf(g).title, g), body = (g: Game) => read(stepOf(g).body, g);
-const act = (g: Game, ...actions: Action['type'][]) => actions.reduce((now, type) => play(now, { type } as Action), g);
-const wait = (g: Game, ms: number) => { for (let left = ms; left > 0; left -= 20) g = pass(g, Math.min(20, left) * 1000); return g; };
-const button = (g: Game, down: boolean) => play(g, { type: 'button', down });
-const press = (g: Game, ms = 120) => wait(button(wait(button(g, true), ms), false), 300);
-const steps = (g: Game, n: number) => { for (let i = 0; i < n; i++) g = play(g, { type: 'step' }); return g; };
-const choose = (g: Game, label: string) => {
-  const index = stepOf(g).choices?.findIndex(c => c.label.startsWith(label)) ?? -1;
-  if (index < 0) throw new Error(`"${label}" isn't on the card "${title(g)}"`);
-  return play(g, { type: 'choose', index });
+const FIX: Record<string, [string, string][]> = {
+  lantern: [['1);  // off', '0);  // off']], bell: [['if (gpio', 'if (!gpio']], slipway: [['    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);']], foghorn: [['i <= count', 'i < count']],
+  tide: [['bit == 1', 'bit != 0']], signal: [['gpio_out = 1', 'gpio_set = 1']],
+  clock: [['  while (true) {', '  uint32_t last = time_us_32();\n  while (true) {'], ['    sleep_ms(990);', '    while (time_us_32() - last < 1000000) { }\n    last += 1000000;']],
+  counter: [['EDGE_FALL,', 'EDGE_FALL | GPIO_IRQ_EDGE_RISE,'], ['void opened(uint pin, uint32_t events) {\n  visitors++;', 'uint32_t last = 0;\nvoid opened(uint pin, uint32_t events) {\n  bool still = time_us_32() - last > 50000;\n  last = time_us_32();\n  if (still && (events & GPIO_IRQ_EDGE_FALL)) visitors++;']],
 };
-const load = (g: Game, ...swaps: [string, string][]) => {
-  const sheet = swaps.reduce((s, [from, to]) => { if (!s.includes(from)) throw new Error(`${from} isn't on the sheet`); return s.replace(from, to); }, g.sheet);
-  return play(play(g, { type: 'write', sheet }), { type: 'load' });
-};
-const FIX: Record<string, [string, string]> = {
-  lantern: ['1);  // off', '0);  // off'], bell: ['if (gpio', 'if (!gpio'], slipway: ['    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);'], foghorn: ['i <= count', 'i < count'],
-};
-const mended = (m: Machine) => load(start(m), FIX[m.id]!);
+const mended = (m: Machine) => load(start(m), ...FIX[m.id]!);
 
 test('the lantern, from start to finish', () => {
   let g = start(lantern);
@@ -35,7 +29,7 @@ test('the lantern, from start to finish', () => {
   g = act(g, 'pause'); g = steps(g, 5); expect(g.stepId).toBe('blame');
   expect(choose(g, 'Line 10').say).toContain('turned the lantern on');
   g = choose(g, 'Line 12'); expect(g.stepId).toBe('mend'); expect(title(g)).toContain('The note says off');
-  g = load(g, FIX.lantern!); expect(g.stepId).toBe('works'); expect(g.event).toBe('lit'); expect(g.running).toBe(true);
+  g = load(g, ...FIX.lantern!); expect(g.stepId).toBe('works'); expect(g.event).toBe('lit'); expect(g.running).toBe(true);
   g = choose(choose(g, 'What if'), 'It looks always on'); expect(g.stepId).toBe('try');
   g = load(g, ['0);  // off\n    sleep_ms(500);', '0);']); expect(g.stepId).toBe('try');
   g = wait(g, 1600); expect(g.stepId).toBe('answer'); expect(title(g)).toContain('You called it');
@@ -48,7 +42,7 @@ test('the bell, from start to finish', () => {
   g = steps(act(g, 'pause'), 5); expect(g.stepId).toBe('step');
   g = steps(button(g, true), 5); expect(g.stepId).toBe('blame');
   g = choose(button(g, false), 'Is the button up?');
-  g = load(g, FIX.bell!); expect(g.stepId).toBe('works');
+  g = load(g, ...FIX.bell!); expect(g.stepId).toBe('works');
   g = choose(choose(g, 'What if'), 'Stay quiet');
   g = wait(load(g, ['  gpio_pull_up', '  // gpio_pull_up']), 1100); expect(g.stepId).toBe('answer'); expect(title(g)).not.toContain('You called it');
   g = choose(g, 'Finish'); expect(g.stepId).toBe('end');
@@ -59,7 +53,7 @@ test('the slipway light, from start to finish', () => {
   for (const ms of [120, 300, 120]) g = press(g, ms);
   expect(g.stepId).toBe('step');
   g = steps(button(act(g, 'pause'), true), 14); expect(g.stepId).toBe('blame');
-  g = choose(button(g, false), 'was'); g = load(g, FIX.slipway!); expect(g.stepId).toBe('works');
+  g = choose(button(g, false), 'was'); g = load(g, ...FIX.slipway!); expect(g.stepId).toBe('works');
   g = choose(choose(g, 'What if'), 'It often misses');
   g = load(g, ['sleep_ms(10)', 'sleep_ms(1000)']); expect(g.stepId).toBe('try');
   for (let i = 0; i < 4; i++) g = press(g);
@@ -71,7 +65,7 @@ test('the foghorn, from start to finish', () => {
   g = wait(g, 500); expect(g.stepId).toBe('step');
   g = steps(act(g, 'pause'), 25); expect(g.stepId).toBe('blame');
   expect(choose(g, 'int i = 0').say).toContain('that would work too');
-  g = load(choose(g, 'i <= count'), FIX.foghorn!); expect(g.stepId).toBe('works');
+  g = load(choose(g, 'i <= count'), ...FIX.foghorn!); expect(g.stepId).toBe('works');
   g = choose(choose(g, 'What if'), 'Never stop');
   g = wait(load(g, ['i++', '']), 5000); expect(g.stepId).toBe('answer');
 });
@@ -86,6 +80,83 @@ test('the mooring light, from a blank sheet to a design', () => {
   expect(choose(g, 'Give me a wait').say).toContain('already on your sheet');
   g = load(g, ['while (true)', 'while (!stop)'], ['1); sleep_ms(200); gpio_put(LIGHT, 0); sleep_ms(200)', '1); pause_ms(200); gpio_put(LIGHT, 0); pause_ms(200)'], ['1); sleep_ms(700); gpio_put(LIGHT, 0); sleep_ms(700)', '1); pause_ms(700); gpio_put(LIGHT, 0); pause_ms(700)']);
   expect(g.stepId).toBe('works'); expect(g.event).toBe('lit'); expect(g.say).toMatch(/^Your light's character: 2 flashes every 1\.8 seconds\.$/);
+});
+
+test('the tide board, from start to finish', () => {
+  let g = act(start(tide), 'run');
+  for (let i = 0; i < 6; i++) { expect(g.stepId).toBe('count'); g = press(g); }
+  expect(g.stepId).toBe('find');
+  g = act(g, 'pause'); for (let i = 0; i < 20 && g.stepId === 'find'; i++) g = steps(g, 1);
+  expect(g.stepId).toBe('mend'); expect(title(g)).toBe('A bit keeps its place'); expect(body(g)).toContain("a lamp that should have lit");
+  g = load(g, ...FIX.tide!); expect(g.stepId).toBe('works'); expect(g.event).toBe('lit');
+  g = choose(choose(g, 'What if'), 'Nothing'); expect(g.stepId).toBe('try');
+  g = load(g, ['int tide = 0', 'int tide = 15']); expect(g.stepId).toBe('try'); expect(g.say).toBe('');
+  g = press(g); expect(g.stepId).toBe('answer'); expect(title(g)).toContain('You called it');
+  g = choose(g, 'Finish'); expect(body(g)).toContain('not by guessing');
+});
+
+test('the tide board can also be pressed all the way to 16', () => {
+  let g = choose(choose(choose(mended(tide), 'Carry on'), 'What if'), 'It stays');
+  for (let i = 0; i < 15; i++) g = press(g);
+  expect(g.stepId).toBe('try'); g = press(g); expect(g.stepId).toBe('answer');
+});
+
+test('the harbour signal, from start to finish', () => {
+  let g = wait(act(start(signal), 'run'), 3100); expect(g.stepId).toBe('find');
+  g = act(g, 'pause'); for (let i = 0; i < 30 && g.stepId === 'find'; i++) g = steps(g, 1);
+  expect(g.stepId).toBe('mend'); expect(body(g)).toContain("the chip's manual");
+  g = load(g, ['gpio_out = 1', 'gpio_clr = 1']); expect(title(g)).toBe('Not quite'); expect(body(g)).toContain('none of the lamps');
+  g = load(g, ['gpio_clr = 1', 'gpio_set = 1']); expect(g.stepId).toBe('works');
+  g = choose(choose(g, 'What if'), 'They would go dark');
+  g = wait(load(g, ['gpio_out = 0', 'gpio_set = 0']), 5000); expect(g.stepId).toBe('answer'); expect(title(g)).toBe('They stay lit');
+});
+
+test('the striking clock, from start to finish', () => {
+  let g = wait(act(start(clock), 'run'), 14_000); expect(g.stepId).toBe('watch');
+  g = wait(g, 800); expect(g.stepId).toBe('find');
+  g = act(wait(g, 10_500), 'pause'); expect(g.chip.inside).not.toBe('main'); // striking again
+  g = steps(g, 8); expect(g.stepId).toBe('mend');
+  g = load(g, ...FIX.clock!); expect(g.stepId).toBe('works'); expect(g.say).toContain('hurries to catch up');
+  g = choose(choose(g, 'What if'), 'No, it loses');
+  g = load(g, ['last += 1000000', 'last = time_us_32()']); g = wait(g, 16_000); expect(g.stepId).toBe('try');
+  g = wait(g, 600); expect(g.stepId).toBe('answer');
+});
+
+test('the visitor counter, from start to finish', () => {
+  let g = press(wait(act(start(counter), 'run'), 1000)); expect(g.stepId).toBe('find');
+  g = button(act(g, 'pause'), true); g = steps(g, 1); expect(g.say).toMatch(/^Pin 14 changed, so the chip left line 3\d and went into opened\.$/);
+  g = steps(g, 1); expect(g.say).toBe('Line 9 put 6 in visitors, and the chip went back to main.');
+  for (let i = 0; i < 30 && g.stepId === 'find'; i++) g = steps(g, 1);
+  expect(g.stepId).toBe('mend');
+  g = load(button(g, false), ['  visitors++;', '  if (time_us_32() - last > 50000) visitors++;\n  last = time_us_32();'], ['void opened', 'uint32_t last = 0;\nvoid opened']);
+  expect(title(g)).toBe('Not quite'); expect(body(g)).toContain('once when the door opens, and once more when it closes'); expect(act(g, 'stuck').say).toContain('noted the rise');
+  g = load({ ...g, sheet: counter.program }, ...FIX.counter!); expect(g.stepId).toBe('works'); expect(body(g)).toContain('the pin interrupts');
+  g = choose(choose(g, 'What if'), 'Nothing');
+  g = choose(g, 'Write it for me'); expect(g.sheet).not.toContain('volatile'); expect(g.stepId).toBe('try');
+  g = press(wait(act(g, 'load'), 500)); expect(g.stepId).toBe('answer'); expect(g.chip.memory().find(m => m.name === 'visitors')!.value).toBe(1);
+});
+
+test('every program a card offers to write does what the card says it will', () => {
+  for (const [m, word] of [[tide, 'ahead'], [signal, 'stays'], [clock, 'loses'], [counter, 'deaf']] as const) {
+    const g = { ...start(m), did: new Set(['found']), stepId: 'try' };
+    expect(act(choose(g, 'Write it for me'), 'load').trial, m.id).toBe(word); expect(m.whatIf).toContain(word);
+  }
+});
+
+test('a counter that only looks now and then is not told it uses an interrupt', () => {
+  const g = { ...start(counter), stepId: 'works', loaded: 'polling' };
+  expect(body(g)).toContain('debouncing'); expect(body(g)).not.toContain('interrupts');
+});
+
+test('the egg timer, by following its hints', () => {
+  let g = start(egg); expect(title(g)).toBe('An egg timer that listens');
+  expect(act(g, 'stuck', 'stuck').say).toContain('listen();');
+  g = load(choose(g, 'Give me a button'), ['  while (true) {\n    // your timer goes here\n', '  listen();\n  int left = 0;\n  int taken = 0;\n  while (true) {\n    if (taken != presses) { taken++; left++; }\n    // more\n    show(left);\n']);
+  expect(g.stepId).toBe('down'); expect(g.trial).toBe('waits');
+  g = load(g, ['  int taken = 0;', '  int taken = 0;\n  uint32_t last = 0;'], ['{ taken++; left++; }', '{ if (left == 0) last = time_us_32(); taken++; left++; }'], ['// more', 'if (left > 0 && time_us_32() - last >= MINUTE) { last += MINUTE; left--; /* ring */ }']);
+  expect(g.stepId).toBe('ring'); expect(title(g)).toBe('Now make it ring');
+  g = load(g, ['/* ring */', 'if (left == 0) gpio_put(BELL, 1);']); expect(g.trial).toBe('rings on'); expect(title(g)).toBe('Nearly time for breakfast');
+  g = load(g, ['taken++;', 'taken++; gpio_put(BELL, 0);']); expect(g.stepId).toBe('works'); expect(g.event).toBe('lit');
 });
 
 test('ready-made code needs a main to sit above', () => {
@@ -114,6 +185,14 @@ test('what one line did is said, and is true', () => {
   expect(said()).toBe('Line 13 sent the chip to line 16.');
   g = steps(start(foghorn), 3);
   expect(said()).toBe('Line 19 went into blasts.');
+});
+
+test('what a line did to a register or an interrupt is said too', () => {
+  let g = start(signal);
+  while (!g.say.startsWith('Line 13')) g = steps(g, 1);
+  expect(g.say).toBe('Line 13 turned pin 13 on.');
+  do g = steps(g, 1); while (!g.say.startsWith('Line 13'));
+  expect(g.say).toBe('Line 13 turned pin 13 off and pin 12 on.');
 });
 
 const REPAIRS = MACHINES.filter(m => !m.brief);

@@ -1,6 +1,6 @@
 # The sleeping lighthouse: course map
 
-Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse (floor 1) is built.
+Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse and the clock room (floors 1 and 2) are built.
 
 **Who it's for.** A curious adult who has never written a line of code.
 
@@ -38,9 +38,9 @@ Status: the overall shape was approved on 25 December 2026. The machines and the
 | | Machine | What's wrong | New ideas | Builds on |
 |---|---|---|---|---|
 | 2.1 | Tide board | Its row of lamps shows the wrong height | Binary, bits, masks and shifts | 1.4 |
-| 2.2 | Signal lamps | Lighting one puts the others out | Registers, the chip's own manual, `volatile` | 2.1 |
+| 2.2 | Harbour signal | Lighting one lamp puts the others out | Registers, the chip's own manual | 2.1 |
 | 2.3 | Striking clock | Loses four minutes a day | Hardware timers, clock speed, keeping time without waiting | 1.4, 2.2 |
-| 2.4 | Visitor counter | Counts one visitor as five | Switch bounce, interrupts, sharing a number with one | 1.3, 2.3 |
+| 2.4 | Visitor counter | Counts one visitor as five | Switch bounce, interrupts, sharing a number with one, `volatile` | 1.3, 2.3 |
 
 **Commission:** an egg timer that never misses a press, even while it's ringing.
 
@@ -144,4 +144,8 @@ Facts about pins come from the [Pico's own software kit](https://github.com/rasp
 
 ## Where the building has got to
 
-**The boathouse is built**, with its four machines and its commission ([design](superpowers/specs/2026-12-25-boathouse-design.md)). Next is the clock room. It needs interrupts, timers and real timings, which means adding to the pretend chip.
+**The boathouse is built**, with its four machines and its commission ([design](superpowers/specs/2026-12-25-boathouse-design.md)).
+
+**So is the clock room** ([design](superpowers/specs/2026-12-25-clock-room-design.md)). The pretend chip now has registers, a timer and interrupts, and the program's sheet has a manual page and a view of the register. Breakpoints, promised for floors 2 and 3, are still to come.
+
+Next is the weather room. It needs pins that read and give more than on and off, and ways for chips to talk to each other.

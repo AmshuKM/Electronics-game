@@ -123,9 +123,10 @@ int main() {
 
   }
 }`,
-  parts: [{ kind: 'button', name: 'Button', pin: BUTTON }, { kind: 'lamp', name: 'Light', pin: OUTPUT }],
+  parts: [{ kind: 'button', name: 'Button', pins: [BUTTON] }, { kind: 'lamp', name: 'Light', pins: [OUTPUT] }],
   seconds: 8,
   whatIf: [],
+  endsForGood: true,
   trial(program) {
     const r = rhythmOf(program);
     if (!r.period) return r.is;

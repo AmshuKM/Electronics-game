@@ -32,7 +32,7 @@ int main() {
     sleep_ms(10);
   }
 }`,
-  parts: [{ kind: 'button', name: 'Button', pin: BUTTON }, { kind: 'lamp', name: 'Light', pin: OUTPUT }],
+  parts: [{ kind: 'button', name: 'Button', pins: [BUTTON] }, { kind: 'lamp', name: 'Light', pins: [OUTPUT] }],
   seconds: 5,
   whatIf: ['misses', 'dead'],
   trial(program) {

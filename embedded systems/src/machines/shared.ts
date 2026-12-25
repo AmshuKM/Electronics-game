@@ -3,7 +3,7 @@ import { createChip, type Chip, type Level } from '../chip/chip';
 import type { Program } from '../chip/compile';
 import type { Choice, Game, Step, Text } from '../game/game';
 
-export const OUTPUT = 15, BUTTON = 14;
+export const OUTPUT = 15, BUTTON = 14, LAMPS = [13, 12, 11, 10]; // the four lamps that show a number, biggest bit first
 export const MS = 1000; // microseconds
 const TOO_MANY = 50_000; // changes: far more than any program that works would make
 
@@ -18,10 +18,26 @@ export function tryOut(program: Program, ...upDown: number[]): Chip {
 }
 
 export interface Stretch { level: Level; from: number; lasts: number } // microseconds
-/** How long the output stayed at each level, once it had first changed. The last one is still going. */
-export function stretches({ edges, now }: Chip): Stretch[] {
-  const mine = edges.filter(e => e.pin === OUTPUT);
+/** How long a pin stayed at each level, once it had first changed. The last one is still going. */
+export function stretches({ edges, now }: Chip, pin = OUTPUT): Stretch[] {
+  const mine = edges.filter(e => e.pin === pin);
   return mine.map((e, i) => ({ level: e.level, from: e.at, lasts: (mine[i + 1]?.at ?? now) - e.at }));
+}
+
+/** The number that a row of lamps is showing. */
+export const numberOn = (chip: Pick<Chip, 'level'>, pins = LAMPS) => pins.reduce((n, pin) => n * 2 + chip.level(pin), 0);
+/** The same, once it has settled: a program may put the lamps out for a moment each time it draws them. */
+export function settledOn(chip: Chip): number {
+  const seen = Array.from({ length: 9 }, () => { chip.run(1.3 * MS); return numberOn(chip); });
+  return seen.reduce((best, n) => (seen.filter(s => s === n).length > seen.filter(s => s === best).length ? n : best));
+}
+
+/** Where a clock's hand is, in seconds, when each pulse on its pin moves it on by one, and where it should be. Both start from its first pulse. */
+export function handOf(chip: Pick<Chip, 'now' | 'rises' | 'began'>, pin: number): { hand: number; right: number } {
+  const began = chip.began(pin);
+  if (began === null) return { hand: 0, right: 0 };
+  const hand = chip.rises(pin) - 1, passed = (chip.now - began) / 1e6, late = passed - hand;
+  return { hand, right: late > -0.15 && late < 1.15 ? hand : Math.floor(passed) }; // a tick that's a moment early or late isn't wrong
 }
 
 const isUnchanged = (g: Game) => g.loaded === g.machine.program;
@@ -32,24 +48,29 @@ export const asFound = (g: Game) => isUnchanged(g) && !g.chip.stopped;
 export const PICK = 'Change anything you like and load it. Reset puts the old program back.';
 const EITHER_WAY = "Pick any answer. You'll find out either way.";
 
-/** The card for mending it. Once the program has been changed, it says what the change did. */
-export const mend = (title: string, body: string, nudge: string, exact: string): Step => ({
+/** The card for mending it. Once the program has been changed, it says what the change did. A near miss can have hints of its own. */
+export const mend = (title: string, body: string, nudge: string, exact: string, near: Record<string, [nudge: string, exact: string]> = {}): Step => ({
   id: 'mend',
   title: g => (isUnchanged(g) ? title : 'Not quite'),
   body: g => (isUnchanged(g) ? body : g.machine.instead(g.trial)),
-  hints: [g => (isUnchanged(g) ? nudge : 'Go one line at a time, and look for the first line that does something you didn\'t expect.'), g => (isUnchanged(g) ? exact : `Press Reset to put the old program back. ${exact}`)],
+  hints: [
+    g => (isUnchanged(g) ? nudge : near[g.trial]?.[0] ?? 'Go one line at a time, and look for the first line that does something you didn\'t expect.'),
+    g => (isUnchanged(g) ? exact : near[g.trial]?.[1] ?? `Press Reset to put the old program back. ${exact}`),
+  ],
   done: g => g.trial === 'works',
 });
 
 /** The three cards of a prediction: guess, find out, and the answer. */
-export function whatIf({ body, hint, right, wrong, how, howHints, seen, answer, because }: {
-  body: string; hint: string; right: string; wrong: string[]; how: string; howHints: [Text, Text]; seen(g: Game): boolean; answer: string; because: string;
+export function whatIf({ body, hint, right, wrong, how, howHints, sheet, seen, answer, because }: {
+  body: string; hint: string; right: string; wrong: string[]; how: string; howHints: [Text, Text];
+  sheet?: string; // the program to try, for anyone whose repair looks nothing like the one this describes
+  seen(g: Game): boolean; answer: string; because: string;
 }): Step[] {
   const guesses: Choice[] = [...wrong.map(label => ({ label, did: 'guess:wrong' })), { label: right, did: 'guess:right' }];
   if (guesses.length > 2) [guesses[1], guesses[2]] = [guesses[2]!, guesses[1]!]; // the right one isn't always last
   return [
     { id: 'guess', title: 'Guess before you look', body, hints: [hint, EITHER_WAY], choices: guesses, done: g => g.did.has('guess:right') || g.did.has('guess:wrong') || seen(g) },
-    { id: 'try', title: 'Now find out', body: how, hints: howHints, done: seen },
+    { id: 'try', title: 'Now find out', body: how, hints: howHints, ...(sheet && { choices: [{ label: 'Write it for me', sheet }] }), done: seen },
     {
       id: 'answer', title: g => (g.did.has('guess:right') ? `${answer}. You called it.` : answer), body: because,
       hints: ['Put it back the way it was, and compare the two.', PICK], choices: [{ label: 'Finish', did: 'finish' }], done: g => g.did.has('finish'),

@@ -58,7 +58,7 @@ export function createPanel({ send, leave, does, startOver, setSound }: Can) {
   return {
     showRoom({ title: heading, body: words, note = '', buttons }: RoomCard, say: string) {
       showPlace('room');
-      showCard('room', heading, words, note, buttons.map(b => [b.label, () => does(b.does, b.machine), b.does === 'open']));
+      showCard('room', heading, words, note, buttons.map(b => [b.label, () => does(b.does, b.machine), b.does === 'open' || b.does === 'stairs']));
       put(message, say);
     },
     showMat(g: Game, say: string) {

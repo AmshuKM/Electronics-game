@@ -23,7 +23,7 @@ int main() {
     sleep_ms(500);
   }
 }`,
-  parts: [{ kind: 'lamp', name: 'Lantern', pin: OUTPUT }],
+  parts: [{ kind: 'lamp', name: 'Lantern', pins: [OUTPUT] }],
   seconds: 5,
   whatIf: ['blip'],
   trial(program) {

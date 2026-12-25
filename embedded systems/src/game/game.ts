@@ -3,7 +3,7 @@
 import { createChip, type Chip } from '../chip/chip';
 import { compile, type Mistake, type Program } from '../chip/compile';
 
-export type MachineId = 'lantern' | 'bell' | 'slipway' | 'foghorn' | 'mooring';
+export type MachineId = 'lantern' | 'bell' | 'slipway' | 'foghorn' | 'mooring' | 'tide' | 'signal' | 'clock' | 'counter' | 'egg';
 export type Action =
   | { type: 'run' } | { type: 'pause' } | { type: 'step' } | { type: 'load' } | { type: 'write'; sheet: string }
   | { type: 'button'; down: boolean } | { type: 'choose'; index: number } | { type: 'stuck' } | { type: 'again' };
@@ -14,10 +14,16 @@ export const read = (text: Text, g: Game): string => (typeof text === 'function'
 export interface Choice {
   label: string; did?: string; reply?: string; again?: true;
   adds?: string; // C that this choice writes on the sheet, above main
+  sheet?: string; // a whole program that it puts on the sheet instead
   leave?: true; // back to the lighthouse; the app handles it
 }
 export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
-export interface Part { kind: 'lamp' | 'bell' | 'horn' | 'button'; name: string; pin: number }
+export interface Part {
+  kind: 'lamp' | 'bell' | 'horn' | 'button' | 'board' | 'signal' | 'clock';
+  name: string;
+  pins: number[]; // from left to right, so the biggest bit of a number comes first
+  chatters?: true; // a real switch, which bounces as it moves
+}
 
 /** A machine is a description: its parts, its program, how to tell whether it works, and its story. */
 export interface Machine {
@@ -33,6 +39,9 @@ export interface Machine {
   instead(trial: string): string;
   whatIf: string[]; // the words that the prediction at the end leads to, so they aren't given away
   steps: Step[]; // must include "works", and "mend" if something is broken
+  /** The page of the chip's manual that this machine needs: what each thing is called, and what it does. */
+  manual?: { about: string; entries: [name: string, does: string][] };
+  endsForGood?: true; // its button stops it, and nothing but a restart gets it going again
   early?: Step; // shown when it's mended before the fault was found
   /** For a design brief, where nothing is broken: which card fits a trial's word, and a list of what the program does so far. */
   brief?: { step(trial: string): string; checks(trial: string): { says: string; done: boolean }[] };
@@ -91,7 +100,7 @@ export function resume(machine: Machine, saved: { sheet: string; loaded: string;
 
 export const stepOf = (g: Game): Step => g.machine.steps.find(s => s.id === g.stepId) ?? g.machine.early ?? g.machine.steps[0]!;
 export const buttonOf = (m: Machine) => m.parts.find(p => p.kind === 'button');
-export const outputOf = (m: Machine) => m.parts.find(p => p.kind !== 'button')!;
+export const outputsOf = (m: Machine) => m.parts.filter(p => p.kind !== 'button');
 /** Whether the sheet says something the chip hasn't been given yet. */
 export const isEdited = (g: Game) => g.sheet !== g.loaded;
 export const isMended = (g: Game) => g.trial === 'works';
@@ -111,12 +120,13 @@ export function play(game: Game, action: Action): Game {
     case 'button': {
       const button = buttonOf(g.machine);
       if (!button || action.down === g.held) return game;
-      g.chip.hold(button.pin, action.down);
+      g.chip.hold(button.pins[0]!, action.down, button.chatters);
       return finish({ ...g, say: game.say, held: action.down, presses: g.presses + +action.down, trail: [], event: action.down ? 'press' : null });
     }
     case 'choose':
       if (!choice) return game;
       if (choice.adds) return write(g, choice.adds);
+      if (choice.sheet) return { ...g, sheet: choice.sheet, mistake: null, say: "It's on your sheet. Read it through, then press Load.", event: 'place' };
       return finish(choice.did ? { ...g, did: new Set(g.did).add(choice.did) } : { ...g, say: choice.reply ?? '', event: 'wrong' });
     case 'stuck': {
       const hint = g.hint === 0 ? 1 : 2;
@@ -129,7 +139,7 @@ function load(g: Game, source: string): Game {
   const got = put(g.machine, source);
   if ('mistake' in got) return { ...g, mistake: got.mistake, say: at(got.mistake), event: 'wrong' };
   const { notes, ...onChip } = got, button = buttonOf(g.machine);
-  if (g.held && button) got.chip.hold(button.pin, true);
+  if (g.held && button) got.chip.hold(button.pins[0]!, true);
   const next = finish({ ...g, ...onChip, mistake: null, running: true, presses: 0, trail: [], event: got.trial === 'works' && !isMended(g) ? 'lit' : 'place' });
   // the card already says what a program does, until the machine has been mended
   const { steps } = g.machine, told = steps.findIndex(s => s.id === next.stepId) < steps.findIndex(s => s.id === 'works');
@@ -143,7 +153,7 @@ function write(g: Game, adds: string): Game {
   const main = g.sheet.search(/^[ \t]*int\s+main\b/m);
   if (g.sheet.includes(adds)) return { ...g, say: "That's already on your sheet, above main." };
   if (main < 0) return { ...g, say: "There's no main on your sheet to put it above.", event: 'wrong' };
-  return { ...g, sheet: `${g.sheet.slice(0, main)}${adds}\n\n${g.sheet.slice(main)}`, mistake: null, say: "It's on your sheet, above main. Read it through, then use it for your waits.", event: 'place' };
+  return { ...g, sheet: `${g.sheet.slice(0, main)}${adds}\n\n${g.sheet.slice(main)}`, mistake: null, say: "It's on your sheet, above main. Read it through, then use it.", event: 'place' };
 }
 
 const showValue = ({ type, value }: { type: string; value: number }) => (type === 'bool' ? String(value !== 0) : String(value));
@@ -152,14 +162,19 @@ const showValue = ({ type, value }: { type: string; value: number }) => (type ==
 function step(g: Game): Game {
   const { chip } = g, paused: Game = { ...g, running: false };
   if (chip.stopped) return { ...paused, say: `${chip.stopped.says} Press Restart to begin again.` };
-  const pin = outputOf(g.machine).pin, line = chip.line!, was = { level: chip.level(pin), now: chip.now, inside: chip.inside, memory: chip.memory() };
+  const pins = outputsOf(g.machine).flatMap(p => p.pins), line = chip.line!, was = { levels: pins.map(chip.level), now: chip.now, lines: chip.lines, inside: chip.inside, memory: chip.memory() };
   chip.step();
-  const stopped = chip.stopped as Chip['stopped'];
+  if (chip.lines === was.lines && chip.inside !== was.inside) { // no line has run: something else took over
+    return { ...paused, say: `Pin ${buttonOf(g.machine)?.pins[0]} changed, so the chip left line ${line} and went into ${chip.inside}.`, event: 'probe' };
+  }
+  const stopped = chip.stopped as Chip['stopped'], turned = pins.filter((pin, i) => chip.level(pin) !== was.levels[i]);
   const box = chip.memory().find(m => { const before = was.memory.find(b => b.name === m.name); return !before || before.value !== m.value; });
   const waited = (chip.now - was.now) / 1000, decides = /\b(if|while|for)\b/.test(g.loaded.split('\n')[line - 1]!);
+  const back = chip.inside !== was.inside && was.memory.find(b => { const m = chip.memory().find(m => m.name === b.name); return m && m.value !== b.value; }); // something it changed on its way out
   const say = stopped ? stopped.says
-    : chip.level(pin) !== was.level ? `Line ${line} turned pin ${pin} ${chip.level(pin) ? 'on' : 'off'}.`
+    : turned.length ? `Line ${line} turned ${turned.map(pin => `pin ${pin} ${chip.level(pin) ? 'on' : 'off'}`).join(' and ')}.`
     : waited > 0.1 ? `Line ${line} waited ${waited < 1 ? waited.toFixed(2) : Math.round(waited)} ms.`
+    : back ? `Line ${line} put ${showValue(chip.memory().find(m => m.name === back.name)!)} in ${back.name}, and the chip went back to ${chip.inside}.`
     : chip.inside !== was.inside ? (was.inside === 'main' ? `Line ${line} went into ${chip.inside}.` : `Line ${line} finished ${was.inside}, and went back to ${chip.inside}.`)
     : box ? `Line ${line} put ${showValue(box)} in ${box.name}.`
     : decides ? `Line ${line} sent the chip to line ${chip.line}.`

@@ -1,8 +1,10 @@
 // The chip's board, and one model for each kind of part that can be wired to it.
-import { BoxGeometry, Color, Group, MeshStandardMaterial, PlaneGeometry, TorusGeometry, Vector3, type Mesh, type Object3D } from 'three';
+import { BoxGeometry, CircleGeometry, Color, Group, MeshStandardMaterial, PlaneGeometry, TorusGeometry, Vector3, type Mesh, type Object3D } from 'three';
 import { glowSprite } from '../../../src/scene/models';
-import { add, ball, brass, canvasTexture, paint, rod, softBox, steel, strokes, turned } from '../../../src/scene/paint';
+import { add, ball, brass, canvasTexture, darkWire, paint, redWire, rod, softBox, steel, strokes, turned } from '../../../src/scene/paint';
+import type { Chip } from '../chip/chip';
 import type { Part } from '../game/game';
+import { handOf } from '../machines/shared';
 
 const cream = () => paint('#f0dcb4', { contrast: 0.03 }), enamel = () => paint('#d63f2b', { contrast: 0.03 }, 0.36), charcoal = () => paint('#26363a', { contrast: 0.03 });
 
@@ -57,31 +59,39 @@ export function boardModel(): Group {
 
 export interface Device {
   group: Group;
-  /** Where its two wires go, signal first, from its own middle. */
-  ends: [Vector3, Vector3];
-  /** 0 is off, 1 is on. A lamp can be anywhere between. */
-  show(power: number, time: number): void;
+  /** Where its wires go, from its own middle: one for each of its pins, in order, then the one to ground. */
+  ends: Vector3[];
+  /** For each pin, 0 is off and 1 is on. A lamp can be anywhere between. */
+  show(power: number[], time: number, chip?: Chip): void;
 }
+
+const WIDE_PART = 1.84;
+export const widthOf = (kind: Part['kind']) => (kind === 'board' || kind === 'signal' ? WIDE_PART : 1.05);
 
 const ENDS: Device['ends'] = [new Vector3(0.3, 0.1, -0.42), new Vector3(-0.3, 0.1, -0.42)];
-function base(group: Group, material = charcoal()) {
-  add(group, softBox(1.05, 0.95, 0.2, 0.05, 0.14), material, 0, 0.1, 0).rotation.x = -Math.PI / 2;
-  for (const { x, z } of ENDS) { add(group, rod(0.06, 0.075, 0.12), brass, x, 0.22, z + 0.06); add(group, ball(0.06, 12), brass, x, 0.29, z + 0.06); }
+function base(group: Group, material = charcoal(), ends = ENDS, wide = 1.05) {
+  add(group, softBox(wide, 0.95, 0.2, 0.05, 0.14), material, 0, 0.1, 0).rotation.x = -Math.PI / 2;
+  const thin = ends.length > 2 ? 0.7 : 1;
+  for (const { x, z } of ends) { add(group, rod(0.06 * thin, 0.075 * thin, 0.12), brass, x, 0.22, z + 0.06); add(group, ball(0.06 * thin, 12), brass, x, 0.29, z + 0.06); }
 }
 
-export function deviceFor(kind: Part['kind']): Device {
+export function deviceFor({ kind, pins }: Pick<Part, 'kind' | 'pins'>): Device {
   switch (kind) {
     case 'lamp': return lamp();
     case 'bell': return bell();
     case 'horn': return horn();
     case 'button': return pushButton();
+    case 'board': return lampRow(['8', '4', '2', '1'].map(name => ({ name, glass: '#4b5957' })));
+    case 'signal': return lampRow([{ name: 'red', glow: '#ff4326', glass: '#7d2f25' }, { name: 'white', glow: '#ffedc9', glass: '#8b918a' }, { name: 'green', glow: '#2fd07a', glass: '#235c42' }]);
+    case 'clock': return dial(pins[0]!);
   }
 }
 
 /** A lamp's glass, lit from inside, with a halo round it. */
-export function glowing(parent: Object3D, glass: Mesh['geometry'], x: number, y: number, z: number, size: number, colour = '#ffb24d') {
-  const material = new MeshStandardMaterial({ color: new Color('#fff1d0'), emissive: colour, emissiveIntensity: 0, roughness: 0.2, transparent: true, opacity: 0.86 }), halo = glowSprite();
+export function glowing(parent: Object3D, glass: Mesh['geometry'], x: number, y: number, z: number, size: number, colour = '#ffb24d', tint = '#fff1d0') {
+  const material = new MeshStandardMaterial({ color: new Color(tint), emissive: colour, emissiveIntensity: 0, roughness: 0.2, transparent: true, opacity: 0.86 }), halo = glowSprite();
   add(parent, glass, material, x, y, z).castShadow = false;
+  if (colour !== '#ffb24d') halo.material.color.set(colour);
   halo.position.set(x, y + 0.05, z);
   parent.add(halo);
   return (power: number) => {
@@ -96,7 +106,67 @@ function lamp(): Device {
   base(group, cream());
   add(group, rod(0.24, 0.29, 0.14, 32), brass, 0, 0.26, 0.06);
   const show = glowing(group, turned([[0.2, 0], [0.22, 0.16], [0.19, 0.31], [0.11, 0.42], [0, 0.46]]), 0, 0.33, 0.06, 2.6);
-  return { group, ends: ENDS, show };
+  return { group, ends: ENDS, show: ([power]) => show(power!) };
+}
+
+/** A row of small lamps with their names underneath. The wires come in the other way round, so that they never cross. */
+function lampRow(lamps: { name: string; glow?: string; glass?: string }[]): Device {
+  const group = new Group(), n = lamps.length, x = (i: number) => (i - (n - 1) / 2) * (1.6 / n), ends = [...lamps.map((_, i) => new Vector3((n / 2 - i) * 0.17, 0.1, -0.42)), new Vector3((-n / 2) * 0.17, 0.1, -0.42)];
+  base(group, cream(), ends, WIDE_PART);
+  const words = canvasTexture(512, 80, g => {
+    g.fillStyle = '#26363a';
+    g.fillRect(0, 0, 512, 80);
+    g.fillStyle = '#ffe9b0';
+    g.textAlign = 'center';
+    g.font = `700 ${n > 3 ? 62 : 50}px sans-serif`;
+    lamps.forEach(({ name }, i) => g.fillText(name, 256 + x(i) * (512 / 1.7), n > 3 ? 62 : 56));
+  });
+  add(group, new PlaneGeometry(1.7, 0.27), new MeshStandardMaterial({ map: words, roughness: 0.8 }), 0, 0.203, 0.3).rotation.x = -Math.PI / 2;
+  const show = lamps.map(({ glow, glass }, i) => {
+    add(group, rod(0.15, 0.17, 0.08, 28), brass, x(i), 0.24, -0.06);
+    return glowing(group, turned([[0.13, 0], [0.145, 0.1], [0.12, 0.21], [0.07, 0.28], [0, 0.3]], 24), x(i), 0.28, -0.06, 0.85, glow, glass); // dark glass and a small halo, so a lit lamp stands out from the one beside it
+  });
+  return { group, ends, show: power => show.forEach((s, i) => s(power[i]!)) };
+}
+
+/** A clock with two hands: its own, which each pulse moves on by a second, and a thin red one for the true time. */
+function dial(pin: number): Device {
+  const group = new Group(), face = new Group(), R = 0.46;
+  base(group);
+  face.position.set(0, 0.34, 0.1);
+  face.rotation.x = 0.28;
+  add(face, rod(R + 0.04, R + 0.07, 0.2, 56), paint('#93592e', { angle: 0, wobble: 0.1 }));
+  const map = canvasTexture(512, 512, g => {
+    strokes(g, '#f7ecd2', { count: 260, contrast: 0.02 });
+    g.translate(256, 256);
+    g.fillStyle = g.strokeStyle = '#1c3038';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '700 58px sans-serif';
+    for (let s = 0; s < 60; s++) {
+      const a = (s / 60) * Math.PI * 2, long = s % 10 === 0 ? 34 : s % 5 === 0 ? 24 : 12;
+      g.lineWidth = s % 5 ? 4 : 9;
+      g.beginPath(); g.moveTo(Math.sin(a) * 240, -Math.cos(a) * 240); g.lineTo(Math.sin(a) * (240 - long), -Math.cos(a) * (240 - long)); g.stroke();
+      if (s % 10 === 0) g.fillText(String(s || 60), Math.sin(a) * 168, -Math.cos(a) * 168);
+    }
+  });
+  add(face, new CircleGeometry(R, 56), new MeshStandardMaterial({ map, roughness: 0.7 }), 0, 0.103, 0).rotation.x = -Math.PI / 2;
+  add(face, new TorusGeometry(R + 0.01, 0.03, 8, 56), brass, 0, 0.105, 0).rotation.x = Math.PI / 2;
+  const hand = new Group(), right = new Group();
+  add(hand, softBox(0.06, 0.02, 0.4, 0.008), darkWire, 0, 0.13, -0.14);
+  add(right, softBox(0.03, 0.014, 0.46, 0.005), redWire, 0, 0.155, -0.16);
+  add(face, rod(0.045, 0.045, 0.08, 20), brass, 0, 0.14, 0);
+  face.add(hand, right);
+  group.add(face);
+  const turn = (seconds: number) => -((seconds % 60) / 60) * Math.PI * 2;
+  return {
+    group, ends: ENDS,
+    show(_, __, chip) {
+      const at = chip ? handOf(chip, pin) : { hand: 0, right: 0 };
+      hand.rotation.y = turn(at.hand);
+      right.rotation.y = turn(at.right);
+    },
+  };
 }
 
 function bell(): Device {
@@ -112,9 +182,9 @@ function bell(): Device {
   group.add(dome, hammer);
   return {
     group, ends: ENDS,
-    show(power, time) {
-      dome.rotation.z = power * Math.sin(time * 46) * 0.05;
-      hammer.rotation.z = power * (-0.14 + Math.sin(time * 46) * 0.14);
+    show([power], time) {
+      dome.rotation.z = power! * Math.sin(time * 46) * 0.05;
+      hammer.rotation.z = power! * (-0.14 + Math.sin(time * 46) * 0.14);
     },
   };
 }
@@ -129,7 +199,7 @@ function horn(): Device {
   add(trumpet, new TorusGeometry(0.31, 0.025, 8, 36), brass, 0, 0.675, 0).rotation.x = Math.PI / 2;
   group.add(trumpet);
   const rings = soundRings(trumpet, 0.72);
-  return { group, ends: ENDS, show: (power, time) => { trumpet.scale.setScalar(1 + power * 0.04); rings(power, time); } };
+  return { group, ends: ENDS, show: ([power], time) => { trumpet.scale.setScalar(1 + power! * 0.04); rings(power!, time); } };
 }
 
 /** Rings that spread from a horn while it's sounding. With no `time` passing, they just stand there. */
@@ -159,5 +229,5 @@ function pushButton(): Device {
   cap.position.set(0, 0.36, 0.08);
   add(cap, turned([[0, -0.12], [0.25, -0.12], [0.24, 0.05], [0.18, 0.11], [0, 0.12]]), enamel());
   group.add(cap);
-  return { group, ends: ENDS, show: power => { cap.position.y = 0.36 - power * 0.11; } };
+  return { group, ends: ENDS, show: ([power]) => { cap.position.y = 0.36 - power! * 0.11; } };
 }

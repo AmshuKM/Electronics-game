@@ -31,7 +31,7 @@ int main() {
     sleep_ms(3000);
   }
 }`,
-  parts: [{ kind: 'horn', name: 'Foghorn', pin: OUTPUT }],
+  parts: [{ kind: 'horn', name: 'Foghorn', pins: [OUTPUT] }],
   seconds: 8,
   whatIf: ['endless'],
   trial(program) {

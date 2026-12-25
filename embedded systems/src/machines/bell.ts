@@ -26,7 +26,7 @@ int main() {
     sleep_ms(10);
   }
 }`,
-  parts: [{ kind: 'button', name: 'Button', pin: BUTTON }, { kind: 'bell', name: 'Bell', pin: OUTPUT }],
+  parts: [{ kind: 'button', name: 'Button', pins: [BUTTON] }, { kind: 'bell', name: 'Bell', pins: [OUTPUT] }],
   seconds: 5,
   whatIf: ['always'],
   trial(program) {

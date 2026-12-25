@@ -1,29 +1,17 @@
 // What each machine's trial makes of a program: the fault, several repairs, and near misses.
 import { expect, test } from 'vitest';
-import { compile } from '../chip/compile';
 import type { Machine } from '../game/game';
 import { bell } from './bell';
 import { foghorn } from './foghorn';
 import { lantern } from './lantern';
-import { MACHINES } from './lighthouse';
+import { FLOORS, MACHINES } from './lighthouse';
 import { mooring } from './mooring';
 import { slipway } from './slipway';
-
-const trial = (m: Machine, sheet: string) => {
-  const got = compile(sheet);
-  if ('mistake' in got) throw new Error(`line ${got.mistake.line}: ${got.mistake.says}\n${sheet}`);
-  return m.trial(got.program);
-};
-/** The machine's own program with some of it changed. */
-const change = (m: Machine, ...swaps: [from: string | RegExp, to: string][]) => trial(m, swaps.reduce((s, [from, to]) => {
-  const next = s.replace(from, to);
-  if (next === s) throw new Error(`${from} isn't in the program`);
-  return next;
-}, m.program));
-const main = (body: string, above = '') => `#include "pico/stdlib.h"\n${above}\nint main() {\n  gpio_init(15); gpio_set_dir(15, GPIO_OUT); gpio_init(14); gpio_pull_up(14);\n${body}\n}`;
+import { change, main, trial } from './testing';
 
 test('as found, each machine does what its note complains about', () => {
-  expect(MACHINES.map(m => trial(m, m.program))).toEqual(['stays on', 'backwards', 'lottery', '4', 'dark']);
+  expect(FLOORS.boathouse.map(m => trial(m, m.program))).toEqual(['stays on', 'backwards', 'lottery', '4', 'dark']);
+  expect(FLOORS['clock room'].map(m => trial(m, m.program))).toEqual(['ones', 'one', 'loses', 'each 5', 'dark']);
 });
 
 test('every program fits on a narrow sheet, and is a real one', () => {

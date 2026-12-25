@@ -4,8 +4,8 @@ import type { Stage } from '../../../src/scene/stage';
 import type { Store } from '../../../src/save/store';
 import { createChip, type Chip } from '../chip/chip';
 import { compile } from '../chip/compile';
-import { buttonOf, isMended, outputOf, pass, play, resume, start, type Action, type Game, type GameEvent, type MachineId } from '../game/game';
-import { MACHINES, machine, roomCard, suggested, type Does } from '../machines/lighthouse';
+import { buttonOf, isMended, outputsOf, pass, play, resume, start, type Action, type Game, type GameEvent, type MachineId } from '../game/game';
+import { floorOf, MACHINES, machine, roomCard, startsOn, suggested, type Does, type Floor } from '../machines/lighthouse';
 import { emptySave, merge, pack, type Save } from '../save/record';
 import type { BenchView } from '../scene/benchView';
 import type { TowerView } from '../scene/towerView';
@@ -31,7 +31,7 @@ const WONT_SAVE = "This browser won't save your progress, so it will be gone whe
 const STARTED_OVER = 'The lighthouse was started over in another tab, so this is back to how you first found it.';
 const LONGEST_TICK = 0.1; // seconds: a tab that's been in the background carries on, it doesn't catch up
 const TAP = 130_000, VISIT = 400_000; // microseconds a quick tap lasts, and a press from the lighthouse
-const DAWN = [0, 0.08, 0.16, 0.24, 0.32, 1]; // how light it is outside, for each machine that's awake: halfway there is a muddy colour
+const DAWN = [0, 0.08, 0.16, 0.24, 0.32, 1]; // how light it is outside, for each machine that's awake on this floor: halfway there is a muddy colour
 const AGAIN = 0.6; // seconds between one ring and the next, for as long as the pin stays on
 
 export function createApp(stage: LightStage, sound: { on: boolean; play(e: SoundName): void }, store: Store<Save>, now: () => number = Date.now): App {
@@ -41,7 +41,8 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
   let picked: MachineId | null = null, said: string | null = null, warning = '', warned = false;
   let holding = false, pressedAt = 0, letGo: number | null = null; // on the chip's clock: when the button went down, and when a tap is over
   let waking: Partial<Record<MachineId, { source: string; chip: Chip; letGo: number }>> = {}; // mended programs, running in the lighthouse
-  const quietFor = new Map<MachineId, number>();
+  let floor: Floor = startsOn(save); // which part of the lighthouse is in view
+  const quietFor = new Map<string, number>();
   sound.on = save.sound;
 
   /** Stores the record, picking up anything another tab has done meanwhile. */
@@ -102,6 +103,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
   function enter(id: MachineId) {
     refresh();
     const was = save.machines[id];
+    floor = floorOf(id);
     open = { id, game: was ? resume(machine(id), was) : start(machine(id)) };
     move('mat', id);
   }
@@ -127,11 +129,21 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
     warning = '';
     show();
   }
+  function climb(to: Floor) {
+    floor = to;
+    picked = null;
+    warning = '';
+    refresh();
+    sound.play('place');
+    show();
+    panel.focus();
+  }
   function does(what: Does, id: MachineId) {
     if (what === 'open') return enter(id);
+    if (what === 'stairs') return climb(floorOf(id));
     if (what === 'press') {
       const w = waking[id], button = buttonOf(machine(id));
-      if (w && button) { w.chip.hold(button.pin, true); w.letGo = w.chip.now + VISIT; }
+      if (w && button) { w.chip.hold(button.pins[0]!, true, button.chatters); w.letGo = w.chip.now + VISIT; }
     } else if (what === 'restart') delete waking[id]; // showing it again gives it a fresh chip
     else {
       refresh();
@@ -145,6 +157,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
     warning = '';
     keep({ ...emptySave, sound: save.sound, run: Math.max(now(), save.run + 1) });
     picked = null;
+    floor = 'boathouse';
     show();
     panel.focus();
   }
@@ -168,15 +181,16 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
   }
   /** A bell or a horn sounds when its pin goes on, and again for as long as it stays on. */
   function ring(id: MachineId, chip: Chip, seconds: number) {
-    const out = outputOf(machine(id)), wait = quietFor.get(id) ?? 0;
-    if (out.kind !== 'bell' && out.kind !== 'horn') return;
-    if (!chip.level(out.pin)) return void quietFor.set(id, 0);
-    if (wait <= 0 && !chip.stopped) sound.play(out.kind);
-    quietFor.set(id, wait <= 0 ? AGAIN : wait - seconds);
+    for (const { kind, pins } of outputsOf(machine(id))) {
+      if (kind !== 'bell' && kind !== 'horn') continue;
+      const key = `${id} ${pins[0]}`, wait = quietFor.get(key) ?? 0, on = chip.level(pins[0]!) === 1;
+      if (on && wait <= 0 && !chip.stopped) sound.play(kind);
+      quietFor.set(key, !on ? 0 : wait <= 0 ? AGAIN : wait - seconds);
+    }
   }
 
   const panel = createPanel({ send, leave, does, startOver, setSound }), sheet = createSheet(send), strip = createStrip();
-  const tags = createTags(stage, finger), things = createThings(stage, pick);
+  const tags = createTags(stage, finger), things = createThings(stage, pick, climb);
   function show() {
     if (open) {
       const { game } = open;
@@ -186,13 +200,13 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       live(game);
     } else {
       wake();
-      panel.showRoom(roomCard(save, picked), warning);
+      panel.showRoom(roomCard(save, picked, floor), warning);
     }
-    const next = suggested(save), awake = MACHINES.map(m => m.id).filter(id => save.machines[id]?.mended !== undefined);
-    stage.room.show({ next, awake, chips: Object.fromEntries(Object.entries(waking).map(([id, w]) => [id, w.chip])) });
-    things.show(save, next, picked);
+    const next = suggested(save, floor), awake = MACHINES.map(m => m.id).filter(id => save.machines[id]?.mended !== undefined);
+    stage.room.show({ floor, next, awake, chips: Object.fromEntries(Object.entries(waking).map(([id, w]) => [id, w.chip])) });
+    things.show(save, floor, next, picked);
     panel.showSound(sound.on);
-    document.documentElement.style.setProperty('--warmth', String(open ? +isMended(open.game) : DAWN[awake.length]));
+    document.documentElement.style.setProperty('--warmth', String(open ? +isMended(open.game) : DAWN[awake.filter(id => floorOf(id) === floor).length]));
   }
   function live(game: Game) {
     sheet.live(game);
@@ -208,10 +222,10 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       if (!open) {
         for (const [id, w] of Object.entries(waking) as [MachineId, NonNullable<(typeof waking)[MachineId]>][]) {
           const button = buttonOf(machine(id));
-          if (button && w.letGo && w.chip.now >= w.letGo) { w.chip.hold(button.pin, false); w.letGo = 0; }
+          if (button && w.letGo && w.chip.now >= w.letGo) { w.chip.hold(button.pins[0]!, false, button.chatters); w.letGo = 0; }
           w.chip.run(micros);
           if (w.chip.edges.length > 1000) w.chip.edges.splice(0, 500); // the lighthouse only needs the latest
-          ring(id, w.chip, seconds);
+          if (floorOf(id) === floor) ring(id, w.chip, seconds); // the other floor is out of earshot
         }
         return;
       }

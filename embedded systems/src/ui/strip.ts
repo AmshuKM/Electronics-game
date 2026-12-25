@@ -2,11 +2,11 @@
 import type { Chip } from '../chip/chip';
 import type { Game } from '../game/game';
 
-const WIDE = 600, HIGH = 6, LOW = 34; // the drawing's own units
-const y = (level: number) => (level ? HIGH : LOW);
+const WIDE = 600, TALL = 40; // the drawing's own units
 
-/** The line for one pin. However many changes fall in the same place, they're drawn as one upright stroke. */
-export function trace({ edges, now, level }: Pick<Chip, 'edges' | 'now' | 'level'>, pin: number, seconds: number): string {
+/** The line for one pin. However many changes fall in the same place, they're drawn as one upright stroke. A part with several pins shares the paper between them. */
+export function trace({ edges, now, level }: Pick<Chip, 'edges' | 'now' | 'level'>, pin: number, seconds: number, nth = 0, of = 1): string {
+  const y = (is: number) => ((nth + (is ? 0.15 : 0.85)) * TALL) / of;
   const span = seconds * 1e6, at = (t: number) => Math.round(((t - now) / span + 1) * WIDE);
   const seen = edges.filter(e => e.pin === pin && e.at >= now - span);
   let is: number = seen[0] ? 1 - seen[0].level : level(pin), d = `M${Math.max(0, at(0))} ${y(is)}`;
@@ -40,16 +40,16 @@ const svg = (tag: string, has: Record<string, string> = {}, ...inside: Element[]
 
 export function createStrip() {
   const strip = document.getElementById('strip')!;
-  let rows: { pin: number; row: HTMLElement; path: Element; ticks: Element; level: HTMLElement; spells: HTMLElement }[] = [], built = '', drawn = '', chip: Chip | null = null;
+  let rows: { pins: number[]; row: HTMLElement; paths: Element[]; ticks: Element; level: HTMLElement; spells: HTMLElement }[] = [], built = '', drawn = '', chip: Chip | null = null;
 
   function build({ machine }: Game) {
-    rows = machine.parts.map(({ name, pin }) => {
+    rows = machine.parts.map(({ name, pins }) => {
       const row = document.createElement('div'), label = document.createElement('p'), who = document.createElement('b'), level = document.createElement('span'), spells = document.createElement('small');
-      const path = svg('path'), ticks = svg('path', { class: 'tick' });
-      who.textContent = `Pin ${pin}`;
-      label.append(who, ` ${name.toLowerCase()} reads `, level, ' ', spells);
-      row.append(label, svg('svg', { viewBox: `0 0 ${WIDE} 40`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, ticks, path));
-      return { pin, row, path, ticks, level, spells };
+      const paths = pins.map(() => svg('path')), ticks = svg('path', { class: 'tick' });
+      who.textContent = pins.length > 1 ? `Pins ${pins[0]} to ${pins.at(-1)}` : `Pin ${pins[0]}`;
+      label.append(who, ` ${name.toLowerCase()} ${pins.length > 1 && name.endsWith('s') ? 'read' : 'reads'} `, level, ' ', spells);
+      row.append(label, svg('svg', { viewBox: `0 0 ${WIDE} ${TALL}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, ticks, ...paths));
+      return { pins, row, paths, ticks, level, spells };
     });
     strip.replaceChildren(...rows.map(r => r.row));
   }
@@ -64,10 +64,10 @@ export function createStrip() {
       drawn = key;
       const span = g.machine.seconds, now = chip.now / 1e6, seconds = Array.from({ length: span + 1 }, (_, i) => Math.floor(now) - i).filter(s => s >= 0 && s > now - span);
       const marks = seconds.map(s => `M${(((s - now) / span + 1) * WIDE).toFixed(1)} 0V40`).join('');
-      for (const { pin, path, ticks, level, spells } of rows) {
+      for (const { pins, paths, ticks, level, spells } of rows) {
         ticks.setAttribute('d', marks);
-        path.setAttribute('d', trace(chip, pin, span));
-        const is = String(chip.level(pin)), says = lasted(chip, pin);
+        pins.forEach((pin, i) => paths[i]!.setAttribute('d', trace(chip!, pin, span, i, pins.length)));
+        const is = pins.map(chip.level).join(''), says = pins.length > 1 ? '' : lasted(chip, pins[0]!);
         if (level.textContent !== is) level.textContent = is;
         if (spells.textContent !== says) spells.textContent = says;
       }

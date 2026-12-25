@@ -47,6 +47,25 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
 #memory dt { padding: 1px 8px; background: var(--mustard); font: 14px/1.5 var(--code); }
 #memory dd { margin: 0; padding: 2px 8px 3px; font: 21px/1.15 var(--letters); font-variant-numeric: tabular-nums; }
 
+/* a register, one box for each bit, with its pin underneath */
+#register { margin: 12px 0 0; }
+#register figcaption { margin-bottom: 5px; font-size: 15px; }
+#bits { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); max-width: 420px; }
+#bits span { border: 2px solid var(--ink); border-left-width: 0; background: #fff; font: 17px/24px var(--letters); text-align: center; }
+#bits span:first-child { border-left-width: 2px; border-radius: 7px 0 0 6px; }
+#bits span:last-child { border-radius: 0 6px 8px 0; }
+#bits .one { background: var(--mustard); }
+#bits span::after { content: attr(data-pin); display: block; background: #cfdedd; font: 11px/15px var(--code); }
+
+#manual { flex: none; margin-top: 12px; border: 2px solid var(--ink); border-radius: 9px 12px 10px 13px; background: #fff; overflow: auto; }
+#manual[open] { flex: 0 1 auto; min-height: 120px; }
+#manual summary { position: sticky; top: 0; padding: 9px 14px; background: #cfdedd; font-weight: 700; cursor: pointer; }
+#manual summary:hover { background: #fff1c9; }
+#manual p { margin: 10px 14px; font-size: 15px; line-height: 1.4; }
+#manual dl { margin: 0 14px 12px; }
+#manual dt { padding-top: 8px; border-top: 1px solid #17302f2e; font: 700 14px/1.45 var(--code); overflow-wrap: anywhere; }
+#manual dd { margin: 2px 0 8px; font-size: 15px; line-height: 1.4; }
+
 /* what a design does so far */
 #checks { display: grid; gap: 5px; margin: 0 0 14px; padding: 0; list-style: none; }
 #checks li { position: relative; padding-left: 32px; line-height: 1.45; }
@@ -73,19 +92,22 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
 #tags .press:hover { background: #fff1c9; }
 #tags .press[aria-pressed='true'] { background: var(--ink); color: #fff; }
 #readouts #lines { min-width: 5ch; }
+#things .stairs { background: var(--teal); color: #fff; }
+#things .stairs:hover { background: #144f4e; }
+#things .stairs.next { background: var(--mustard); color: var(--ink); }
 
 /* a smaller window: the program goes on top of the card */
 @media (max-width: 1240px) {
   .at-mat #dock { bottom: 18px; width: 432px; flex-direction: column-reverse; align-items: stretch; justify-content: flex-start; gap: 12px; }
   .at-mat #card { flex: none; max-height: 52%; }
-  #sheet { flex: 0 1 auto; min-height: 0; }
+  #sheet { flex: 0 1 auto; min-height: 0; overflow: auto; }
   .at-mat #choices { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 }
 /* anything phone-sized: one column to scroll, with the card first */
 @media (max-width: 820px), (max-height: 500px) {
   .at-mat #dock { display: block; overflow-y: auto; border-radius: 16px; }
   .at-mat #card, #sheet { max-height: none; }
-  #sheet { margin-top: 10px; padding: 12px; }
+  #sheet { margin-top: 10px; padding: 12px; overflow: visible; }
   #sheet-bar h2 { flex: 1 0 100%; font-size: 23px; }
   .tool { flex: 1; padding: 0 10px; }
   /* stays put while the program scrolls under it, with a copy of the card's note */
@@ -96,6 +118,10 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
   #strip { padding: 5px 10px 7px; }
   #strip svg { height: 26px; }
   #strip p, #strip small { font-size: 14px; }
+  /* three parts: each one's name goes beside its line, and the strip says what the pins read */
+  #strip:has(> :nth-child(3)) > div { display: grid; grid-template-columns: 212px 1fr; align-items: end; }
+  #strip:has(> :nth-child(3)) small, #tags:has(> :nth-child(6)) .pin { display: none; }
+  #tags:has(> :nth-child(6)) .press { padding: 4px 7px; }
 }
 @media (max-width: 820px) and (max-aspect-ratio: 1/1) {
   .at-mat #dock { top: auto; width: auto; height: 50vh; }
