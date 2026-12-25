@@ -20,7 +20,7 @@ const clear: Action = { type: 'again' };
 test('from an empty mat, a first light and then a design that passes', () => {
   expect(title(start(book))).toBe('An empty mat'); expect(body(start(book))).toContain('get **one LED** to light');
   const one = build(rails(1000, [100], false)); expect(title(one)).toBe('Switch it on and see');
-  expect(title(press(one))).toBe('Not enough to read by yet'); expect(body(press(one))).toContain('**15 mA**');
+  expect(title(press(one))).toBe('Not enough to read by yet'); expect(body(press(one))).toBe('LED 1 gets **15 mA**, and a page needs 40.');
   const g = press(build(rails(1000, [100, 100, 100], false))); expect(g.event).toBe('lit'); expect(g.stepId).toBe('works');
   expect(body(g)).toContain('30 nights on the small pack'); expect(body(g)).toContain('just two LEDs'); expect(stepOf(g).choices!.map(c => c.label)).toEqual(['Build it for real', 'Back to the room']);
 });
@@ -191,7 +191,8 @@ test('whatever someone does, the card never says something that is not so', () =
       is(/(LED \d+) is facing the wrong way/, ([, name]) => { const { id } = b.placed.find(q => q.part.name === name)!.part; return amps(id, b) < 0.5 && amps(id, turn(b, id)) >= 0.5; });
       is(/in a row/, () => b.placed.filter(q => q.part.kind === 'led' && !isBlown(q.part) && amps(q.part.id, b) < 0.5).length >= 2, T);
       is(/There's a gap|Nothing lights yet/, () => m.led < 0.5 && !m.dead, T);
-      is(/The LEDs get \*\*([\d.]+) mA/, ([, n]) => Math.abs(Number(n) - m.led) <= 0.5 && Number(n) < 40);
+      const glowing = () => b.placed.filter(q => q.part.kind === 'led' && amps(q.part.id, b) >= 0.5).map(q => q.part.name), adds = (n?: string) => Math.abs(Number(n) - m.led) <= 0.5 && Number(n) < 40;
+      is(/The LEDs get \*\*([\d.]+) mA/, ([, n]) => glowing().length > 1 && adds(n)); is(/(LED \d+) gets \*\*([\d.]+) mA/, ([, name, n]) => glowing().join() === name && adds(n));
       is(/that's \*\*([\d.]+)\*\* nights/, ([, n]) => Math.abs(Number(n) - m.nights) <= 0.5 && Number(n) < 30);
       is(/still leaves the battery/, () => m.leak > 0.0003); is(/Can you turn it off/, () => !m.switches && m.led >= 0.5);
       is(/would get \*\*([\d.]+) mA\*\*, and an LED/, ([, n]) => m.dead > 0 && Number(n) > 30);

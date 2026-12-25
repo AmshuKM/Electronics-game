@@ -8,6 +8,10 @@ test('a design with one resistor each is built just as it is, without what no cu
   expect(toBuild(rails(1000, [100, 100, 100]))).toMatchObject({ same: true, mah: 1000, ohms: [100, 100, 100], why: [] });
   expect(toBuild(mat(...rails(1000, [68, 100, 220]).placed, wire(p(3, 3), p(3, 4))))).toMatchObject({ same: true, ohms: [68, 100, 220] });
 });
+test('the page numbers its own LEDs from 1, whatever numbers are left on the mat', () => {
+  const names = (b: Board) => b.placed.filter(q => q.part.kind === 'led').map(q => q.part.name), b = rails(1000, [68, 68]), [one, three] = b.placed.filter(q => q.part.kind === 'led');
+  one!.part.name = 'LED 1'; three!.part.name = 'LED 3'; expect(names(toBuild(b).board)).toEqual(['LED 1', 'LED 2']); expect(names(b)).toEqual(['LED 1', 'LED 3']); // the mat keeps its own
+});
 test('47 ohms becomes 68, or the nearest thing that still passes', () => {
   for (const n of [2, 3]) expect(toBuild(rails(2000, Array(n).fill(47)))).toMatchObject({ same: false, ohms: Array(n).fill(68), why: ['47'] });
   expect(toBuild(rails(1000, [47, 220, 220])).ohms).toEqual([100, 100, 100]); // 68 there would give 34 mA

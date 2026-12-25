@@ -224,7 +224,8 @@ function trying(g: Game): Pick<Card, 'nudge' | 'hint'> | null {
 }
 function brighter(g: Game): Card {
   const { board } = g, m = measured(g), { ids, mA } = lighting(board), dark = of(board, 'led').filter(p => !ids.includes(p.part.id));
-  const got = `The LEDs get **${shown(m.led, LIGHT)} mA** between them, and a page needs ${LIGHT}.`;
+  const [only, more] = of(board, 'led').filter(p => ids.includes(p.part.id)), much = `**${shown(m.led, LIGHT)} mA**`;
+  const got = `${only && !more ? `${only.part.name} gets ${much}` : `The LEDs get ${much} between them`}, and a page needs ${LIGHT}.`;
   const back = dark.find(p => { const turned = lighting(turn(board, p.part.id)); return !turned.harm && turned.mA > mA + 1; });
   if (back) {
     const { name } = back.part;

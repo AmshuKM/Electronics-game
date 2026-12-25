@@ -26,8 +26,14 @@ function sideBySide(mah: number, ohms: number[]): Board {
   ] };
 }
 
+/** LEDs counted from 1. Taking one off the mat leaves a gap in its numbers, which would look like a missing LED on the page. */
+function numbered(board: Board): Board {
+  let n = 0;
+  return { ...board, placed: board.placed.map(p => (p.part.kind === 'led' ? { ...p, part: { ...p.part, name: `LED ${++n}` } } : p)) };
+}
+
 type Resistor = Part & { kind: 'resistor' };
-/** For a design that passes. The page always describes loops side by side, each with one LED and one resistor, behind one switch. If the mat is that, it's drawn just as it is. If not, this is the nearest thing that still passes. */
+/** For a design that passes. The page always describes loops side by side, each with one LED and one resistor, behind one switch. If the mat is that, it's drawn just as it is, with its LEDs counted from 1. If not, this is the nearest thing that still passes. */
 export function toBuild(board: Board): Build {
   const lit = meets(now(board)) ? board : withSwitches(board, true), m = now(lit), { reading } = settle(lit), amps = (p: Placed) => Math.abs(reading?.amps(p.part.id) ?? 0);
   const live = lit.placed.filter(p => amps(p) >= 0.00005), of = (kind: Part['kind']) => live.filter(p => p.part.kind === kind), leds = of('led'), pack = of('pack')[0]!, mah = pack.part.kind === 'pack' ? pack.part.mah ?? 2000 : 2000;
@@ -44,7 +50,7 @@ export function toBuild(board: Board): Build {
   const mine = leds.map(own), plain = mine.every(r => r !== undefined) && of('resistor').length === leds.length && !of('bulb').length, [onOff, second] = of('switch'), oneSwitch = !!onOff && !second && Math.abs(amps(onOff) - amps(pack)) < 0.00001;
   const shared = leds.some(p => leds.some(q => p !== q && net(p.a) === net(q.a) && net(p.b) === net(q.b))), low = mine.some(r => r && r.ohms < LEAST);
   const why: Why[] = [...(of('bulb').length ? ['bulb' as const] : []), ...(shared ? ['shared' as const] : []), ...(oneSwitch ? [] : ['switch' as const]), ...(plain && low ? ['47' as const] : []), ...(!plain && !shared && !of('bulb').length ? ['several' as const] : [])];
-  const as = (drawn: Board, ohms: number[]): Build => ({ mah, ohms, same: !why.length, why, m: now(withSwitches(drawn, true)), board: withSwitches(drawn, false) });
+  const as = (drawn: Board, ohms: number[]): Build => ({ mah, ohms, same: !why.length, why, m: now(withSwitches(drawn, true)), board: numbered(withSwitches(drawn, false)) });
   if (plain) {
     const ohms = mine.map(r => Math.max(LEAST, r!.ohms)), raised = live.map(p => (p.part.kind === 'resistor' && p.part.ohms < LEAST ? { ...p, part: { ...p.part, ohms: LEAST, name: `${LEAST} ohm resistor` } } : p));
     const page = oneSwitch ? as({ placed: raised, fuse: 'ok' }, ohms) : ohms.length <= COLUMNS ? as(sideBySide(mah, ohms), ohms) : null;
