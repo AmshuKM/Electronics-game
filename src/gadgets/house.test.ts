@@ -1,0 +1,50 @@
+import { expect, test } from 'vitest';
+import { start } from '../game/game';
+import { emptySave, pack, type Save } from '../save/record';
+import { roomCard, suggested, THINGS, type ThingId } from './house';
+
+const house = (...fixed: ThingId[]): Save => ({
+  ...emptySave, gadgets: Object.fromEntries(fixed.map(id => [id, { ...pack(start(THINGS.find(t => t.id === id)!.gadget!), 1), fixed: true, on: true }])),
+});
+const labels = (save: Save, picked: ThingId | null) => roomCard(save, picked).buttons.map(b => b.label);
+
+test('the first thing that is still broken is suggested, in order', () => {
+  expect(suggested(emptySave)).toBe('lamp'); expect(suggested(house('lamp'))).toBe('lights');
+  expect(suggested(house('lights'))).toBe('lamp'); expect(suggested(house('lamp', 'lights'))).toBeNull();
+});
+
+test('first visit', () => {
+  const card = roomCard(emptySave, null);
+  expect(card.title).toBe("The reading lamp won't turn on"); expect(card.body).toContain('has stopped working');
+  expect(card.buttons).toEqual([{ label: 'Open the reading lamp', does: 'open', thing: 'lamp' }]);
+});
+
+test('one mended: whichever it was, the other is next', () => {
+  expect(roomCard(house('lamp'), null)).toMatchObject({ title: 'One thing works again', body: 'Next, the fairy lights.', buttons: [{ label: 'Open the fairy lights', thing: 'lights' }] });
+  expect(roomCard(house('lights'), null)).toMatchObject({ title: 'One thing works again', body: 'Next, the reading lamp.', buttons: [{ label: 'Open the reading lamp', thing: 'lamp' }] });
+});
+
+test('both mended', () => {
+  expect(roomCard(house('lamp', 'lights'), null)).toEqual({ title: 'Two things work again', body: 'The torch and the toy train are still being made.', buttons: [] });
+});
+
+test('something broken shows its note, and what is easier first only when that is still broken', () => {
+  const before = roomCard(emptySave, 'lights');
+  expect(before).toMatchObject({ title: 'The fairy lights', body: "This one's easier after the reading lamp.", buttons: [{ label: 'Open them', does: 'open', thing: 'lights' }] });
+  expect(before.note).toContain('went dark last winter');
+  expect(roomCard(house('lamp'), 'lights').body).toBe('');
+  expect(roomCard(emptySave, 'lamp')).toMatchObject({ title: 'The reading lamp', body: '', buttons: [{ label: 'Open it' }] });
+});
+
+test('something mended can be switched and opened again', () => {
+  expect(roomCard(house('lamp'), 'lamp').title).toBe('The reading lamp works'); expect(labels(house('lamp'), 'lamp')).toEqual(['Turn it off', 'Open it again']);
+  expect(roomCard(house('lights'), 'lights').title).toBe('The fairy lights work'); expect(labels(house('lights'), 'lights')).toEqual(['Turn them off', 'Open them again']);
+  const off = house('lamp');
+  off.gadgets.lamp!.on = false;
+  expect(roomCard(off, 'lamp').buttons).toEqual([{ label: 'Turn it on', does: 'toggle', thing: 'lamp' }, { label: 'Open it again', does: 'open', thing: 'lamp' }]);
+});
+
+test('the torch and the train say they are not ready', () => {
+  expect(roomCard(emptySave, 'torch')).toEqual({ title: "The torch isn't ready yet", body: "It's still being made.", buttons: [] });
+  expect(roomCard(house('lamp'), 'train').title).toBe("The toy train isn't ready yet");
+});

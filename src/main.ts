@@ -2,6 +2,7 @@ import '@fontsource/atkinson-hyperlegible/latin-400.css';
 import '@fontsource/atkinson-hyperlegible/latin-700.css';
 import '@fontsource/londrina-solid/latin-400.css';
 import './style.css';
+import { openStore } from './save/store';
 import { createStage } from './scene/stage';
 import { createApp } from './ui/app';
 import { createSound } from './ui/sound';
@@ -10,21 +11,19 @@ const NO_3D = "This needs 3D graphics, which this browser can't show. Try a curr
 
 const canvas = document.querySelector<HTMLCanvasElement>('#mat')!;
 
+/** Some browsers refuse even to be asked, for example with cookies blocked. */
+function storage(): Storage | null {
+  try { return localStorage; } catch { return null; }
+}
+
 function open() {
   const stage = createStage(canvas, matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const sound = createSound(), app = createApp(stage, sound), view = stage.mat;
-  stage.go('mat');
+  const app = createApp(stage, createSound(), openStore(storage()));
 
-  canvas.addEventListener('click', e => { const spot = view.pick(e.clientX, e.clientY); if (spot) app.tap(spot); });
-  canvas.addEventListener('pointermove', e => { canvas.style.cursor = view.pick(e.clientX, e.clientY) ? 'pointer' : ''; });
+  canvas.addEventListener('click', e => app.click(e.clientX, e.clientY));
+  canvas.addEventListener('pointermove', e => { canvas.style.cursor = app.over(e.clientX, e.clientY) ? 'pointer' : ''; });
   addEventListener('keydown', e => { if (e.key === 'Escape') app.escape(); });
-
-  const soundButton = document.querySelector<HTMLButtonElement>('#sound')!;
-  soundButton.addEventListener('click', () => {
-    sound.on = !sound.on;
-    soundButton.querySelector('span')!.textContent = sound.on ? 'Sound on' : 'Sound off';
-    soundButton.classList.toggle('off', !sound.on);
-  });
+  stage.onFrame(() => document.body.classList.toggle('moving', stage.moving));
 
   const fit = () => {
     // on a phone the tray sits on top of the card, whatever height the card is

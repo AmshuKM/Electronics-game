@@ -1,8 +1,10 @@
-// Real buttons that sit on the posts and parts, so the mat works by keyboard, touch and screen reader.
+// Real buttons that sit on the posts and parts, and on the things in the room, so everything works by keyboard, touch and screen reader.
+import { THINGS, type ThingId } from '../gadgets/house';
 import { showVolts, type Action, type Game } from '../game/game';
-import { COLS, post, ROWS, type Placed, type PostId } from '../mat/board';
+import { between, COLS, post, ROWS, type Placed, type PostId } from '../mat/board';
 import type { Spot } from '../scene/matView';
 import type { Stage } from '../scene/stage';
+import type { Save } from '../save/record';
 import type { Hands } from './hands';
 import { button } from './panel';
 
@@ -10,6 +12,8 @@ const place = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number) as [number, num
 const nameOf = (g: Game, p: PostId) => { const [r, c] = place(p); return g.gadget.labels[p] ? `Post ${g.gadget.labels[p]}` : `Post, row ${r + 1}, column ${c + 1}`; };
 
 interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLElement; move: HTMLButtonElement; placed: Placed }
+const setPlace = (el: HTMLElement, at: { x: number; y: number } | null) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`; };
+const long = (text: string) => { const s = document.createElement('span'); s.className = 'long'; s.textContent = text; return s; }; // dropped on small screens
 
 export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Action) => void) {
   const layer = document.getElementById('tags')!, view = stage.mat;
@@ -44,7 +48,10 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       unit.className = 'unit';
       unit.textContent = ' V';
       const number = volts === undefined ? '' : showVolts(volts);
-      pill.replaceChildren(label && number ? `${label} ${number}` : label || number, ...(number ? [unit] : []));
+      const lead = g.leads.red === p ? 'red' : g.leads.black === p ? 'black' : '';
+      pill.replaceChildren(lead ? { red: '+', black: '\u2212' }[lead] : label && number ? `${label} ${number}` : label || number, ...(number ? [unit] : []));
+      main.classList.toggle('red', lead === 'red');
+      main.classList.toggle('black', lead === 'black');
       pill.hidden = !pill.textContent;
       main.classList.toggle('labelled', !!label);
       main.classList.toggle('live', !!reading && Math.abs(volts!) >= 0.05);
@@ -53,7 +60,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       const [row, col] = place(p);
       // the pill goes below when a part comes down onto this post from above
       main.classList.toggle('below', row > 0 && g.board.placed.some(q => q.part.kind !== 'wire' && [q.a, q.b].includes(p) && [q.a, q.b].includes(post(row - 1, col))));
-      main.setAttribute('aria-label', `${nameOf(g, p)}${reading ? `, ${reading}` : ''}${h.first === p ? ', chosen' : ''}`);
+      main.setAttribute('aria-label', `${nameOf(g, p)}${reading ? `, ${reading}` : ''}${lead ? `, ${lead} lead` : ''}${h.first === p ? ', chosen' : ''}`);
     }
 
     const seen = new Set(g.board.placed.map(p => p.part.id));
@@ -64,10 +71,18 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       if (!tag) parts.set(part.id, (tag = makePart(placed)));
       tag.placed = placed;
       const ends = `from ${nameOf(g, placed.a)} to ${nameOf(g, placed.b)}`;
-      tag.main.textContent = part.kind === 'switch' ? `Switch: ${part.on ? 'on' : 'off'}` : part.fault && g.did.has('blamed') ? 'Snapped' : part.name;
-      tag.main.setAttribute('aria-label', `${tag.main.textContent === 'Snapped' ? 'Snapped wire' : tag.main.textContent}, ${ends}`);
+      const told = part.kind === 'wire' && !!part.fault && g.did.has('blamed'), { red, black } = g.leads;
+      const name = part.kind === 'switch' ? `Switch: ${part.on ? 'on' : 'off'}` : told ? 'Snapped' : part.name;
+      const reading = part.kind !== 'wire' && red && black && between(placed, red, black) && part.id in g.across ? `: ${showVolts(g.across[part.id]!)} V` : '';
+      const [, before = '', word = '', number = ''] = /^(.*?)(bulb )(\d+)$/i.exec(name) ?? [];
+      tag.main.replaceChildren(...(number ? [before, long(word), number] : [name]), reading);
+      tag.main.setAttribute('aria-label', `${told ? 'Snapped wire' : name}${reading}, ${ends}`);
+      const called = part.name[0]!.toLowerCase() + part.name.slice(1);
+      for (const b of [tag.move, ...tag.tools.querySelectorAll('button')]) b.setAttribute('aria-label', `${b.textContent} ${called}`);
+      tag.root.classList.toggle('spanned', !!reading);
       tag.root.classList.toggle('match', h.holding?.kind === part.kind);
-      tag.root.classList.toggle('told', !!part.fault && g.did.has('blamed'));
+      tag.root.classList.toggle('told', told);
+      tag.root.classList.toggle('selected', h.selected === part.id);
       if (part.kind !== 'switch') tag.tools.hidden = h.selected !== part.id;
       else if (h.holding) tag.tools.hidden = true;
     }
@@ -83,23 +98,49 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
   /** Keeps every label on its own post or part. */
   function follow() {
     const first = view.where({ post: post(1, 0) }), across = view.where({ post: post(1, 1) }), down = view.where({ post: post(2, 0) });
-    if (!first || !across || !down) return;
+    if (layer.hidden || !first || !across || !down) return;
     const wide = across.x - first.x, tall = down.y - first.y;
     layer.style.setProperty('--post', `${Math.max(32, Math.min(44, wide * 0.8, tall * 0.9))}px`);
-    for (const { p, main } of posts) move(main, view.where({ post: p }));
+    for (const { p, main } of posts) setPlace(main, view.where({ post: p }));
     for (const { root, placed } of parts.values()) {
       const at = view.where({ part: placed.part.id });
       if (!at) continue;
       const [ar, ac] = place(placed.a), [br, bc] = place(placed.b);
       if (placed.part.kind !== 'wire') {
         if (ac === bc) at.x += (ac < COLS / 2 ? 1 : -1) * wide * (placed.part.kind === 'pack' ? 0.98 : 0.62);
-        else if (ar === br) at.y += tall * 0.55;
+        else if (ar === br) at.y += tall * (placed.part.kind === 'pack' ? -0.62 : 0.55); // a pack's goes above, clear of its neighbours' labels
       } else if (root.classList.contains('told')) at.y -= tall * 0.42; // don't cover the break
-      move(root, at);
+      if (root.classList.contains('selected')) { // its buttons make it wide, so keep them all in the window
+        const half = root.offsetWidth / 2 + 6;
+        at.x = Math.max(half, Math.min(innerWidth - half, at.x));
+      }
+      setPlace(root, at);
     }
   }
-  const move = (el: HTMLElement, at: { x: number; y: number } | null) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`; };
   stage.onFrame(follow);
 
   return { show };
+}
+
+/** Labels on the things in the room. */
+export function createThings(stage: Stage, pick: (thing: ThingId) => void) {
+  const layer = document.getElementById('things')!;
+  const tags = THINGS.map(({ id, name }) => {
+    const main = button(name[0]!.toUpperCase() + name.slice(1), 'pill', () => pick(id));
+    layer.append(main);
+    return { id, main };
+  });
+  const follow = () => { if (!layer.hidden) for (const { id, main } of tags) setPlace(main, stage.room.where(id)); };
+  stage.onFrame(follow);
+  return {
+    show(save: Save, next: ThingId | null, picked: ThingId | null) {
+      for (const { id, main } of tags) {
+        const g = save.gadgets[id], ready = !!THINGS.find(t => t.id === id)!.gadget;
+        main.setAttribute('aria-label', `${main.textContent}, ${!ready ? 'not ready yet' : !g?.fixed ? 'broken' : g.on ? 'mended and on' : 'mended and off'}${id === next ? ', best to mend next' : ''}`);
+        main.setAttribute('aria-pressed', String(id === picked));
+        main.classList.toggle('next', id === next);
+      }
+      follow();
+    },
+  };
 }

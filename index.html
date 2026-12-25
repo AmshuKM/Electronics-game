@@ -11,7 +11,8 @@
   <canvas id="mat" aria-hidden="true"></canvas>
   <header id="top">
     <h1>The living house</h1>
-    <dl id="readouts">
+    <button type="button" class="chip" id="back" data-in="mat" aria-label="Back to the room"><span class="long">Back to the room</span><span class="short">Room</span></button>
+    <dl id="readouts" data-in="mat">
       <div><dt>battery</dt><dd id="volts"></dd></div>
       <div><dt>current</dt><dd id="amps"></dd></div>
       <div><dt>bulb<span class="long"> power</span></dt><dd id="watts"></dd></div>
@@ -20,26 +21,42 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6l4.9 4v-13l-4.9 4z" fill="currentColor"/><path class="waves" d="M15.5 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="muted" d="M16 9.5l5 5m0-5l-5 5"/></svg>
       <span>Sound on</span>
     </button>
-    <button type="button" class="chip" id="again">Reset</button>
+    <button type="button" class="chip" id="again" data-in="mat">Reset</button>
+    <button type="button" class="chip" id="ask-about" data-in="room">About and privacy</button>
+    <button type="button" class="chip" id="ask-start-over" data-in="room">Start over</button>
   </header>
   <main>
     <p id="announce" class="unseen" role="status" aria-live="polite"></p>
-    <section id="tags" aria-label="The mat"></section>
+    <section id="things" class="labels" data-in="room" aria-label="The living room"></section>
+    <section id="tags" class="labels" data-in="mat" aria-label="The mat"></section>
     <div id="dock">
       <section id="card" aria-labelledby="title">
         <h2 id="title" tabindex="-1"></h2>
+        <p id="note"></p>
         <p id="body"></p>
         <p id="message" role="status" aria-live="polite"></p>
         <div id="fixes"></div>
         <div id="choices"></div>
-        <button type="button" id="stuck">Stuck?</button>
+        <button type="button" id="stuck" data-in="mat">Stuck?</button>
       </section>
     </div>
-    <section id="shelf" aria-label="Spare parts">
-      <p id="holding" hidden><span id="held"></span><button type="button" id="put-back">Put it back</button></p>
+    <section id="shelf" data-in="mat" aria-label="Spare parts">
+      <p id="holding" hidden><span id="held"></span><button type="button" id="test">Test it</button><button type="button" id="put-back">Put in the tray</button></p>
       <div id="tray"></div>
     </section>
   </main>
+  <dialog id="start-over" aria-labelledby="start-over-title">
+    <h2 id="start-over-title">Start the whole house again?</h2>
+    <p>Every repair and half-finished mat will be cleared from this browser.</p>
+    <div class="answers"><button type="button" class="choice">Keep my progress</button><button type="button" class="choice">Start over</button></div>
+  </dialog>
+  <dialog id="about" aria-labelledby="about-title">
+    <h2 id="about-title">About and privacy</h2>
+    <p>The living house is a game about electronics. You learn by opening up broken gadgets, measuring, and mending them.</p>
+    <p>Your progress stays in this browser. Nothing about you or what you do here is sent anywhere, and nothing is tracked.</p>
+    <p>The bulbs and batteries here are a little simpler than real ones. Real bulbs change as they warm up, and real batteries fade as they empty.</p>
+    <div class="answers"><button type="button" class="choice">Close</button></div>
+  </dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

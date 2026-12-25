@@ -97,13 +97,21 @@ test('a test only calls a part broken when it is', () => {
 
 test('the measuring card only says one string works while one does', () => {
   expect(title(play(start(lights), press))).toBe("One string works. One doesn't.");
-  for (const change of [lift('b2'), lift('b6'), lift('w3'), { type: 'turn', id: 'pack' } as Action, bridge('b6')]) {
-    const g = run(start(lights), press, change), turned = change.type === 'turn';
-    expect(g.stepId).toBe('measure');
-    expect(title(g)).toBe(turned ? "One string works. One doesn't." : 'Something has changed');
-  }
+  expect(title(run(start(lights), press, { type: 'turn', id: 'pack' }))).toBe("One string works. One doesn't.");
+  const changed = run(start(lights), press, bridge('b6'));
+  expect(changed.stepId).toBe('measure'); expect(title(changed)).toBe('Something has changed');
   const ready = run(start(lights), press, press, newBulb());
   expect(ready.stepId).toBe('measure'); expect(body(ready)).toContain('Turn the switch on');
+});
+
+test('lifting a part to look at it is not treated as a mistake', () => {
+  for (const [id, words] of [['b2', 'Bulb 2 is off the mat'], ['b6', 'Bulb 6 is off the mat'], ['w3', 'The wire is off the mat'], ['pack', 'The 6 V pack is off the mat']] as const) {
+    const g = run(start(lights), press, lift(id));
+    expect(g.stepId).toBe('measure'); expect(title(g)).toBe("There's a gap now"); expect(body(g)).toContain(words);
+  }
+  expect(body(run(start(lights), press, lift('b5'), lift('b7')))).toContain('2 parts are off the mat');
+  const moved = run(start(lights), press, lift('b5'));
+  expect(title(play(moved, { type: 'place', part: moved.aside[0]!, a: post(3, 0), b: post(3, 1) }))).toBe('Something has changed');
 });
 
 test('the wrong bulb in the gap is explained with its own readings', () => {

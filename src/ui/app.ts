@@ -1,51 +1,159 @@
-// Joins the game, the hands, the mat and the panel. Every tap and button comes through here.
-import { lamp } from '../gadgets/lamp';
-import { play, start, type Action } from '../game/game';
+// Joins the house, the game, the hands and what's on screen. Every tap and button comes through here.
+import { roomCard, suggested, THINGS, type ThingId } from '../gadgets/house';
+import { play, resume, start, stepOf, type Action, type Game } from '../game/game';
+import type { Part } from '../mat/board';
+import { emptySave, merge, pack, type Save } from '../save/record';
+import type { openStore } from '../save/store';
 import type { Rect } from '../scene/camera';
 import type { Spot } from '../scene/matView';
 import type { Stage } from '../scene/stage';
 import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
 import { createPanel } from './panel';
 import type { createSound } from './sound';
-import { createTags } from './tags';
+import { createTags, createThings } from './tags';
 
-export interface App { tap(spot: Spot): void; escape(): void; free(): Rect }
+export interface App {
+  click(x: number, y: number): void;
+  /** Whether there's something to tap here. */
+  over(x: number, y: number): boolean;
+  escape(): void;
+  free(): Rect;
+}
 
-export function createApp(stage: Stage, sound: ReturnType<typeof createSound>): App {
-  let game = start(lamp), hands = emptyHands, said: string | null = null;
+const WONT_SAVE = "This browser won't save your progress, so it will be gone when you close the page.";
+const NOTHING_TO_TEST = 'Lift a part off the mat to test it here.';
+
+export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, store: ReturnType<typeof openStore>, now: () => number = Date.now): App {
+  const stored = store.load();
+  let save: Save = stored === 'newer' ? emptySave : stored;
+  let open: { id: ThingId; game: Game } | null = null; // what's on the mat, or null in the room
+  let picked: ThingId | null = null, hands = emptyHands, said: string | null = null, warning = '', warned = false;
+  sound.on = save.sound;
+
+  /** Stores the record, picking up anything another tab has done meanwhile. */
+  function keep(next: Save) {
+    const result = store.write(next);
+    save = result === 'failed' ? next : result;
+    if (result === 'failed' && !warned) { warned = true; warning = WONT_SAVE; }
+  }
+  const keepGadget = (id: ThingId, game: Game) => keep({ ...save, gadgets: { ...save.gadgets, [id]: pack(game, now(), save.gadgets[id]) } });
 
   const send = (action: Action) => {
-    game = play(game, action);
+    if (!open) return;
+    const was = open.game;
+    if (action.type === 'choose' && stepOf(was).choices?.[action.index]?.leave) return leave();
+    const game = play(was, action);
+    open = { ...open, game };
     hands = handsAfter(hands, action, game);
     said = null;
+    warning = '';
+    if (game.board !== was.board || game.aside !== was.aside || game.stepId !== was.stepId || game.did.size !== was.did.size) keepGadget(open.id, game);
     if (game.event) sound.play(game.event);
     show();
   };
+  const tell = (what: string) => { said = what; show(); };
   const tap = (spot: Spot) => {
+    if (!open) return;
+    const { game } = open;
     if ('fuse' in spot) {
       if (game.board.fuse === 'popped') send({ type: 'reset-fuse' });
       return;
     }
-    if ('meter' in spot) return;
+    if ('meter' in spot) return test();
     const t = 'post' in spot ? tapPost(game, hands, spot.post) : tapPart(game, hands, spot.part);
     if (t.action) return send(t.action);
     hands = t.hands;
     said = t.say;
     show();
   };
-  const hold = (part: Parameters<typeof pickUp>[1] | null) => {
+  const hold = (part: Part | null) => {
     hands = part ? pickUp(hands, part) : emptyHands;
     said = null;
     show();
   };
+  const test = () => {
+    if (open?.game.gadget.meter !== 'two leads') return;
+    if (hands.holding) send({ type: 'test', part: hands.holding });
+    else tell(NOTHING_TO_TEST);
+  };
 
-  const panel = createPanel(send, hold), tags = createTags(stage, tap, send);
+  function enter(id: ThingId) {
+    const gadget = THINGS.find(t => t.id === id)?.gadget;
+    if (!gadget) return;
+    const latest = store.load(); // another tab may have moved it on
+    if (latest !== 'newer') save = merge(latest, save);
+    const was = save.gadgets[id];
+    open = { id, game: was ? resume(gadget, was) : start(gadget) };
+    move('mat', id);
+  }
+  function leave() {
+    const id = open?.id;
+    open = null;
+    picked = null;
+    move('room', id);
+  }
+  function move(to: 'room' | 'mat', by?: ThingId) {
+    hands = emptyHands; // an original part that was in hand is also in the tray, so nothing is lost
+    said = null;
+    warning = '';
+    stage.go(to, by);
+    document.body.classList.toggle('moving', stage.moving); // labels wait until they have something to sit on
+    sound.play('place');
+    show();
+    panel.focus();
+  }
+
+  function pick(id: ThingId) {
+    picked = id;
+    warning = '';
+    show();
+  }
+  function toggle(id: ThingId) {
+    const g = save.gadgets[id];
+    if (!g) return;
+    keep({ ...save, gadgets: { ...save.gadgets, [id]: { ...g, on: !g.on, changed: Math.max(now(), g.changed + 1) } } });
+    sound.play('press');
+    show();
+  }
+  function startOver() {
+    warning = '';
+    keep({ ...emptySave, sound: save.sound, run: Math.max(now(), save.run + 1) });
+    picked = null;
+    show();
+    panel.focus();
+  }
+  function setSound(on: boolean) {
+    sound.on = on;
+    keep({ ...save, sound: on });
+    show();
+  }
+
+  const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
+  const isOn = (id: ThingId) => !!save.gadgets[id]?.on;
   function show() {
-    stage.mat.show(game);
-    panel.show(game, hands, said);
-    tags.show(game, hands);
-    document.documentElement.style.setProperty('--warmth', lamp.warmth(game).toFixed(3));
+    if (open) {
+      stage.mat.show(open.game);
+      panel.showMat(open.game, hands, [said ?? open.game.say, warning].filter(Boolean).join(' '));
+      tags.show(open.game, hands);
+    } else panel.showRoom(roomCard(save, picked), warning);
+    const next = suggested(save), ids = THINGS.map(t => t.id);
+    stage.room.show({ fixed: ids.filter(id => save.gadgets[id]?.fixed), on: ids.filter(isOn), next });
+    things.show(save, next, picked);
+    panel.showSound(sound.on);
+    const warmth = open ? open.game.gadget.warmth(open.game) : Math.min(1, +isOn('lamp') + +isOn('lights') * 0.3);
+    document.documentElement.style.setProperty('--warmth', warmth.toFixed(3));
   }
   show();
-  return { tap, escape: () => hold(null), free: panel.free };
+
+  return {
+    click(x, y) {
+      if (stage.moving) return;
+      if (open) { const spot = stage.mat.pick(x, y); if (spot) tap(spot); return; }
+      const id = stage.room.pick(x, y);
+      if (id) pick(id);
+    },
+    over: (x, y) => !stage.moving && !!(open ? stage.mat.pick(x, y) : stage.room.pick(x, y)),
+    escape: () => { if (open) hold(null); },
+    free: panel.free,
+  };
 }

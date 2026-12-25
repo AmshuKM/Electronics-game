@@ -1,4 +1,5 @@
-// The card that tells the story, the tray of parts, and the readouts along the top.
+// The card that tells the story, the tray of parts, and everything along the top. In the room, only the card and some buttons.
+import type { RoomCard, ThingId } from '../gadgets/house';
 import { read, readouts, stepOf, type Action, type Game } from '../game/game';
 import type { Part } from '../mat/board';
 import type { Rect } from '../scene/camera';
@@ -25,11 +26,25 @@ function rich(text: string): Node[] {
   });
 }
 
-export function createPanel(send: (a: Action) => void, hold: (p: Part | null) => void) {
+interface Does {
+  send(a: Action): void; hold(p: Part | null): void; test(): void; leave(): void;
+  open(thing: ThingId): void; toggle(thing: ThingId): void; startOver(): void; setSound(on: boolean): void;
+}
+
+export function createPanel({ send, hold, test, leave, open, toggle, startOver, setSound }: Does) {
   const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), fixes = $('fixes');
   const tray = $('tray'), holding = $('holding'), held = $('held');
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
   $('again').addEventListener('click', () => send({ type: 'again' }));
+  $('back').addEventListener('click', leave);
+  $('test').addEventListener('click', test);
+  $('sound').addEventListener('click', () => setSound($('sound').classList.contains('off')));
+  for (const id of ['start-over', 'about']) {
+    const dialog = $<HTMLDialogElement>(id), [close, agree] = dialog.querySelectorAll('button');
+    $(`ask-${id}`).addEventListener('click', () => dialog.showModal());
+    close!.addEventListener('click', () => dialog.close());
+    agree?.addEventListener('click', () => { dialog.close(); startOver(); });
+  }
   $('put-back').addEventListener('click', () => {
     const from = inHand && tileOf(inHand);
     hold(null);
@@ -43,18 +58,27 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
     return tiles.find(b => b.dataset.id === `old:${part.id}`) ?? tiles.find(b => b.dataset.id === part.id.replace(/-\w+$/, '')) ?? tiles[0];
   };
 
-  function showCard(g: Game) {
-    const step = stepOf(g), heading = read(step.title, g), words = read(step.body, g), key = step.id + heading + words;
+  /** Fills in the card, and announces it if it's new. */
+  function showCard(id: string, { heading, words, note = '' }: { heading: string; words: string; note?: string }, buttons: [label: string, act: () => void, main?: boolean][]) {
+    const key = [id, heading, words, ...buttons.map(b => b[0])].join('|');
     if (key === stepShown) return;
-    const hadFocus = card.contains(document.activeElement), isFirst = stepShown === '';
+    const focused = document.activeElement, was = [...choices.children].indexOf(focused!), isFirst = stepShown === '', hadFocus = card.contains(focused), same = title.textContent === heading;
     stepShown = key;
     title.textContent = heading;
     body.replaceChildren(...rich(words));
-    if (!isFirst) $('announce').textContent = `${heading}. ${words.replaceAll('**', '')}`;
-    choices.replaceChildren(...(step.choices ?? []).map((c, index) => button(c.label, 'choice', () => send({ type: 'choose', index }))));
+    $('note').textContent = note;
+    if (!isFirst) $('announce').textContent = [`${heading}.`, note, words.replaceAll('**', '')].filter(Boolean).join(' ');
+    choices.replaceChildren(...buttons.map(([label, act, main]) => button(label, main ? 'choice main' : 'choice', act)));
     card.scrollTop = 0;
-    if (hadFocus) title.focus(); // the button they pressed has gone, so don't drop them at the top of the page
+    // the button they pressed has gone, so don't drop them at the top of the page
+    if (hadFocus) ((same && (choices.children[was] as HTMLElement | undefined)) || title).focus();
   }
+
+  /** Shows what belongs in the room or on the mat, and hides the rest, from the keyboard too. */
+  function showPlace(where: 'room' | 'mat') {
+    for (const el of document.querySelectorAll<HTMLElement>('[data-in]')) el.hidden = el.dataset.in !== where;
+  }
+  const tell = (text: string) => { if (message.textContent !== text) message.textContent = text; };
 
   function showTray(g: Game) {
     const tiles = [
@@ -62,7 +86,7 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
       // "old:", because an original can share its id with the spare that replaces it
       ...g.aside.map(p => ({ id: `old:${p.id}`, label: `Old ${p.name[0]!.toLowerCase()}${p.name.slice(1)}`, part: p, take: () => p })),
     ];
-    const key = tiles.map(t => t.id).join();
+    const key = [g.gadget.id, ...tiles.map(t => t.id + t.label)].join();
     if (key === trayShown) return;
     trayShown = key;
     tray.replaceChildren(...tiles.map(t => {
@@ -77,10 +101,19 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
   }
 
   return {
-    show(g: Game, h: Hands, say: string | null) {
-      showCard(g);
-      const text = say ?? g.say;
-      if (message.textContent !== text) message.textContent = text;
+    showRoom({ title: heading, body: words, note, buttons }: RoomCard, say: string) {
+      showPlace('room');
+      showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => (b.does === 'open' ? open : toggle)(b.thing), b.does === 'open']));
+      fixes.replaceChildren();
+      fixes.dataset.for = '';
+      tell(say);
+    },
+
+    showMat(g: Game, h: Hands, say: string) {
+      showPlace('mat');
+      const step = stepOf(g);
+      showCard(`${g.gadget.id} ${step.id}`, { heading: read(step.title, g), words: read(step.body, g) }, (step.choices ?? []).map((c, index) => [c.label, () => send({ type: 'choose', index })]));
+      tell(say);
       const wanted = !g.reading ? 'undo' : g.board.fuse === 'popped' ? 'fuse' : '';
       if (fixes.dataset.for !== wanted) {
         const hadFocus = fixes.contains(document.activeElement);
@@ -97,17 +130,28 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
       holding.hidden = !h.holding;
       if (h.holding) held.textContent = h.first ? `${h.holding.name}: now tap the second post` : `${h.holding.name}: tap two posts, or tap a part to swap`;
 
-      const { battery, current, power } = readouts(g);
-      $('volts').textContent = battery;
-      $('amps').textContent = current;
-      $('watts').textContent = power;
+      $('test').hidden = g.gadget.meter !== 'two leads';
+
+      const now = readouts(g);
+      for (const [id, what] of [['volts', 'battery'], ['amps', 'current'], ['watts', 'power']] as const) {
+        $(id).textContent = now[what];
+        $(id).parentElement!.hidden = !g.gadget.readouts.includes(what);
+      }
     },
 
-    /** The part of the window that's left for the mat. */
+    showSound(on: boolean) {
+      $('sound').querySelector('span')!.textContent = on ? 'Sound on' : 'Sound off';
+      $('sound').classList.toggle('off', !on);
+    },
+
+    focus: () => title.focus(),
+
+    /** The part of the window that's left for the room or the mat. */
     free(): Rect {
-      const top = $('top').getBoundingClientRect().bottom, dock = $('dock').getBoundingClientRect(), shelf = $('shelf').getBoundingClientRect();
+      const top = $('top').getBoundingClientRect().bottom, dock = $('dock').getBoundingClientRect();
       const beside = dock.left > innerWidth * 0.4;
-      return { x: 0, y: top, width: beside ? dock.left : innerWidth, height: Math.max(120, shelf.top - top) };
+      const bottom = !$('shelf').hidden ? $('shelf').getBoundingClientRect().top : beside ? innerHeight : dock.top;
+      return { x: 0, y: top, width: beside ? dock.left : innerWidth, height: Math.max(120, bottom - top) };
     },
   };
 }

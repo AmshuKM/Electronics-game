@@ -19,7 +19,7 @@ const { lerp } = MathUtils;
 
 // where each label sits, how far a tap reaches, and how big its glow is
 const THINGS: Record<ThingId, { up: number; reach: number; glow: number }> = {
-  lamp: { up: 0.5, reach: 0.95, glow: 3.4 }, lights: { up: 0, reach: 1.3, glow: 4.6 }, torch: { up: 0.42, reach: 0.42, glow: 1.6 }, train: { up: 0.45, reach: 0.55, glow: 2 },
+  lamp: { up: 0.22, reach: 0.95, glow: 3.4 }, lights: { up: 0, reach: 1.3, glow: 4.6 }, torch: { up: 0.42, reach: 0.42, glow: 1.6 }, train: { up: 0.5, reach: 0.55, glow: 2 },
 };
 const IDS = Object.keys(THINGS) as ThingId[];
 

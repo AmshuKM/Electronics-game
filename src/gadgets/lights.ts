@@ -38,10 +38,16 @@ const anyGlow = (board: Board) => bulbs(board).some(glows);
 const fixed = (board: Board) => lit(withSwitches(board, true)) && !anyGlow(withSwitches(board, false));
 
 const TOP = ['b1', 'b2', 'b3', 'b4'], BOTTOM = ['b5', 'b6', 'b7', 'b8'];
+const inPlace = (g: Game, id: string) => { const { a, b } = START.find(p => p.part.id === id)!; return g.board.placed.some(p => p.part.id === id && between(p, a, b)); };
 /** With the switch on, the first string lights and all four of the second sit there dark. */
 const oneStringWorks = (g: Game) => {
-  const now = bulbs(withSwitches(g.board, true)), is = (id: string, on: boolean) => now.some(b => b.part.id === id && glows(b) === on);
+  const now = bulbs(withSwitches(g.board, true)), is = (id: string, on: boolean) => inPlace(g, id) && now.some(b => b.part.id === id && glows(b) === on);
   return TOP.every(id => is(id, true)) && BOTTOM.every(id => is(id, false));
+};
+/** Original parts that are off the mat, as long as everything else is where it was. */
+const lifted = (g: Game): Part[] => {
+  const off = START.filter(s => !onMat(g, s.part.id));
+  return asFound(g.board, START.filter(s => !off.includes(s))) ? off.map(s => s.part) : [];
 };
 const thirdIsUp = (g: Game) => THIRD.every(p => onMat(g, p.part.id));
 const onePack = (g: Game) => g.board.placed.filter(p => p.part.kind === 'pack').length === 1;
@@ -69,8 +75,7 @@ export const lights: Gadget = {
   warmth: g => 0.4 * Math.min(1, right(g.board) / 8),
   notice: g => {
     const facts = g.tested?.id === 'b6' ? ['found'] : [];
-    const { a, b } = START.find(p => p.part.id === 'b6')!, inPlace = g.board.placed.some(p => p.part.id === 'b6' && between(p, a, b));
-    if (!inPlace || !(Math.abs(g.across.b6 ?? 0) > 5)) return facts;
+    if (!inPlace(g, 'b6') || !(Math.abs(g.across.b6 ?? 0) > 5)) return facts;
     const another = BOTTOM.some(id => id !== 'b6' && id in g.across && showVolts(g.across[id]!) === '0.0');
     return [...facts, 'found', ...(another ? ['traced'] : [])];
   },
@@ -84,11 +89,15 @@ export const lights: Gadget = {
     },
     {
       id: 'measure',
-      title: g => (oneStringWorks(g) ? "One string works. One doesn't." : fixed(g.board) ? 'Did that do it?' : 'Something has changed'),
-      body: g => (oneStringWorks(g)
+      title: g => (oneStringWorks(g) ? "One string works. One doesn't." : fixed(g.board) ? 'Did that do it?' : lifted(g).length ? "There's a gap now" : 'Something has changed'),
+      body: g => {
+        const off = lifted(g);
+        if (off.length) return `${off.length > 1 ? `${off.length} parts are` : `${sentence(called(off[0]!))} is`} off the mat. You can test a part while it's off. Then put it back, tap one end of a dark bulb and then the other, to read the push **across** it.`;
+        return oneStringWorks(g)
         ? "They sit side by side, and each gets the battery's full push. That's why one can fail alone. Both meter leads are free now. Tap one end of a dark bulb, then the other, to read the push **across** it. Try all four."
         : fixed(g.board) ? "You've changed something. Turn the switch on and see what lights."
-          : "This isn't how the lights were when you found them. Put things back, or press Reset. Then tap one end of a dark bulb and then the other, to read the push **across** it."),
+          : "This isn't how the lights were when you found them. Put things back, or press Reset. Then tap one end of a dark bulb and then the other, to read the push **across** it.";
+      },
       hints: ['Start with bulb 5.', 'Tap the post on each side of bulb 6.'],
       done: g => g.did.has('traced') || tested6(g) || (g.did.has('found') && (fixed(g.board) || !onMat(g, 'b6'))),
     },
@@ -206,6 +215,7 @@ export const lights: Gadget = {
   remark,
 };
 
+const sentence = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 /** "bulb 6", or "the lamp bulb" for one without a number. */
 const called = (part: Part) => (/\d$/.test(part.name) ? lower(part.name) : `the ${lower(part.name)}`);
 

@@ -322,7 +322,7 @@ function railway(room: Group): Vector3 {
 
   const piece = (a: number) => set(room, ...on(a), heading(a));
   const wheels = (g: Group, xs: number[]) => { for (const x of xs) for (const z of [-0.12, 0.12]) add(g, rod(0.065, 0.065, 0.035, 16), dark(), x, 0.12, z).rotation.x = Math.PI / 2; };
-  const engine = piece(0.95);
+  const engine = piece(0.6);
   add(engine, softBox(0.56, 0.08, 0.26, 0.02), paint('#26363a', { contrast: 0.03 }), 0, 0.18, 0);
   add(engine, rod(0.11, 0.11, 0.34), tomato(), 0.08, 0.32, 0).rotation.z = Math.PI / 2;
   add(engine, softBox(0.2, 0.28, 0.25, 0.02), tomato(), -0.17, 0.35, 0);
@@ -331,7 +331,7 @@ function railway(room: Group): Vector3 {
   add(engine, ball(0.045), brass, 0.02, 0.44, 0);
   add(engine, rod(0.075, 0.075, 0.02), brass, 0.26, 0.32, 0).rotation.z = Math.PI / 2;
   wheels(engine, [-0.18, 0, 0.18]);
-  const truck = piece(0.95 + 0.33);
+  const truck = piece(0.6 + 0.28);
   add(truck, softBox(0.46, 0.2, 0.26, 0.02), mustard(), 0, 0.27, 0);
   for (const [x, z, c] of [[-0.12, 0.02, '#1f6d6a'], [0.03, -0.03, '#c9402d'], [0.14, 0.03, '#f0dcb4']] as const) add(truck, softBox(0.12, 0.12, 0.12, 0.02), paint(c), x, 0.4, z).rotation.y = x * 4;
   wheels(truck, [-0.14, 0.14]);

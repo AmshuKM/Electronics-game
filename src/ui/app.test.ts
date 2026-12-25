@@ -1,60 +1,187 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test } from 'vitest';
 import page from '../../index.html?raw';
+import { emptySave, type Save } from '../save/record';
+import { openStore } from '../save/store';
+import type { RoomState } from '../scene/roomView';
 import type { Stage } from '../scene/stage';
 import { createApp } from './app';
 
+let room: RoomState, at: string, stored: string | null, refuse: boolean, clock: number;
 const stage: Stage = {
-  mat: { show() {}, where: () => ({ x: 0, y: 0 }), pick: () => null }, room: { show() {}, where: () => ({ x: 0, y: 0 }), pick: () => null },
-  moving: false, go() {}, frame() {}, onFrame() {},
+  mat: { show() {}, where: () => ({ x: 0, y: 0 }), pick: () => ({ meter: true }) },
+  room: { show(state) { room = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'torch' },
+  moving: false, go(to) { at = to; }, frame() {}, onFrame() {},
 };
+const storage = { getItem: () => stored, setItem(_: string, to: string) { if (refuse) throw new Error('full'); stored = to; } } as unknown as Storage;
+const saved = () => openStore(storage).load() as Save;
+
 const $ = (id: string) => document.getElementById(id)!;
 const nameOf = (b: Element) => b.getAttribute('aria-label') ?? b.textContent!.trim();
-const hit = (name: string) => {
-  const b = [...document.querySelectorAll('button')].find(b => !b.closest('[hidden]') && nameOf(b).startsWith(name));
-  if (!b) throw new Error(`no button called ${name}`);
-  b.focus();
-  b.click();
+const find = (name: string) => [...document.querySelectorAll('button')].find(b => !b.closest('[hidden]') && (!b.closest('dialog') || b.closest('dialog')!.open) && nameOf(b).startsWith(name));
+const hit = (...names: string[]) => {
+  for (const name of names) {
+    const b = find(name);
+    if (!b) throw new Error(`no button called ${name}`);
+    b.focus();
+    b.click();
+  }
 };
 const focused = () => nameOf(document.activeElement!);
-
-beforeEach(() => {
+const title = () => $('title').textContent, message = () => $('message').textContent;
+const load = () => {
   document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, '');
-  createApp(stage, { on: false, play() {} });
-});
+  return createApp(stage, { on: true, play() {} }, openStore(storage), () => ++clock);
+};
+
+beforeEach(() => { stored = null; refuse = false; clock = 0; load(); });
+
+// the lamp's mat, as in stage 1
 
 test('"Stuck?" leaves the part in hand', () => {
-  hit('New wire'); hit('Post B'); hit('Stuck?');
+  hit('Open the reading lamp', 'New wire', 'Post B', 'Stuck?');
   expect($('holding').hidden).toBe(false);
   expect(document.querySelector('.post.first')).not.toBeNull();
-  expect($('message').textContent).toBe('The switch is the red rocker at the top.');
+  expect(message()).toBe('The switch is the red rocker at the top.');
 });
 
 test('a new card is announced, including when the lamp lights', () => {
-  hit('Switch: off');
+  hit('Open the reading lamp', 'Switch: off');
   expect($('announce').textContent).toContain('where does the push stop?');
-  for (const name of ['Post A', 'Post B', 'Post C', 'Post D', 'Wire from B to C', 'Switch: on', 'New wire', 'Snapped wire', 'Switch: off']) hit(name);
+  hit('Post A', 'Post B', 'Post C', 'Post D', 'Wire from B to C', 'Switch: on', 'New wire', 'Snapped wire', 'Switch: off');
   expect($('announce').textContent).toContain('Let there be lamp');
 });
 
 test('focus follows the part when its button goes', () => {
-  hit('New wire'); hit('Wire, from Post B');
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B');
   expect(focused()).toMatch(/^Wire, from Post B to Post C/);
-  hit('Bulb'); hit('Lift off');
+  hit('Bulb', 'Lift off');
   expect(focused()).toBe('Post C');
-  hit('Put it back');
+  hit('Put in the tray');
   expect(focused()).toBe('Old bulb');
-  hit('6 V pack, from'); hit('Turn round');
+  hit('6 V pack, from', 'Turn round');
   expect(focused()).toMatch(/^6 V pack, from/);
 });
 
 test('focus returns to the tray after putting a part back', () => {
-  hit('New wire'); hit('Put it back');
+  hit('Open the reading lamp', 'New wire', 'Put in the tray');
   expect(focused()).toBe('New wire');
 });
 
 test('focus goes to the card once the fuse is mended', () => {
-  hit('New wire'); hit('Post, row 2, column 1'); hit('Post, row 3, column 1');
-  hit('Wire, from Post, row 2, column 1 to Post, row 3'); hit('Lift off'); hit('Press the fuse');
+  hit('Open the reading lamp', 'New wire', 'Post, row 2, column 1', 'Post, row 3, column 1');
+  hit('Wire, from Post, row 2, column 1 to Post, row 3', 'Lift off', 'Press the fuse');
   expect(document.activeElement).toBe($('title'));
+});
+
+// the room, and moving between the two
+
+test('mending the lamp and going back shows it working in the room', () => {
+  expect(room).toEqual({ fixed: [], on: [], next: 'lamp' });
+  hit('Open the reading lamp'); expect(at).toBe('mat');
+  hit('New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
+  expect(at).toBe('room'); expect(title()).toBe('One thing works again');
+  expect(room).toEqual({ fixed: ['lamp'], on: ['lamp'], next: 'lights' });
+});
+
+test('a mended lamp can be switched off and on from the room, and that is kept', () => {
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room', 'Reading lamp');
+  expect(title()).toBe('The reading lamp works');
+  hit('Turn it off'); expect(room.on).toEqual([]); expect(focused()).toBe('Turn it on');
+  load(); expect(room).toEqual({ fixed: ['lamp'], on: [], next: 'lights' });
+});
+
+test('taking a mended lamp apart again leaves it mended in the room', () => {
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Bulb', 'Lift off', 'Back to the room');
+  expect(room).toMatchObject({ fixed: ['lamp'], on: ['lamp'] });
+});
+
+test('a half-finished lamp opens as it was, and a part that was in hand is in the tray', () => {
+  hit('Open the reading lamp', 'Switch: off', 'Bulb', 'Lift off');
+  expect($('holding').hidden).toBe(false);
+  load(); hit('Open the reading lamp');
+  expect(title()).toBe('Nothing. So where does the push stop?'); expect($('holding').hidden).toBe(true);
+  expect(find('Switch: on')).toBeDefined(); expect(find('Bulb, from')).toBeUndefined(); expect(find('Old bulb')).toBeDefined();
+});
+
+test('"Reset" on one gadget leaves the other alone', () => {
+  hit('Fairy lights', 'Open them', 'Switch: off', 'Back to the room', 'Open the reading lamp', 'Switch: off');
+  expect(saved().gadgets.lamp!.step).toBe('measure');
+  hit('Reset');
+  expect(saved().gadgets.lamp!.step).toBe('try'); expect(saved().gadgets.lights!.step).toBe('measure');
+});
+
+test('"Start over" asks first, then clears the whole house but not the sound setting', () => {
+  hit('Sound on', 'Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room', 'Start over');
+  hit('Keep my progress'); expect(saved().gadgets.lamp!.fixed).toBe(true); expect(room.fixed).toEqual(['lamp']);
+  hit('Start over'); expect(saved().gadgets.lamp!.fixed).toBe(true); // nothing until it's confirmed
+  $('start-over').querySelectorAll('button')[1]!.click();
+  expect(saved()).toEqual({ ...emptySave, sound: false, run: expect.any(Number) }); expect(saved().run).toBeGreaterThan(0);
+  expect(room).toEqual({ fixed: [], on: [], next: 'lamp' }); expect(title()).toBe("The reading lamp won't turn on");
+});
+
+test('a browser that will not save says so once', () => {
+  refuse = true;
+  hit('Open the reading lamp', 'Switch: off');
+  expect(message()).toContain("This browser won't save your progress");
+  hit('Switch: on'); expect(message()).not.toContain("won't save");
+  hit('New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
+  expect(room.fixed).toEqual(['lamp']); expect(message()).toBe(''); // and the game carries on
+});
+
+test('"Test it" puts a lifted part on the meter, but only where the meter does that', () => {
+  hit('Open the reading lamp', 'Bulb', 'Lift off'); expect(find('Test it')).toBeUndefined();
+  hit('Back to the room', 'Fairy lights', 'Open them', 'Bulb 6', 'Lift off bulb 6', 'Test it');
+  expect(message()).toContain('No path'); expect($('holding').hidden).toBe(false);
+  hit('Put in the tray', 'New bulb', 'Test it'); expect(message()).toContain('15 ohms');
+  hit('Old bulb 6', 'Test it'); expect(message()).toContain('No path');
+});
+
+test('tapping the meter itself tests what is in hand', () => {
+  const app = load();
+  hit('Fairy lights', 'Open them', 'Bulb 6', 'Lift off');
+  app.click(0, 0); expect(message()).toContain('No path');
+  hit('Put in the tray'); app.click(0, 0); expect(message()).toContain('Lift a part off the mat');
+});
+
+test('focus goes to the card when moving between room and mat', () => {
+  hit('Open the reading lamp'); expect(document.activeElement).toBe($('title')); expect(title()).toBe('Three parts and some wire');
+  hit('Back to the room'); expect(document.activeElement).toBe($('title'));
+});
+
+test('the card can take you back to the room', () => {
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Carry on', 'What if I change', 'Half as bright', '3 V pack', '6 V pack, from', 'Finish');
+  $('choices').querySelector('button')!.click();
+  expect(at).toBe('room'); expect(title()).toBe('One thing works again');
+});
+
+test('each gadget shows only its own numbers', () => {
+  hit('Open the reading lamp'); expect($('watts').closest('[hidden]')).toBeNull();
+  hit('Back to the room', 'Fairy lights', 'Open them'); expect($('watts').closest('[hidden]')).not.toBeNull(); expect($('amps').closest('[hidden]')).toBeNull();
+});
+
+test('the leads are marked with signs, and the bulb between them shows its reading', () => {
+  hit('Fairy lights', 'Open them', 'Switch: off', 'Post, row 3, column 2');
+  expect(find('Post, row 3, column 2')!.textContent).toBe('+'); expect(focused()).toBe('Post, row 3, column 2, red lead');
+  hit('Post, row 3, column 3');
+  expect(find('Post, row 3, column 3')!.textContent).toBe('\u2212'); expect(focused()).toBe('Post, row 3, column 3, black lead');
+  expect(find('Bulb 6')!.textContent).toBe('Bulb 6: 6.0 V'); expect(nameOf(find('Bulb 6')!)).toContain('6.0 V');
+});
+
+test('tapping the torch in the room says it is not ready', () => {
+  const app = load();
+  app.click(0, 0); expect(title()).toBe("The torch isn't ready yet");
+});
+
+test('nothing from the mat can be reached from the room, or the other way round', () => {
+  expect(find('Post')).toBeUndefined(); expect(find('New wire')).toBeUndefined(); expect(find('Reset')).toBeUndefined(); expect(find('Stuck?')).toBeUndefined();
+  hit('Open the reading lamp');
+  expect(find('Fairy lights')).toBeUndefined(); expect(find('Start over')).toBeUndefined(); expect(find('About and privacy')).toBeUndefined();
+});
+
+test('both can be mended in either order', () => {
+  hit('Fairy lights', 'Open them', 'New bulb', 'Bulb 6', 'Switch: off', 'Back to the room');
+  expect(room).toEqual({ fixed: ['lights'], on: ['lights'], next: 'lamp' });
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
+  expect(room.next).toBeNull(); expect(title()).toBe('Two things work again');
 });
