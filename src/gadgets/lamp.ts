@@ -1,6 +1,7 @@
 // The reading lamp: its parts, its hidden fault and its story.
-import { bulbWatts, showVolts, type Action, type Gadget, type Game, type Spare } from '../game/game';
-import { canPlace, place, post, settle, swap, withSwitches, type Board, type Part } from '../mat/board';
+import { bulbWatts, showVolts, type Action, type Gadget, type Game } from '../game/game';
+import { post, settle, withSwitches, type Board } from '../mat/board';
+import { aboutSwitch, anyBlown, asFound, deadMat, onMat, PICK, repair, spare, switchOn } from './shared';
 
 const A = post(0, 1), B = post(0, 2), C = post(1, 4), D = post(2, 4);
 const PLUS = post(1, 0), MINUS = post(2, 0);
@@ -12,30 +13,17 @@ const lit = (board: Board): boolean => {
 };
 /** Mended means it lights, and the switch is what lights it. */
 const fixed = (board: Board): boolean => lit(withSwitches(board, true)) && !lit(withSwitches(board, false));
-const onMat = (g: Game, id: string) => g.board.placed.some(p => p.part.id === id);
-const switchOn = (g: Game) => g.board.placed.some(p => p.part.kind === 'switch' && p.part.on);
 const lying = (board: Board, id: string, a: string, b: string) => board.placed.some(p => p.part.id === id && p.a === a && p.b === b);
-/** Every part where it was at the start, and nothing added. Only the switch may have changed. */
-const asFound = (board: Board) => board.placed.length === lamp.start.length && lamp.start.every(s => lying(board, s.part.id, s.a, s.b));
 /** The 3 V pack has to be the one doing the work, not just lying on the mat. */
 const litOnSmallPack = (g: Game) => {
   const working = g.board.placed.flatMap(({ part }) => (part.kind === 'pack' && Math.abs(g.reading?.amps(part.id) ?? 0) > 0.001 ? [part.volts] : []));
   return lit(g.board) && working.length === 1 && working[0] === 3;
 };
 
-/** What would finish the repair from here, so the instructions always fit the mat. */
-function repair(g: Game): 'swap' | 'join' | 'muddled' {
-  const wire: Part = { id: 'imagined', name: 'Wire', kind: 'wire' };
-  if (onMat(g, 'old-wire')) return fixed(swap(g.board, 'old-wire', wire)) ? 'swap' : 'muddled';
-  return canPlace(g.board, wire, B, C) === 'ok' && fixed(place(g.board, wire, B, C)) ? 'join' : 'muddled';
-}
-
-// Not crypto.randomUUID(): browsers hide it when a phone opens the dev server over the home network.
-type Fresh = Part extends infer P ? (P extends Part ? Omit<P, 'id'> : never) : never;
-const spare = (id: string, label: string, part: Fresh): Spare =>
-  ({ id, label, make: () => ({ ...part, id: `${id}-${Math.random().toString(36).slice(2, 8)}` }) as Part });
-
-const PICK = "Pick an answer below when you're ready.";
+const mending = (g: Game) => {
+  const { how } = repair(g, 'old-wire', { id: 'imagined', name: 'Wire', kind: 'wire' });
+  return how === 'swap' || how === 'join' ? how : anyBlown(g) ? 'blown' : 'muddled';
+};
 
 export const lamp: Gadget = {
   id: 'lamp',
@@ -113,12 +101,14 @@ export const lamp: Gadget = {
         swap: 'Take a new wire from the tray, then tap the old one to swap them.',
         join: 'Take a new wire from the tray, then tap B and C to join them.',
         muddled: "Something else has moved as well, so a new wire alone won't do it. Make one loop again: battery, switch, wire, bulb and back. Or press Reset.",
-      })[repair(g)],
+        blown: 'Swap the blown bulb for a new one from the tray as well. The loop needs one battery, a switch, a wire, a bulb and a way back. Or press Reset.',
+      })[mending(g)],
       hints: ['The tray has everything you need.', g => ({
         swap: 'Tap New wire, then tap the old wire.',
         join: 'Tap New wire, then tap B, then C.',
         muddled: 'Press Reset to put everything back where it was.',
-      })[repair(g)]],
+        blown: 'Tap New bulb, then tap the blown one. Or press Reset to put everything back where it was.',
+      })[mending(g)]],
       done: g => fixed(g.board),
     },
     {
@@ -187,25 +177,21 @@ export const lamp: Gadget = {
 
 function remark(g: Game, action: Action): string | null {
   if (action.type === 'measure') return aboutReading(g, action.post);
-  if (lit(withSwitches(g.board, false)))
-    return g.board.placed.some(p => p.part.kind === 'switch')
-      ? "It lights, but the switch can't turn it off any more. The push has found a way round it."
-      : "It lights, but there's no switch to turn it off.";
-  const was = g.before?.board;
-  if (['lift', 'swap', 'turn'].includes(action.type) && was && lit(was) && !lit(withSwitches(was, false)))
-    return "That works, but switch off first next time. It's a good habit for any repair.";
-  return null;
+  return aboutSwitch(g, action, lit, {
+    round: "It lights, but the switch can't turn it off any more. The push has found a way round it.",
+    none: "It lights, but there's no switch to turn it off.",
+  });
 }
 
 /** Only explains a reading when the explanation is certain to be true. Otherwise it just says the number. */
 function aboutReading(g: Game, at: string): string {
   const packs = g.board.placed.filter(p => p.part.kind === 'pack').length;
-  if (g.board.fuse === 'popped') return 'Nothing anywhere: the fuse has popped.';
-  if (packs === 0) return "Nothing anywhere: there's no battery.";
+  const dead = deadMat(g);
+  if (dead) return dead;
   const now = g.shown[at] ?? 0, volts = showVolts(now), label = lamp.labels[at];
   const withSwitchOn = settle(withSwitches(g.board, true)).reading?.volts(at) ?? 0;
   if (volts === '0.0' && showVolts(withSwitchOn) !== '0.0') return '0 V, but the switch is off, so no push gets past it. Turn it on and try again.';
-  if (label && asFound(g.board)) {
+  if (label && asFound(g.board, lamp.start)) {
     return {
       A: '6 V at A. The battery is pushing.',
       B: '6 V at B. The switch lets it through.',

@@ -101,3 +101,11 @@ test('the readouts describe the whole mat, not just the first pack', () => {
   expect(readouts(beside)).toEqual({ battery: '2 packs', current: '100 mA', power: '0.60 W' });
   expect(readouts(run(start(lamp), lift('pack'))).battery).toBe('None');
 });
+
+test('with a blown bulb on the mat, the repair card asks for a new one', () => {
+  const pop = run(choose(run(start(lamp), press, ...all), 'Wire from B to C'), press, newWire(), lift('wire-a'),
+    put('pack6', post(0, 0), PLUS), put('wire', post(0, 0), A), press);
+  expect(pop.event).toBe('blown');
+  const g = play(pop, press); expect(g.stepId).toBe('mend');
+  expect(body(g)).toContain('blown bulb'); expect(body(g)).not.toContain('has moved');
+});
