@@ -34,6 +34,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     move.hidden = placed.part.kind !== 'switch';
     tools.append(button('Lift off', 'pill small', () => send({ type: 'lift', id })), button('Turn round', 'pill small', () => send({ type: 'turn', id })));
     tools.hidden = true;
+    tools.className = 'tools';
     root.append(main, move, tools);
     layer.append(root);
     return { root, main, tools, move, placed };
@@ -82,7 +83,6 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       tag.root.classList.toggle('spanned', !!reading);
       tag.root.classList.toggle('match', h.holding?.kind === part.kind);
       tag.root.classList.toggle('told', told);
-      tag.root.classList.toggle('selected', h.selected === part.id);
       if (part.kind !== 'switch') tag.tools.hidden = h.selected !== part.id;
       else if (h.holding) tag.tools.hidden = true;
     }
@@ -102,7 +102,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     const wide = across.x - first.x, tall = down.y - first.y;
     layer.style.setProperty('--post', `${Math.max(32, Math.min(44, wide * 0.8, tall * 0.9))}px`);
     for (const { p, main } of posts) setPlace(main, view.where({ post: p }));
-    for (const { root, placed } of parts.values()) {
+    for (const { root, tools, placed } of parts.values()) {
       const at = view.where({ part: placed.part.id });
       if (!at) continue;
       const [ar, ac] = place(placed.a), [br, bc] = place(placed.b);
@@ -110,11 +110,11 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
         if (ac === bc) at.x += (ac < COLS / 2 ? 1 : -1) * wide * (placed.part.kind === 'pack' ? 0.98 : 0.62);
         else if (ar === br) at.y += tall * (placed.part.kind === 'pack' ? -0.62 : 0.55); // a pack's goes above, clear of its neighbours' labels
       } else if (root.classList.contains('told')) at.y -= tall * 0.42; // don't cover the break
-      if (root.classList.contains('selected')) { // its buttons make it wide, so keep them all in the window
-        const half = root.offsetWidth / 2 + 6;
-        at.x = Math.max(half, Math.min(innerWidth - half, at.x));
-      }
       setPlace(root, at);
+      if (!tools.hidden) { // they hang below the label, kept inside the window
+        const half = tools.offsetWidth / 2 + 6;
+        tools.style.left = `calc(50% + ${Math.max(half, Math.min(innerWidth - half, at.x)) - at.x}px)`;
+      }
     }
   }
   stage.onFrame(follow);

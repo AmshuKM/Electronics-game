@@ -90,6 +90,7 @@ h2 { margin: 0 0 8px; font: 31px/1.04 var(--letters); outline: none; }
 .moving .labels { visibility: hidden; opacity: 0; }
 .labels > * { position: absolute; left: 0; top: 0; will-change: transform; }
 .labels button { pointer-events: auto; }
+.labels > :focus-visible, .labels > :focus-within { z-index: 2; } /* so its outline is never under a neighbour */
 #things .pill { min-height: 32px; padding: 3px 13px; }
 #things .pill::after { content: ''; position: absolute; inset: -8px -2px; } /* 44px to tap */
 #things .pill.next { background: var(--mustard); }
@@ -107,8 +108,8 @@ h2 { margin: 0 0 8px; font: 31px/1.04 var(--letters); outline: none; }
 .placing .post { box-shadow: inset 0 0 0 3px #fff9; }
 .post.first { box-shadow: inset 0 0 0 4px var(--mustard), 0 0 0 2px var(--ink) !important; }
 .part { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: max-content; pointer-events: none; }
-.part.selected { z-index: 1; }
-.part > span { display: contents; }
+.part:has(> .tools:not([hidden])) { z-index: 1; }
+.tools { position: absolute; top: calc(100% + 9px); left: 50%; display: flex; gap: 5px; transform: translateX(-50%); }
 .part .pill { position: relative; }
 .part .pill::after { content: ''; position: absolute; inset: -10px -2px; } /* 44px to tap */
 .part.switch > .pill:first-child { background: var(--mustard); }
@@ -140,7 +141,7 @@ dialog p { margin: 0 0 14px; }
   #card { padding: 13px 16px; }
   h2 { font-size: 25px; margin-bottom: 5px; }
   #card p { margin-bottom: 10px; line-height: 1.4; }
-  #choices { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+  #choices { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
   .choice { min-height: 44px; padding: 6px 12px; line-height: 1.25; }
   #tray { padding: 4px 10px; gap: 8px; scrollbar-width: none; }
   .tile { width: 74px; min-height: 62px; font-size: 15px; padding: 5px 4px 6px; border-radius: 15px 13px 16px 12px; }
@@ -153,6 +154,7 @@ dialog p { margin: 0 0 14px; }
   .pill, .pill.small { font-size: 13px; padding: 1px 7px; min-height: 24px; }
   .post .pill { padding: 1px 5px; bottom: calc(50% + 9px); }
   .post.below .pill { top: calc(50% + 8px); }
+  .post.red .pill, .post.black .pill { min-width: 20px; padding: 0 4px; font-size: 16px; }
   .post .unit { display: none; }
   .part .pill::after { inset: -8px -2px; } /* any taller would cover the posts either side */
   .move { font-size: 0 !important; }
