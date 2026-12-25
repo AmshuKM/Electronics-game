@@ -1,22 +1,31 @@
 // One game state and one function that changes it. No drawing, and nothing about any particular gadget.
-import { lift, place, press, resetFuse, settle, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
+import { between, canPlace, lift, place, press, resetFuse, settle, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 
 export type Action =
   | { type: 'press'; id: string } | { type: 'lift'; id: string } | { type: 'turn'; id: string }
   | { type: 'place'; part: Part; a: PostId; b: PostId } | { type: 'swap'; id: string; part: Part }
-  | { type: 'measure'; post: PostId } | { type: 'choose'; index: number }
+  | { type: 'measure'; post: PostId } | { type: 'test'; part: Part } | { type: 'choose'; index: number }
   | { type: 'stuck' } | { type: 'reset-fuse' } | { type: 'undo' } | { type: 'again' };
-export type GameEvent = 'press' | 'place' | 'lift' | 'probe' | 'fuse' | 'lit' | 'wrong';
+export type GameEvent = 'press' | 'place' | 'lift' | 'probe' | 'fuse' | 'blown' | 'lit' | 'wrong';
 
 export type Text = string | ((g: Game) => string);
 export const read = (text: Text, g: Game): string => (typeof text === 'function' ? text(g) : text);
-export interface Choice { label: string; did?: string; reply?: string; again?: true }
+export interface Choice {
+  label: string; did?: string; reply?: string; again?: true;
+  adds?: Placed[]; // parts this choice puts on the mat
+  leave?: true; // back to the room; the app handles it
+}
 export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
 export interface Spare { id: string; label: string; make(): Part }
 
 /** A gadget is a description: its parts, its fault, its spares and its story. */
 export interface Gadget {
   id: string;
+  name: string; // as in "the reading lamp"
+  note: string; // from whoever lives here
+  meter: 'one lead' | 'two leads'; // with one, the black lead stays clipped to the battery
+  readouts: ('battery' | 'current' | 'power')[];
+  flips: boolean; // whether the mat turns over to show the schematic
   labels: Record<PostId, string>;
   start: Placed[];
   spares: Spare[];
@@ -30,6 +39,9 @@ export interface Gadget {
   remark(g: Game, action: Action): string | null;
 }
 
+interface Leads { red: PostId | null; black: PostId | null }
+const OFF: Leads = { red: null, black: null };
+
 export interface Game {
   gadget: Gadget;
   board: Board;
@@ -38,6 +50,9 @@ export interface Game {
   reading: Reading | null;
   shown: Record<PostId, number>;
   probe: PostId | null; // the last post measured, while its reading still stands
+  leads: Leads; // with two free leads, where they are
+  across: Record<string, number>; // part id -> red minus black, while the reading stands
+  tested: { id: string; text: string } | null; // a lifted part on the meter: "15 ohms", "0 ohms" or "no path"
   did: ReadonlySet<string>;
   stepId: string;
   say: string;
@@ -47,12 +62,16 @@ export interface Game {
 
 const FUSE_POPPED = "The fuse popped. Something let the battery's push straight round with nothing to slow it down. Take that away, then press the fuse.";
 const FUSE_AGAIN = "It popped again. Whatever lets the push straight round is still on the mat. Take that away first.";
+const BLEW = 'That was too much push for a bulb, and it blew. Find out what let so much through, then take a new one from the tray.';
+const NO_ROOM = "There isn't room for that yet. Clear the posts it needs first.";
+const HANGING = "That's already on the mat.";
+const NOT_OHMS = 'Measure a battery in volts, not ohms.';
 const UNSOLVED = "The mat can't work this circuit out, so it's gone quiet. Undo your last change and try another way.";
 
 export function start(gadget: Gadget): Game {
   const board: Board = { placed: gadget.start, fuse: 'ok' };
   return {
-    gadget, board, aside: [], before: null, reading: settle(board).reading, shown: {}, probe: null,
+    gadget, board, aside: [], before: null, reading: settle(board).reading, shown: {}, probe: null, leads: OFF, across: {}, tested: null,
     did: new Set(), stepId: gadget.steps[0]!.id, say: '', hint: 0, event: null,
   };
 }
@@ -62,6 +81,7 @@ export const stepOf = (g: Game): Step => g.gadget.steps.find(s => s.id === g.ste
 export function play(game: Game, action: Action): Game {
   const choice = action.type === 'choose' ? stepOf(game).choices?.[action.index] : undefined;
   if (action.type === 'again' || choice?.again) return start(game.gadget);
+  if (choice?.leave) return game;
 
   const g: Game = { ...game, say: '', event: null };
   switch (action.type) {
@@ -76,12 +96,14 @@ export function play(game: Game, action: Action): Game {
     case 'swap': return finish(change(g, swap(g.board, action.id, action.part), 'place', without(withOff(g, action.id), action.part)), action);
     case 'reset-fuse': {
       const next = change(g, resetFuse(g.board), 'press');
-      return finish(next.board.fuse === 'popped' ? { ...next, say: FUSE_AGAIN } : next, action);
+      return finish({ ...next, say: next.say.replace(FUSE_POPPED, FUSE_AGAIN) }, action);
     }
     case 'undo': return g.before ? finish({ ...change(g, g.before.board, 'place', g.before.aside), before: null }, action) : game;
     case 'measure': return finish(measure(g, action.post), action);
+    case 'test': return g.board.placed.some(p => p.part.id === action.part.id) ? game : finish(testPart(g, action.part), action);
     case 'choose':
       if (!choice) return game;
+      if (choice.adds) return finish(addAll(g, choice.adds), action);
       return finish(choice.did ? did(g, choice.did) : { ...g, say: choice.reply ?? '', event: 'wrong' }, action);
     case 'stuck': {
       const hint = g.hint === 0 ? 1 : 2;
@@ -104,15 +126,53 @@ function change(g: Game, board: Board, event: GameEvent, aside = g.aside): Game 
   const settled = settle(board);
   const lights = !g.gadget.lit(g.board) && g.gadget.lit(settled.board);
   return {
-    ...g, aside, board: settled.board, reading: settled.reading, shown: {}, probe: null,
+    ...g, aside, board: settled.board, reading: settled.reading, shown: {}, probe: null, leads: OFF, across: {}, tested: null,
     before: { board: g.board, aside: g.aside },
-    event: settled.popped ? 'fuse' : lights ? 'lit' : event,
-    say: settled.popped ? FUSE_POPPED : '',
+    event: settled.popped ? 'fuse' : settled.blown.length ? 'blown' : lights ? 'lit' : event,
+    say: [settled.blown.length ? BLEW : '', settled.popped ? FUSE_POPPED : ''].filter(Boolean).join(' '),
   };
 }
 
 function measure(g: Game, at: PostId): Game {
-  return g.reading ? { ...g, shown: { ...g.shown, [at]: g.reading.volts(at) }, probe: at, event: 'probe' } : g;
+  if (!g.reading) return g;
+  const next: Game = { ...g, tested: null, event: 'probe' };
+  if (g.gadget.meter === 'one lead') return { ...next, shown: { ...g.shown, [at]: g.reading.volts(at) }, probe: at };
+  const { red, black } = g.leads;
+  if (red === null || black !== null) return { ...next, leads: { red: at, black: null } };
+  if (red === at) return { ...next, leads: OFF };
+  const volts = g.reading.volts(red, at), spanned = g.board.placed.filter(p => between(p, red, at));
+  return { ...next, leads: { red, black: at }, across: { ...g.across, ...Object.fromEntries(spanned.map(p => [p.part.id, volts])) } };
+}
+
+/** Puts a lifted part on the meter. Its leads come off the mat to do it. */
+function testPart(g: Game, part: Part): Game {
+  const free: Game = { ...g, leads: OFF, probe: null, tested: null };
+  if (part.kind === 'pack') return { ...free, say: NOT_OHMS };
+  const open = part.fault || (part.kind === 'switch' && !part.on);
+  const text = open ? 'no path' : `${part.kind === 'bulb' ? part.ohms : 0} ohms`;
+  return did({ ...free, tested: { id: part.id, text }, event: 'probe' }, `tested:${part.id}`);
+}
+
+function addAll(g: Game, parts: Placed[]): Game {
+  if (parts.every(p => g.board.placed.some(q => q.part.id === p.part.id && between(q, p.a, p.b)))) return { ...g, say: HANGING };
+  let board = g.board;
+  for (const { part, a, b } of parts) {
+    if (canPlace(board, part, a, b) !== 'ok') return { ...g, say: NO_ROOM, event: 'wrong' };
+    let id = part.id;
+    while (board.placed.some(p => p.part.id === id)) id += '+'; // the first one is in use somewhere else on the mat
+    board = place(board, { ...part, id }, a, b);
+  }
+  return change(g, board, 'place');
+}
+
+/** What the meter's screen says. */
+export function meterShows(g: Game): { text: string; unit: 'V' | 'ohm' | '' } {
+  if (g.tested) {
+    const ohms = parseFloat(g.tested.text);
+    return Number.isNaN(ohms) ? { text: 'no path', unit: '' } : { text: ohms.toFixed(1), unit: 'ohm' };
+  }
+  const { red, black } = g.leads, volts = g.probe ? g.shown[g.probe] : red && black ? g.reading?.volts(red, black) : undefined;
+  return volts === undefined ? { text: '--', unit: '' } : { text: showVolts(volts), unit: 'V' };
 }
 
 /** Moves the story on, then decides what to say. */

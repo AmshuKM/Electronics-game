@@ -36,9 +36,13 @@ export function tapPart(game: Game, hands: Hands, id: string): Tap {
   return only({ ...emptyHands, selected: hands.selected === id ? null : id });
 }
 
-const EMPTIES: Action['type'][] = ['place', 'swap', 'lift', 'turn', 'undo', 'again'];
-/** What's still in hand after an action. Asking for help or answering a question shouldn't take a part away. */
+const EMPTIES: Action['type'][] = ['place', 'swap', 'turn', 'undo', 'again'];
+/** What's in hand after an action. A lifted part stays there. Asking for help or answering a question shouldn't take a part away. */
 export function handsAfter(hands: Hands, action: Action, game: Game): Hands {
+  if (action.type === 'lift') {
+    const lifted = game.before?.board.placed.find(p => p.part.id === action.id)?.part;
+    return lifted ? pickUp(hands, lifted) : emptyHands;
+  }
   const backOnMat = game.board.placed.some(p => p.part.id === hands.holding?.id);
   return EMPTIES.includes(action.type) || backOnMat ? emptyHands : { ...hands, selected: null };
 }

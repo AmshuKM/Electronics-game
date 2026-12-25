@@ -39,6 +39,11 @@ const PICK = "Pick an answer below when you're ready.";
 
 export const lamp: Gadget = {
   id: 'lamp',
+  name: 'reading lamp',
+  note: "It just stopped one night. I've been reading by torch, and now that's gone too.",
+  meter: 'one lead',
+  readouts: ['battery', 'current', 'power'],
+  flips: false,
   labels: { [A]: 'A', [B]: 'B', [C]: 'C', [D]: 'D' },
   start: [
     { part: { id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 }, a: PLUS, b: MINUS },
@@ -107,12 +112,12 @@ export const lamp: Gadget = {
       body: g => ({
         swap: 'Take a new wire from the tray, then tap the old one to swap them.',
         join: 'Take a new wire from the tray, then tap B and C to join them.',
-        muddled: "Something else has moved as well, so a new wire alone won't do it. Make one loop again: battery, switch, wire, bulb and back. Or press Start over.",
+        muddled: "Something else has moved as well, so a new wire alone won't do it. Make one loop again: battery, switch, wire, bulb and back. Or press Reset.",
       })[repair(g)],
       hints: ['The tray has everything you need.', g => ({
         swap: 'Tap New wire, then tap the old wire.',
         join: 'Tap New wire, then tap B, then C.',
-        muddled: 'Press Start over to put everything back where it was.',
+        muddled: 'Press Reset to put everything back where it was.',
       })[repair(g)]],
       done: g => fixed(g.board),
     },
@@ -165,7 +170,7 @@ export const lamp: Gadget = {
         ? "You found the fault by measuring, not guessing. That's how real repairs go: follow the push until it stops."
         : 'You got it going again. Next time, try finding the fault with the meter first: follow the push until it stops.'),
       hints: ['Try both packs and compare.', PICK],
-      choices: [{ label: 'Break it again', again: true }],
+      choices: [{ label: 'Back to the room', leave: true }, { label: 'Break it again', again: true }],
       done: () => false,
     },
   ],
@@ -210,5 +215,5 @@ function aboutReading(g: Game, at: string): string {
   }
   if (packs > 1) return `${volts} V here, measured from the battery that the black lead is clipped to.`;
   const stuck = g.stepId === 'measure' && Object.keys(lamp.labels).every(p => p in g.shown) && !g.did.has('traced');
-  return stuck ? `${volts} V here. That isn't how the lamp was when you found it: something has moved. Put it back, or press Start over.` : `${volts} V here.`;
+  return stuck ? `${volts} V here. That isn't how the lamp was when you found it: something has moved. Put it back, or press Reset.` : `${volts} V here.`;
 }

@@ -21,9 +21,11 @@ export function canPlace(board: Board, part: Part, a: PostId, b: PostId): Fit {
   const [ar = 0, ac = 0] = rowCol(a), [br = 0, bc = 0] = rowCol(b);
   const isWire = part.kind === 'wire';
   if (!isWire && Math.abs(ar - br) + Math.abs(ac - bc) !== 1) return 'too-far';
-  const taken = board.placed.some(p => (p.part.kind === 'wire') === isWire && ((p.a === a && p.b === b) || (p.a === b && p.b === a)));
+  const taken = board.placed.some(p => (p.part.kind === 'wire') === isWire && between(p, a, b));
   return taken ? 'taken' : 'ok';
 }
+/** Whether a part joins these two posts, either way round. */
+export const between = (p: Placed, a: PostId, b: PostId): boolean => (p.a === a && p.b === b) || (p.a === b && p.b === a);
 const rowCol = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number);
 
 export function place(board: Board, part: Part, a: PostId, b: PostId): Board {

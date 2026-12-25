@@ -39,6 +39,8 @@ test('focus follows the part when its button goes', () => {
   expect(focused()).toMatch(/^Wire, from Post B to Post C/);
   hit('Bulb'); hit('Lift off');
   expect(focused()).toBe('Post C');
+  hit('Put it back');
+  expect(focused()).toBe('Old bulb');
   hit('6 V pack, from'); hit('Turn round');
   expect(focused()).toMatch(/^6 V pack, from/);
 });

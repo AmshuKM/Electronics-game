@@ -31,12 +31,17 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
   $('again').addEventListener('click', () => send({ type: 'again' }));
   $('put-back').addEventListener('click', () => {
-    const from = [...tray.children].find(b => (b as HTMLElement).dataset.id === heldTile) as HTMLElement | undefined;
+    const from = inHand && tileOf(inHand);
     hold(null);
     from?.focus();
   });
 
-  let stepShown = '', trayShown = '', heldTile = '';
+  let stepShown = '', trayShown = '', inHand: Part | null = null;
+  /** The tile a part goes back to: its own if it came with the gadget, otherwise the spare it's one of. */
+  const tileOf = (part: Part) => {
+    const tiles = [...tray.children] as HTMLElement[];
+    return tiles.find(b => b.dataset.id === `old:${part.id}`) ?? tiles.find(b => b.dataset.id === part.id.replace(/-\w+$/, '')) ?? tiles[0];
+  };
 
   function showCard(g: Game) {
     const step = stepOf(g), heading = read(step.title, g), words = read(step.body, g), key = step.id + heading + words;
@@ -53,18 +58,17 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
 
   function showTray(g: Game) {
     const tiles = [
-      ...g.gadget.spares.map(s => ({ id: s.id, label: s.label, part: s.make() })),
-      ...g.aside.map(p => ({ id: p.id, label: `Old ${p.name[0]!.toLowerCase()}${p.name.slice(1)}`, part: p })),
+      ...g.gadget.spares.map(s => ({ id: s.id, label: s.label, part: s.make(), take: s.make })),
+      // "old:", because an original can share its id with the spare that replaces it
+      ...g.aside.map(p => ({ id: `old:${p.id}`, label: `Old ${p.name[0]!.toLowerCase()}${p.name.slice(1)}`, part: p, take: () => p })),
     ];
     const key = tiles.map(t => t.id).join();
     if (key === trayShown) return;
     trayShown = key;
-    const spares = g.gadget.spares;
     tray.replaceChildren(...tiles.map(t => {
       const b = button('', 'tile', () => {
-        if (heldTile === t.id) return hold(null);
-        heldTile = t.id;
-        hold(spares.find(s => s.id === t.id)?.make() ?? t.part);
+        if (b.getAttribute('aria-pressed') === 'true') return hold(null);
+        hold(t.take());
       });
       b.dataset.id = t.id;
       b.append(icon(t.part), t.label);
@@ -87,8 +91,9 @@ export function createPanel(send: (a: Action) => void, hold: (p: Part | null) =>
       }
 
       showTray(g);
-      if (!h.holding) heldTile = '';
-      for (const b of tray.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === heldTile));
+      inHand = h.holding;
+      const from = inHand && tileOf(inHand);
+      for (const b of tray.children) b.setAttribute('aria-pressed', String(b === from));
       holding.hidden = !h.holding;
       if (h.holding) held.textContent = h.first ? `${h.holding.name}: now tap the second post` : `${h.holding.name}: tap two posts, or tap a part to swap`;
 

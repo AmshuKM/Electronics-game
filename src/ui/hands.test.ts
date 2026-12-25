@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { start } from '../game/game';
+import { play, start } from '../game/game';
 import { lamp } from '../gadgets/lamp';
 import { post } from '../mat/board';
 import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
@@ -47,7 +47,11 @@ test('a different part in the way has to be lifted off, not swapped', () => {
 test('asking for help or answering keeps the part in hand; changing the mat empties it', () => {
   const holding = tapPost(g, pickUp(emptyHands, wire), B).hands;
   for (const action of [{ type: 'stuck' }, { type: 'choose', index: 0 }, { type: 'reset-fuse' }] as const) expect(handsAfter(holding, action, g)).toEqual(holding);
-  for (const action of [{ type: 'again' }, { type: 'undo' }, { type: 'lift', id: 'bulb' }] as const) expect(handsAfter(holding, action, g)).toEqual(emptyHands);
+  for (const action of [{ type: 'again' }, { type: 'undo' }] as const) expect(handsAfter(holding, action, g)).toEqual(emptyHands);
   const old = g.board.placed.find(p => p.part.id === 'old-wire')!.part;
   expect(handsAfter(pickUp(emptyHands, old), { type: 'choose', index: 0 }, g)).toEqual(emptyHands); // it's back on the mat
+});
+
+test('a part that is lifted off stays in the hand', () => {
+  expect(handsAfter(emptyHands, { type: 'lift', id: 'bulb' }, play(g, { type: 'lift', id: 'bulb' })).holding!.id).toBe('bulb');
 });
