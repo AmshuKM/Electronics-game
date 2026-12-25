@@ -5,7 +5,7 @@ import { compile, type Mistake, type Program } from '../chip/compile';
 import type { World } from '../chip/world';
 
 export type MachineId = 'lantern' | 'bell' | 'slipway' | 'foghorn' | 'mooring' | 'tide' | 'signal' | 'clock' | 'counter' | 'egg'
-  | 'reading' | 'thermometer' | 'log' | 'wind' | 'station';
+  | 'reading' | 'thermometer' | 'log' | 'wind' | 'station' | 'winch' | 'motor' | 'pump' | 'crane' | 'hoist';
 export type Action =
   | { type: 'run' } | { type: 'pause' } | { type: 'step' } | { type: 'load' } | { type: 'write'; sheet: string }
   | { type: 'button'; down: boolean } | { type: 'stop at'; line: number } | { type: 'choose'; index: number } | { type: 'stuck' } | { type: 'again' };
@@ -18,19 +18,23 @@ export interface Choice {
   adds?: string; // C that this choice writes on the sheet, above main
   sheet?: string; // a whole program that it puts on the sheet instead
   leave?: true; // back to the lighthouse; the app handles it
+  /** Breaks a part on purpose, and mends it if it's pressed again. "chip" freezes the chip. */
+  breaks?: { part: string; says: string; mend: string };
 }
 export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
 export interface Part {
-  kind: 'lamp' | 'bell' | 'horn' | 'board' | 'signal' | 'clock' | 'needle' | 'printer' | Pressed;
+  kind: 'lamp' | 'bell' | 'horn' | 'board' | 'signal' | 'clock' | 'needle' | 'printer' | 'winch' | 'motor' | 'pump' | 'crane' | 'hoist' | 'switch' | Pressed;
   name: string;
   pins: number[]; // from left to right, so the biggest bit of a number comes first
   chatters?: true; // a real switch, which bounces as it moves
   verb?: string; // what pressing it is called from outside, if it isn't a button
   states?: [idle: string, held: string]; // what to call it when it's left alone, and when it's held
   scale?: { full: number; unit: string }; // what a needle says when it's hard over
+  tells?(chip: Pick<Chip, 'level'>, world: World): [says: string, on: boolean]; // what it's doing, if that takes more than its pins to say
+  graph?: { full: number; wants: number; says: string }; // the strip draws where the thing it moves has been, and the line it should keep to
 }
-/** The parts that can be held: a button, a rain bucket, a sensor that can be warmed, and a wind sensor that can be blown on. */
-type Pressed = 'button' | 'bucket' | 'probe' | 'vane';
+/** The parts that can be held: a button, a rain bucket, a sensor that can be warmed, a wind sensor that can be blown on, a gauge that can be covered, and a lens for the wind to lean on. */
+type Pressed = 'button' | 'bucket' | 'probe' | 'vane' | 'gauge' | 'lens';
 
 /** A machine is a description: its parts, its program, how to tell whether it works, and its story. */
 export interface Machine {
@@ -42,6 +46,10 @@ export interface Machine {
   /** What's outside the chip, if there's more to it than a button. */
   world?(): World;
   canStop?: true; // the program can be told to stop at a line
+  through?: true; // its interrupts come too thick and fast to step into, so One line runs through them
+  stack?: true; // the sheet shows how much of the stack each function is holding
+  /** A drawing of what the program should do: its states, in the order that their numbers run, and what moves it from one to the next. */
+  plan?: { variable: string; states: string[]; arrows: [from: number, to: number, when: string][] };
   seconds: number; // how much time the strip shows
   /** Tries a program on a chip of its own. "works", or a word for what it does instead. */
   trial(program: Program): string;
@@ -72,6 +80,7 @@ export interface Game {
   stops: ReadonlySet<number>; // lines to stop at
   running: boolean;
   held: boolean; // the button
+  broken: string | null; // a part that's been broken on purpose. It stays broken when a program is loaded
   presses: number; // since the program was loaded
   trail: number[]; // lines run one at a time, since the button last moved or the chip was set running
   did: ReadonlySet<string>;
@@ -98,7 +107,7 @@ function mustPut(machine: Machine, source: string): Loaded {
 export function start(machine: Machine): Game {
   const { loaded, trial, chip, world } = mustPut(machine, machine.program);
   return {
-    machine, sheet: loaded, loaded, trial, chip, world, stops: new Set(), mistake: null, running: false, held: false, presses: 0, trail: [],
+    machine, sheet: loaded, loaded, trial, chip, world, stops: new Set(), mistake: null, running: false, held: false, broken: null, presses: 0, trail: [],
     did: new Set(), stepId: machine.steps[0]!.id, say: '', hint: 0, event: null,
   };
 }
@@ -111,11 +120,12 @@ export function resume(machine: Machine, saved: { sheet: string; loaded: string;
 }
 
 export const stepOf = (g: Game): Step => g.machine.steps.find(s => s.id === g.stepId) ?? g.machine.early ?? g.machine.steps[0]!;
-const PRESSED: Part['kind'][] = ['button', 'bucket', 'probe', 'vane'];
+const PRESSED: Part['kind'][] = ['button', 'bucket', 'probe', 'vane', 'gauge', 'lens'];
+const MOVERS: Part['kind'][] = ['winch', 'motor', 'pump', 'crane', 'hoist'];
 export const canPress = ({ kind }: Part) => PRESSED.includes(kind);
 /** The part that can be held, if there is one. */
 export const buttonOf = (m: Machine) => m.parts.find(canPress);
-export const outputsOf = (m: Machine) => m.parts.filter(p => !canPress(p));
+export const outputsOf = (m: Machine) => m.parts.filter(p => !canPress(p) && p.kind !== 'switch');
 /** Holds a part, or lets it go. Only a switch does that to a pin. The rest is up to the world outside. */
 export function press({ kind, pins, chatters }: Part, chip: Chip, down: boolean) {
   if (kind === 'button' || kind === 'bucket') chip.hold(pins[0]!, down, chatters);
@@ -132,13 +142,13 @@ export function play(game: Game, action: Action): Game {
   const g: Game = { ...game, say: '', event: null };
   switch (action.type) {
     case 'write': return { ...game, sheet: action.sheet, mistake: null, say: game.mistake ? '' : game.say, event: null };
-    case 'run': g.chip.carryOn(); return g.chip.stopped ? load(g, g.loaded) : finish({ ...g, running: true, trail: [], event: 'press' });
+    case 'run': g.chip.carryOn(); return g.chip.stopped && !g.chip.guarded ? load(g, g.loaded) : finish({ ...g, running: true, trail: [], event: 'press' });
     case 'pause': return finish({ ...g, running: false, event: 'press' });
     case 'load': return load(g, g.sheet);
     case 'step': return finish(step(g));
     case 'button': {
       const button = buttonOf(g.machine);
-      if (!button || action.down === g.held) return game;
+      if (!button || action.down === g.held || g.broken === 'button') return game;
       press(button, g.chip, action.down);
       return finish({ ...g, say: game.say, held: action.down, presses: g.presses + +action.down, trail: [], event: action.down ? 'press' : null });
     }
@@ -152,14 +162,28 @@ export function play(game: Game, action: Action): Game {
     }
     case 'choose':
       if (!choice) return game;
+      if (choice.breaks) return finish(smash(g, choice.breaks));
       if (choice.adds) return write(g, choice.adds);
       if (choice.sheet) return { ...g, sheet: choice.sheet, mistake: null, say: "It's on your sheet. Read it through, then press Load.", event: 'place' };
+      if (choice.did === 'finish') g.world.broken = g.broken = null;
       return finish(choice.did ? { ...g, did: new Set(g.did).add(choice.did) } : { ...g, say: choice.reply ?? '', event: 'wrong' });
     case 'stuck': {
       const hint = g.hint === 0 ? 1 : 2;
       return { ...g, hint, say: read(stepOf(g).hints[hint - 1]!, g) };
     }
   }
+}
+
+/** Breaks a part, or mends it if it's broken already. Only one is ever broken at a time. */
+function smash(g: Game, { part, says }: NonNullable<Choice['breaks']>): Game {
+  if (part === 'chip') {
+    g.chip.freeze();
+    return { ...g, running: true, trail: [], say: says, event: 'wrong' };
+  }
+  const broken = g.broken === part ? null : part, button = buttonOf(g.machine), stuck = broken === 'button';
+  g.world.broken = broken;
+  if (button && (stuck || g.broken === 'button')) press(button, g.chip, stuck);
+  return { ...g, broken, held: stuck || (g.held && g.broken !== 'button'), say: broken ? says : 'Good as new.', event: broken ? 'wrong' : 'place' };
 }
 
 /** The first line from here on that the chip can stop at. Notes, blanks and brackets don't do anything. */
@@ -172,6 +196,7 @@ function load(g: Game, source: string): Game {
   const got = put(g.machine, source);
   if ('mistake' in got) return { ...g, mistake: got.mistake, say: at(got.mistake), event: 'wrong' };
   const { notes, ...onChip } = got, button = buttonOf(g.machine);
+  got.world.broken = g.broken;
   if (g.held && button) press({ ...button, chatters: undefined }, got.chip, true);
   const next = finish({ ...g, ...onChip, mistake: null, running: true, presses: 0, trail: [], event: got.trial === 'works' && !isMended(g) ? 'lit' : 'place' });
   // the card already says what a program does, until the machine has been mended
@@ -200,13 +225,16 @@ function spoke(line: number, chip: Chip, was: { times: number; messages: number 
   return m.reads ? `Line ${line} read ${m.bytes.join(' and ')} from ${hex(m.address)}.` : `Line ${line} sent ${m.bytes.join(' and ')} to ${hex(m.address)}, and it answered.`;
 }
 
+const BITTEN = "The watchdog ran out, and started the chip again from the top.";
 /** Runs one line, and says what it changed. */
 function step(g: Game): Game {
   const { chip } = g, paused: Game = { ...g, running: false };
-  if (chip.stopped) return { ...paused, say: `${chip.stopped.says} Press Restart to begin again.` };
-  const pins = outputsOf(g.machine).filter(p => p.kind !== 'printer').flatMap(p => p.pins), line = chip.line!, was = { levels: pins.map(chip.level), now: chip.now, lines: chip.lines, inside: chip.inside, memory: chip.memory(), times: chip.said.times, messages: chip.messages.length };
-  chip.step();
+  if (chip.stopped && !chip.guarded) return { ...paused, say: `${chip.stopped.says} Press Restart to begin again.` };
+  const pins = g.machine.parts.flatMap(p => (p.kind === 'gauge' ? p.pins.slice(0, 1) : p.kind !== 'printer' && outputsOf(g.machine).includes(p) ? p.pins : [])), line = chip.line!; // a gauge is asked on one pin, and answers on the other
+  const was = { levels: pins.map(chip.level), now: chip.now, lines: chip.lines, inside: chip.inside, deep: chip.calls().length, memory: chip.memory(), times: chip.said.times, messages: chip.messages.length, restarts: chip.restarts };
+  chip.step(g.machine.through);
   g.world.tick?.(g.held, chip.now - was.now);
+  if (chip.restarts > was.restarts) return { ...paused, trail: [], say: BITTEN, event: 'wrong' };
   if (chip.lines === was.lines && chip.inside !== was.inside) { // no line has run: something else took over
     return { ...paused, say: `Pin ${buttonOf(g.machine)?.pins[0]} changed, so the chip left line ${line} and went into ${chip.inside}.`, event: 'probe' };
   }
@@ -217,6 +245,7 @@ function step(g: Game): Game {
   const words = stopped ? '' : spoke(line, chip, was);
   const say = stopped ? stopped.says
     : words ? words
+    : chip.inside === was.inside && chip.calls().length > was.deep ? `Line ${line} went into ${chip.inside} again, before the last one had finished.`
     : turned.length ? `Line ${line} turned ${turned.map(pin => `pin ${pin} ${inWords(chip.level(pin))}`).join(' and ')}.`
     : waited > 0.1 ? `Line ${line} waited ${waited < 1 ? waited.toFixed(2) : Math.round(waited)} ms.`
     : back ? `Line ${line} put ${shows(back.name)} in ${back.name}, and the chip went back to ${chip.inside}.`
@@ -230,13 +259,18 @@ function step(g: Game): Game {
 /** Time going by. Gives the same object back if the story hasn't moved. */
 export function pass(g: Game, micros: number): Game {
   if (!g.running) return g;
-  const { chip, world } = g;
+  const { chip, world } = g, was = { stopped: chip.stopped, restarts: chip.restarts };
   world.tick?.(g.held, micros);
   if (chip.run(micros, g.stops)) return finish({ ...g, running: false, trail: [], say: `It has stopped at line ${chip.line}, as you asked.`, event: 'press' });
   // the strip only looks back so far, so older changes can go
   const oldest = chip.now - g.machine.seconds * 1.2e6;
   if (chip.edges.length > 2000 && chip.edges[1000]!.at < oldest) chip.edges.splice(0, chip.edges.findIndex(e => e.at >= oldest) - 1);
-  if (chip.stopped) return finish({ ...g, running: false, say: chip.stopped.says, event: chip.stopped.crashed ? 'wrong' : null });
+  if (chip.restarts > was.restarts && g.say !== BITTEN) return finish({ ...g, trail: [], say: BITTEN, event: null });
+  if (chip.stopped) {
+    // a motor that was left on doesn't care that the chip has stopped, and a watchdog is there for just this
+    const goesOn = chip.guarded || g.machine.parts.some(p => MOVERS.includes(p.kind) && chip.level(p.pins[0]!) > 0);
+    if (!goesOn || !was.stopped) return finish({ ...g, running: !!goesOn, say: chip.stopped.says, event: chip.stopped.crashed ? 'wrong' : null });
+  }
   const next = finish(g);
   return next.did.size === g.did.size && next.stepId === g.stepId ? g : { ...next, event: null };
 }

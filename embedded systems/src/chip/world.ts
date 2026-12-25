@@ -10,9 +10,33 @@ export interface World {
   /** How warm it is, and how hard it's blowing, for whoever is drawing it. */
   degrees?: number;
   knots?: number;
+  /** Things that move: how far along they are from 0 to 1, how fast they're going, how many times they've done their job, and how badly it's going, from 0 to 1. */
+  place?: number;
+  speed?: number;
+  done?: number;
+  trouble?: number;
+  /** Where `speed` or `place` has been, for a graph. */
+  past?: { at: number; value: number }[];
+  /** Whether a gauge has just missed its cue, and whether there's foam in its way. */
+  lost?: boolean;
+  foam?: boolean;
+  /** How hard the wind is leaning on something, from 0 to 1. */
+  wind?: number;
+  /** Whether a rope has snapped. */
+  snapped?: boolean;
+  /** A part that somebody has broken on purpose. */
+  broken?: string | null;
+  /** A thousandth of a second going by for things that move. The pins push them, and they push back. */
+  move?(pins: Pins, now: number): void;
+  /** A pin has just changed. `later` changes one from outside, so many microseconds from now. */
+  feel?(pin: number, level: number, later: (micros: number, pin: number, to: Held) => void): void;
   /** Time going by out there. `held` is whether somebody is pressing, warming or blowing on something. */
   tick?(held: boolean, micros: number): void;
 }
+
+/** What something outside is holding a pin at, or null if it has let go. */
+export type Held = 0 | 1 | null;
+export interface Pins { level(pin: number): number; drive(pin: number, to: Held): void }
 
 /** One message on the bus, as a logic analyser would show it. */
 export interface Message { at: number; lasts: number; address: number; reads: boolean; answered: boolean; bytes: number[] }

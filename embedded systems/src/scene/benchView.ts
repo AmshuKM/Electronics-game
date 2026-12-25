@@ -20,10 +20,11 @@ const BOARD = new Vector3(0, 0, -1.02), FRONT = 1.2; // how far in front of the 
 /** Where the parts go from left to right, which is the order of their pins, so no wire crosses another. */
 function places(kinds: Part['kind'][]): number[] {
   const wide = widthOf(kinds[0]!) > 1.5;
+  if (kinds.length > 1 && widthOf(kinds.at(-1)!) > 1.5) return places([...kinds].reverse()).map(x => -x).reverse(); // the same, the other way round
   return kinds.length === 1 ? [wide ? 0.6 : 0.9] : kinds.length === 2 ? (wide ? [-1.05, 1.5] : [-1.35, 1.35]) : wide ? [-1.65, 0.25, 1.8] : [-1.75, 0, 1.75];
 }
 
-const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer']; // these change without any of their pins doing so
+const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist']; // these change without any of their pins doing so
 interface Placed { part: Part; device: Device; power: number[]; middle: Vector3 }
 
 export function createBenchView(calm: boolean): BenchView {
@@ -72,7 +73,7 @@ export function createBenchView(calm: boolean): BenchView {
       device.group.position.copy(at);
       parts.add(device.group);
       const ends = device.ends.map(e => e.clone().add(at).add(new Vector3(0, 0.19, 0.06))), many = pins.length > 1;
-      const middles = pins.map((pin, i) => wire(leg(`GP${pin}`), ends[i]!, redWire, pin > 15 ? 0.45 : canPress(part) && nth === 0 && !many ? 0.36 : 0.14, many ? 0.024 : undefined));
+      const middles = pins.map((pin, i) => wire(leg(`GP${pin}`), ends[i]!, redWire, pin > 15 ? 0.45 : part.kind === 'button' || (canPress(part) && nth === 0 && !many) ? 0.36 : 0.14, many ? 0.024 : undefined));
       wire(leg('GND', pins[0]! < 10 ? 2 : Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
       return { part, device, power: pins.map(() => 0), middle: middles[Math.floor(pins.length / 2)]! };
     });

@@ -287,3 +287,60 @@ test('it can be told to stop at a line, then carry on', () => {
   c.step(); c.step(); c.step(); expect(c.line).toBe(6); c.carryOn(); expect(c.run(5 * MS, at)).toBe(false);
   expect(c.run(100 * MS)).toBe(false);
 });
+
+const DOG = '#include "hardware/watchdog.h"\nint kept = 0;';
+test('the watchdog starts everything again if nobody tells it all is well', () => {
+  const c = chipFor(`bool bitten = watchdog_caused_reboot();\nwatchdog_enable(200, true);\n${OUT} gpio_put(15, 1);\nkept++;\nwhile (true) { }`, DOG);
+  expect(c.guarded).toBe(false); c.run(100 * MS); expect(c.guarded).toBe(true); expect(c.level(15)).toBe(1); expect(c.restarts).toBe(0); expect(box(c, 'bitten')).toBe(0);
+  c.run(99 * MS); expect(c.restarts).toBe(0); c.run(2 * MS); expect(c.restarts).toBe(1);
+  expect(c.edges.map(e => e.level)).toEqual([1, 0, 1]); // its pins let go, until the program sets them up again
+  c.run(50 * MS); expect(box(c, 'bitten')).toBe(1); expect(box(c, 'kept')).toBe(1); // nothing is remembered
+  c.run(2000 * MS); expect(c.restarts).toBe(11);
+});
+
+test('a watchdog that is fed in time never bites, and it can only be asked to wait so long', () => {
+  const c = chipFor('watchdog_enable(200, true);\nwhile (true) { watchdog_update(); sleep_ms(150); }', DOG); c.run(3000 * MS); expect(c.restarts).toBe(0);
+  const long = chipFor('watchdog_enable(60000, true);\nwhile (true) { }', DOG); long.run(8300 * MS); expect(long.restarts).toBe(0); long.run(100 * MS); expect(long.restarts).toBe(1);
+  const never = chipFor('watchdog_update();\nwhile (true) { }', DOG); never.run(9000 * MS); expect(never.restarts).toBe(0); // telling it all is well doesn't switch it on
+});
+
+test('the timer, the counters and the serial port all start again too', () => {
+  const c = chipFor('uint32_t t = time_us_32();\nwatchdog_enable(300, true);\nif (!watchdog_caused_reboot()) { gpio_set_function(15, GPIO_FUNC_PWM); pwm_set_wrap(7, 99); pwm_set_gpio_level(15, 50); pwm_set_enabled(7, true); }\nwhile (true) { }', `${DOG}\n#include "hardware/pwm.h"`);
+  c.run(200 * MS); expect(c.level(15)).toBe(0.5); c.run(200 * MS); expect(c.restarts).toBe(1); expect(c.level(15)).toBe(0); expect(c.counter(15)).toBeNull(); expect(box(c, 't')).toBeLessThan(100);
+});
+
+test('a chip that has frozen or crashed stays put, unless the watchdog is watching', () => {
+  const ON = `${OUT} gpio_put(15, 1);\nwhile (true) { watchdog_update(); sleep_ms(10); }`, c = chipFor(ON, DOG), d = chipFor(`watchdog_enable(500, true);\nif (watchdog_caused_reboot()) while (true) { watchdog_update(); }\n${ON}`, DOG);
+  for (const chip of [c, d]) { chip.run(50 * MS); chip.freeze(); expect(chip.stopped!.says).toContain('frozen'); expect(chip.level(15)).toBe(1); chip.run(1000 * MS); }
+  expect(c.level(15)).toBe(1); expect(c.stopped).not.toBeNull(); expect(d.level(15)).toBe(0); expect(d.stopped).toBeNull(); expect(d.restarts).toBe(1);
+  const e = chipFor('watchdog_enable(100, true);\nint a = 1 / 0;', DOG); e.step(); e.step(); expect(e.stopped!.crashed).toBe(true); e.step(); expect(e.restarts).toBe(1); expect(e.line).toBe(5); // one step at a time as well
+});
+
+test('a function holds its part of the stack until it has finished', () => {
+  const c = chipFor('int a = 1;\ndig(1);\nsleep_ms(5);', 'void dig(int n) { int big[10]; big[0] = n; sleep_ms(5); if (n < 3) dig(n + 1); sleep_ms(5); }'); // dig is on line 2
+  c.run(MS); expect(c.calls()).toEqual([{ name: 'main', bytes: 16, line: 5 }, { name: 'dig', bytes: 56, line: 2 }]);
+  c.run(10 * MS); expect(c.calls().map(f => f.name)).toEqual(['main', 'dig', 'dig', 'dig']);
+  c.run(20 * MS); expect(c.calls()).toEqual([{ name: 'main', bytes: 16, line: 6 }]);
+});
+
+test('the stack fills up in the end, and says who filled it', () => {
+  const c = chipFor('dig(1);', 'void dig(int n) { int big[32]; big[0] = n; sleep_ms(1); dig(n + 1); }'); c.run(1000 * MS);
+  expect(c.stopped!.says).toMatch(/^Line 2 calls dig again, but 14 of them haven't finished yet\./); expect(c.calls()).toHaveLength(15); expect(c.calls().reduce((n, f) => n + f.bytes, 0)).toBeLessThanOrEqual(2048);
+  const big = chipFor('int list[600];\nlist[0] = 1;'); expect(big.stopped!.says).toMatch(/^main needs 2408 bytes for its variables, and there are only 2048 left\./);
+  const above = chipFor('list[0] = 1;', 'int list[600];'); above.run(MS); expect(above.stopped!.crashed).toBe(false); // a global isn't on the stack
+});
+
+test('something outside can push on a pin, and answer one that changes', () => {
+  let pushes = 0;
+  const world: World = { move(pins, now) { pushes++; pins.drive(13, now >= 5 * MS && now < 10 * MS ? 0 : null); }, feel(pin, level, later) { if (pin === 12 && !level) { later(300, 11, 1); later(900, 11, 0); } } };
+  const c = chipFor('gpio_init(13); gpio_pull_up(13); gpio_init(11); gpio_init(12); gpio_set_dir(12, GPIO_OUT);\ngpio_put(12, 1); gpio_put(12, 0);\nwhile (!gpio_get(11)) { }\nuint32_t from = time_us_32();\nwhile (gpio_get(11)) { }\nint took = time_us_32() - from;\nsleep_ms(50);', '', world);
+  c.run(3 * MS); expect(box(c, 'took')).toBeGreaterThanOrEqual(560); expect(box(c, 'took')).toBeLessThanOrEqual(640); expect(c.level(13)).toBe(1);
+  c.run(4 * MS); expect(c.level(13)).toBe(0); c.run(4 * MS); expect(c.level(13)).toBe(1); expect(pushes).toBe(12); // once a millisecond, from the start
+});
+
+test('a step can go straight through interrupts that come thick and fast', () => {
+  const world = (): World => ({ move(pins, now) { pins.drive(14, (now / MS) % 10 < 5 ? 0 : null); } }), above = 'volatile int n = 0;\nvoid tick(uint pin, uint32_t e) { n++; }', body = 'gpio_init(14); gpio_pull_up(14); gpio_set_irq_enabled_with_callback(14, GPIO_IRQ_EDGE_FALL, true, &tick);\nsleep_ms(100);\nint seen = n;\nsleep_ms(100);';
+  const one = chipFor(body, above, world()), all = chipFor(body, above, world());
+  while (one.line !== 6) one.step(); one.step(); expect(one.inside).toBe('main'); one.step(); expect(one.inside).toBe('tick');
+  while (all.line !== 6) all.step(true); all.step(true); expect(all.line).toBe(7); expect(box(all, 'n')).toBeGreaterThanOrEqual(9); expect(all.now).toBeGreaterThan(100 * MS);
+});

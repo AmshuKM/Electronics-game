@@ -13,7 +13,9 @@ const put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el
 const COLOURS = ['red', 'white', 'green'];
 
 /** What a part is doing, in words, and whether that's worth lighting up its label. */
-export function saysOf({ kind, name, pins, scale }: Part, chip: Pick<Chip, 'level' | 'now' | 'rises' | 'began' | 'edges'>): [says: string, on: boolean] {
+export function saysOf({ kind, name, pins, scale, tells }: Part, chip: Pick<Chip, 'level' | 'now' | 'rises' | 'began' | 'edges'>, world: World = {}): [says: string, on: boolean] {
+  if (tells) return tells(chip, world);
+  if (kind === 'switch') { const shut = world.broken !== 'switch' && (world.place ?? 0) >= 1; return [`${name}: ${world.broken === 'switch' ? 'cut' : shut ? 'shut' : 'open'}`, shut]; }
   if (kind === 'needle') return [`${name}: ${(chip.level(pins[0]!) * scale!.full).toFixed(1)} ${scale!.unit}`, chip.level(pins[0]!) > 0];
   if (kind === 'printer') { const busy = chip.now - lastChange(chip.edges, pins[0]!) < 60_000; return [`${name}: ${busy ? 'printing' : 'quiet'}`, busy]; }
   if (kind === 'board') { const n = numberOn(chip, pins); return [`${name}: ${n}`, n > 0]; }
@@ -33,6 +35,7 @@ const percent = (level: number) => `${Math.round(level * 100)}%`;
 /** What's on a part's wires. */
 function wiresOf({ kind, pins }: Part, chip: Chip, world: World): string {
   const name = pins.length > 1 ? `pins ${pins[0]}\u2013${pins.at(-1)}` : `pin ${pins[0]}`;
+  if (kind === 'lens' && (world.speed ?? 0) > 5) return `${name}: ticking`;
   if (kind === 'probe') return `${name}: ${((world.millivolts?.(pins[0]!) ?? 0) / 1000).toFixed(2)} V`;
   return `${name}: ${chip.counter(pins[0]!) ? percent(chip.level(pins[0]!)) : pins.map(chip.level).join('')}`;
 }
@@ -68,10 +71,10 @@ export function createTags(stage: LightStage, finger: Finger) {
     if (built !== g.machine.id) build(g);
     for (const { part, main, wires } of tags) {
       if (main === press) {
-        put(press, `${part.name}: ${(part.states ?? ['up', 'down'])[+g.held]}`);
+        put(press, `${part.name}: ${g.broken === 'button' ? 'stuck down' : (part.states ?? ['up', 'down'])[+g.held]}`);
         press.setAttribute('aria-pressed', String(g.held));
       } else {
-        const [says, on] = saysOf(part, g.chip);
+        const [says, on] = saysOf(part, g.chip, g.world);
         put(main, says);
         main.classList.toggle('on', on);
       }

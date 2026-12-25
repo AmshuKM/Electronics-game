@@ -5,7 +5,7 @@ import type { Choice, Game, Step, Text } from '../game/game';
 
 export const OUTPUT = 15, BUTTON = 14, LAMPS = [13, 12, 11, 10]; // the four lamps that show a number, biggest bit first
 export const MS = 1000; // microseconds
-const TOO_MANY = 50_000; // changes: far more than any program that works would make
+export const TOO_MANY = 50_000; // changes: far more than any program that works would make
 
 /** Runs a program on a chip of its own, with the button up and down in turn for so many milliseconds each. */
 export function tryOut(program: Program, ...upDown: number[]): Chip {
@@ -64,16 +64,17 @@ export const mend = (title: string, body: string, nudge: string, exact: string, 
 });
 
 /** The three cards of a prediction: guess, find out, and the answer. */
-export function whatIf({ body, hint, right, wrong, how, howHints, sheet, seen, answer, because }: {
+export function whatIf({ body, hint, right, wrong, how, howHints, sheet, choices, seen, answer, because }: {
   body: string; hint: string; right: string; wrong: string[]; how: string; howHints: [Text, Text];
   sheet?: string; // the program to try, for anyone whose repair looks nothing like the one this describes
+  choices?: Choice[]; // or something else to do about it, such as breaking a part
   seen(g: Game): boolean; answer: string; because: string;
 }): Step[] {
   const guesses: Choice[] = [...wrong.map(label => ({ label, did: 'guess:wrong' })), { label: right, did: 'guess:right' }];
   if (guesses.length > 2) [guesses[1], guesses[2]] = [guesses[2]!, guesses[1]!]; // the right one isn't always last
   return [
     { id: 'guess', title: 'Guess before you look', body, hints: [hint, EITHER_WAY], choices: guesses, done: g => g.did.has('guess:right') || g.did.has('guess:wrong') || seen(g) },
-    { id: 'try', title: 'Now find out', body: how, hints: howHints, ...(sheet && { choices: [{ label: 'Write it for me', sheet }] }), done: seen },
+    { id: 'try', title: 'Now find out', body: how, hints: howHints, choices: sheet ? [{ label: 'Write it for me', sheet }] : choices, done: seen },
     {
       id: 'answer', title: g => (g.did.has('guess:right') ? `${answer}. You called it.` : answer), body: because,
       hints: ['Put it back the way it was, and compare the two.', PICK], choices: [{ label: 'Finish', did: 'finish' }], done: g => g.did.has('finish'),

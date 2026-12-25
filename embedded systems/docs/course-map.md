@@ -1,6 +1,6 @@
 # The sleeping lighthouse: course map
 
-Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse, the clock room and the weather room (floors 1 to 3) are built.
+Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse, the clock room, the weather room and the engine room (floors 1 to 4) are built.
 
 **Who it's for.** A curious adult who has never written a line of code.
 
@@ -105,7 +105,7 @@ Status: the overall shape was approved on 25 December 2026. The machines and the
 |---|---|---|
 | 1 | Step by step, with a reason for every wrong guess | Running one line at a time, the memory boxes, the strip |
 | 2 and 3 | A complaint, plus hints when asked | Breakpoints, a register view, a serial screen, the logic analyser |
-| 4 and 5 | Just the complaint and the bench | Crash reports, the memory map |
+| 4 and 5 | Just the complaint and the bench, with hints still there when asked | Crash reports, the memory map |
 | 6 | Just the complaint and the bench | A timeline of every task, a current meter |
 | 7 | Just the brief | Tests, and their own board |
 
@@ -150,4 +150,6 @@ Facts about pins come from the [Pico's own software kit](https://github.com/rasp
 
 **And the weather room** ([design](superpowers/specs/2026-12-25-weather-room-design.md)). The chip can now dim, measure, print and talk to a sensor. The sheet shows the counter, the bus and the paper, and a program can be stopped at a line.
 
-Next is the engine room. It needs things that move and push back, a chip that can be restarted from outside, and a view of its memory.
+**And the engine room** ([design](superpowers/specs/2026-12-25-engine-room-design.md)). Things outside the chip now move and push back, a watchdog can restart it, and its stack can fill up. The sheet shows the plan of a state machine, and the stack, which becomes a crash report.
+
+Next is the radio room. It needs data that arrives while the chip is busy, parts of the chip that move data by themselves, a bad connection to talk over, and a memory that lasts through a power cut.

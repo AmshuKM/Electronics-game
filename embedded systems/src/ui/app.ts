@@ -145,7 +145,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
     if (what === 'stairs') return climb(floorOf(id));
     if (what === 'press') {
       const w = waking[id], button = buttonOf(machine(id));
-      if (w && button) { press(button, w.chip, true); w.letGo = w.chip.now + (button.kind === 'vane' || button.kind === 'probe' ? SPELL : VISIT); }
+      if (w && button) { press(button, w.chip, true); w.letGo = w.chip.now + (button.kind === 'button' || button.kind === 'bucket' ? VISIT : SPELL); }
     } else if (what === 'restart') delete waking[id]; // showing it again gives it a fresh chip
     else {
       refresh();

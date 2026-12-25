@@ -6,8 +6,9 @@ import type { Chip } from '../chip/chip';
 import type { World } from '../chip/world';
 import type { Part } from '../game/game';
 import { handOf } from '../machines/shared';
+import { crane, gauge as oilGauge, hoist, lens, limitSwitch, motor, pump, winch } from './engines';
 
-const cream = () => paint('#f0dcb4', { contrast: 0.03 }), enamel = () => paint('#d63f2b', { contrast: 0.03 }, 0.36), charcoal = () => paint('#26363a', { contrast: 0.03 });
+export const cream = () => paint('#f0dcb4', { contrast: 0.03 }), enamel = () => paint('#d63f2b', { contrast: 0.03 }, 0.36), charcoal = () => paint('#26363a', { contrast: 0.03 });
 
 // ---- the board, lying on its side with its plug to the left
 
@@ -67,11 +68,11 @@ export interface Device {
   show(power: number[], time: number, chip?: Chip, world?: World): void;
 }
 
-const WIDE_PART = 1.84;
-export const widthOf = (kind: Part['kind']) => (kind === 'board' || kind === 'signal' ? WIDE_PART : 1.05);
+export const WIDE_PART = 1.84;
+export const widthOf = (kind: Part['kind']) => (kind === 'board' || kind === 'signal' || kind === 'winch' ? WIDE_PART : 1.05);
 
-const ENDS: Device['ends'] = [new Vector3(0.3, 0.1, -0.42), new Vector3(-0.3, 0.1, -0.42)];
-function base(group: Group, material = charcoal(), ends = ENDS, wide = 1.05) {
+export const ENDS: Device['ends'] = [new Vector3(0.3, 0.1, -0.42), new Vector3(-0.3, 0.1, -0.42)];
+export function base(group: Group, material = charcoal(), ends = ENDS, wide = 1.05) {
   add(group, softBox(wide, 0.95, 0.2, 0.05, 0.14), material, 0, 0.1, 0).rotation.x = -Math.PI / 2;
   const thin = ends.length > 2 ? 0.7 : 1;
   for (const { x, z } of ends) { add(group, rod(0.06 * thin, 0.075 * thin, 0.12), brass, x, 0.22, z + 0.06); add(group, ball(0.06 * thin, 12), brass, x, 0.29, z + 0.06); }
@@ -91,6 +92,14 @@ export function deviceFor({ kind, pins, scale }: Part): Device {
     case 'bucket': return bucket();
     case 'probe': return probe();
     case 'vane': return vane();
+    case 'winch': return winch();
+    case 'switch': return limitSwitch();
+    case 'motor': return motor();
+    case 'lens': return lens();
+    case 'gauge': return oilGauge();
+    case 'pump': return pump();
+    case 'crane': return crane();
+    case 'hoist': return hoist();
   }
 }
 

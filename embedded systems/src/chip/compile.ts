@@ -32,10 +32,11 @@ const PICO = {
   adc_init: [], adc_gpio_init: ['a pin'], adc_select_input: ['an input from 0 to 3'], adc_read: [],
   stdio_uart_init_full: ['uart0 or uart1', 'a speed', 'the pin to send on', 'the pin to listen on'],
   i2c_init: ['i2c0 or i2c1', 'a speed'], i2c_write_blocking: ['i2c0 or i2c1', 'an address', 'the bytes to send', 'how many', 'true or false'], i2c_read_blocking: ['i2c0 or i2c1', 'an address', 'somewhere to put the bytes', 'how many', 'true or false'],
+  watchdog_enable: ['a number of milliseconds', 'true or false'], watchdog_update: [], watchdog_caused_reboot: [],
 } as const;
-const GIVES: Partial<Record<Pico, Type>> = { gpio_get: 'bool', time_us_32: 'uint', pwm_gpio_to_slice_num: 'uint', adc_read: 'half', i2c_init: 'uint', i2c_write_blocking: 'int', i2c_read_blocking: 'int' };
+const GIVES: Partial<Record<Pico, Type>> = { gpio_get: 'bool', time_us_32: 'uint', pwm_gpio_to_slice_num: 'uint', adc_read: 'half', i2c_init: 'uint', i2c_write_blocking: 'int', i2c_read_blocking: 'int', watchdog_caused_reboot: 'bool' };
 /** Which file each function comes from, if it isn't pico/stdlib.h. */
-const headerOf = (name: string) => (name === 'printf' ? 'stdio.h' : /^(pwm|adc|i2c)_/.test(name) ? `hardware/${name.slice(0, 3)}.h` : 'pico/stdlib.h');
+const headerOf = (name: string) => { const [part = ''] = /^(pwm|adc|i2c|watchdog)(?=_)/.exec(name) ?? []; return name === 'printf' ? 'stdio.h' : part ? `hardware/${part}.h` : 'pico/stdlib.h'; };
 const quoted = (header: string) => (header === 'stdio.h' ? `<${header}>` : `"${header}"`);
 /** The compiler can see inside these. Anything else might run code it knows nothing about, so it has to look at every variable again afterwards. */
 const SEEN_INTO: Pico[] = ['gpio_put', 'gpio_get', 'gpio_set_dir', 'time_us_32', 'pwm_gpio_to_slice_num', 'pwm_set_wrap', 'pwm_set_gpio_level', 'pwm_set_enabled', 'adc_select_input', 'adc_read'];
@@ -57,6 +58,7 @@ const LATER: Record<string, string> = {
   struct: NOTHING, enum: NOTHING, union: NOTHING, typedef: NOTHING, static: 'Put the variable above main instead.', extern: NOTHING, sizeof: NOTHING, inline: NOTHING,
   sprintf: 'Use printf instead.', snprintf: 'Use printf instead.', uart_puts: 'Use printf instead.', puts: 'Use printf instead.', uart_init: 'Use stdio_uart_init_full instead.', stdio_init_all: 'Use stdio_uart_init_full instead.', stdio_uart_init: 'Use stdio_uart_init_full instead.',
   pwm_set_clkdiv: 'Use pwm_set_wrap on its own.', pwm_set_chan_level: 'Use pwm_set_gpio_level instead.', pwm_init: 'Use pwm_set_wrap and pwm_set_enabled instead.', pwm_config: 'Use pwm_set_wrap and pwm_set_enabled instead.', time_us_64: 'Use time_us_32 instead.', absolute_time_t: 'Use time_us_32 instead.', add_repeating_timer_ms: 'Use time_us_32 instead.',
+  watchdog_reboot: 'Use watchdog_enable instead.', watchdog_disable: NOTHING, watchdog_enable_caused_reboot: 'Use watchdog_caused_reboot instead.', watchdog_hw: NOTHING,
   gpio_put_masked: 'Use gpio_put, or a register.', gpio_set_mask: 'Use the register gpio_set.', gpio_clr_mask: 'Use the register gpio_clr.', gpio_xor_mask: 'Use the register gpio_togl.',
   GPIO_IRQ_LEVEL_LOW: 'Use GPIO_IRQ_EDGE_FALL instead.', GPIO_IRQ_LEVEL_HIGH: 'Use GPIO_IRQ_EDGE_RISE instead.',
 };
@@ -133,8 +135,8 @@ function read(source: string): Words {
   function directive(text: string) {
     const [, word = '', rest = ''] = /^#\s*(\w*)\s*(.*?)\s*(?:\/[/*].*)?$/.exec(text.trimEnd()) ?? [];
     if (word === 'include') {
-      const [, , name = ''] = /^([<"])((?:std(?:io|int|bool|lib)|pico\/stdlib|pico\/stdio_uart|hardware\/(?:gpio|irq|timer|pwm|adc|i2c|uart|structs\/sio))\.h)[>"]$/.exec(rest) ?? [];
-      if (!name) stop(line, `This chip can't find ${rest || 'a file with no name'}. It knows "pico/stdlib.h", <stdio.h>, and "hardware/" files for pwm, adc and i2c.`);
+      const [, , name = ''] = /^([<"])((?:std(?:io|int|bool|lib)|pico\/stdlib|pico\/stdio_uart|hardware\/(?:gpio|irq|timer|pwm|adc|i2c|uart|watchdog|structs\/sio))\.h)[>"]$/.exec(rest) ?? [];
+      if (!name) stop(line, `This chip can't find ${rest || 'a file with no name'}. It knows "pico/stdlib.h", <stdio.h>, and "hardware/" files for pwm, adc, i2c and watchdog.`);
       included.add(name);
       return;
     }

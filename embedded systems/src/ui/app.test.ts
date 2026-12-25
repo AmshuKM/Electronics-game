@@ -4,13 +4,14 @@ import page from '../../index.html?raw';
 import { openStore } from '../../../src/save/store';
 import type { MachineId } from '../game/game';
 import { FLOORS } from '../machines/lighthouse';
+import { ENGINE_ROOM } from '../machines/testing';
 import { LAMPS } from '../machines/shared';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { TowerState } from '../scene/towerView';
 import { createApp, type App, type LightStage } from './app';
-import { busLines, counterLines, piecesOf } from './figures';
+import { busLines, counterLines, holding, piecesOf } from './figures';
 import { rich } from './panel';
-import { lasted, trace } from './strip';
+import { graph, lasted, trace } from './strip';
 
 let room: TowerState, at: string, stored: string | null, refuse: boolean, clock: number, app: App, heard: string[];
 const stage = {
@@ -50,7 +51,8 @@ const load = () => {
   heard = [];
   app = createApp(stage, { on: true, play(e) { heard.push(e); } }, openStore(storage, kind), () => ++clock);
 };
-type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station'>;
+type Engine = 'winch' | 'motor' | 'pump' | 'crane';
+type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station' | 'hoist' | Engine>;
 const FIX: Record<Repair, [string | RegExp, string]> = {
   lantern: [/1\);  \/\/ off/, '0);  // off'], bell: ['if (gpio', 'if (!gpio'], slipway: ['    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);'], foghorn: ['i <= count', 'i < count'],
   reading: ['slice, 4)', 'slice, 99)'], wind: ['0x90', '0x48'], log: [/19200([^]*)total = rain/, '9600$1total += rain'],
@@ -162,7 +164,6 @@ test('all of the clock room can be mended, and the lighthouse runs it', () => {
 });
 
 test('labels say what the new parts are doing', () => {
-  const says = () => [...$('tags').children].map(t => t.textContent);
   hit('Up to the clock room', 'Tide board', 'Open it', 'Run'); for (let i = 0; i < 3; i++) { hit('Button'); wait(0.3); }
   expect(says()).toEqual(['Button: up', 'pin 14: 1', 'Board: 1', 'pins 13\u201310: 0001']); expect($('strip').textContent).toContain('Pins 13 to 10 board reads 0001');
   hit('Back to the lighthouse', 'Harbour signal', 'Open it', 'Run'); wait(0.7); expect(says()).toEqual(['Lamps: white', 'pins 13\u201311: 010']);
@@ -181,7 +182,7 @@ test("the manual and the register are there for the machines that need them", ()
 test('there are stairs up and down from the middle floor', () => {
   hit('Up to the clock room'); expect(find('Down to the boathouse')).toBeDefined(); hit('Up to the weather room');
   expect(title()).toBe('The weather room is all at sea'); expect($('body').textContent).toContain('easier once the boathouse is awake'); expect(room).toMatchObject({ floor: 'weather room', next: 'reading' });
-  expect(find('Up to')).toBeUndefined(); expect(find('Tide board')).toBeUndefined(); hit('Down to the clock room'); expect(room.floor).toBe('clock room');
+  expect(find('Up to the engine room')).toBeDefined(); expect(find('Tide board')).toBeUndefined(); hit('Down to the clock room'); expect(room.floor).toBe('clock room');
 });
 
 const upstairs = () => hit('Up to the clock room', 'Up to the weather room');
@@ -195,8 +196,49 @@ test('all of the weather room can be mended, and the lighthouse runs it', () => 
   hit('Weather log', 'Tip its bucket'); wait(4); expect(room.worlds.log!.printer!.text(room.chips.log!.now)).toMatch(/: 1 mm, total 1\n/);
 });
 
+const ENGINES: Record<Engine, string> = { winch: 'Boat winch', motor: 'Lamp motor', pump: 'Oil pump', crane: 'Supply crane' };
+const engineRoom = () => { upstairs(); hit('Up to the engine room'); }, repair = (id: Engine) => { hit(ENGINES[id], 'Open it'); for (const swap of ENGINE_ROOM[id]!) type(...swap); hit('Load'); }, says = () => [...$('tags').children].map(t => t.textContent);
+test('all of the engine room can be mended, and the lighthouse runs it', () => {
+  engineRoom(); expect(title()).toBe('The engine room has seized up'); expect(find('Up to')).toBeUndefined(); expect(room).toMatchObject({ floor: 'engine room', next: 'winch' });
+  for (const id of ['crane', 'pump', 'motor', 'winch'] as const) { repair(id); expect(room.awake, id).toContain(id); hit('Back to the lighthouse'); }
+  expect(title()).toBe('Four machines are awake'); expect($('body').textContent).toContain('a lifeboat hoist'); expect(room.next).toBe('hoist');
+  hit('Boat winch', 'Press its button'); wait(5); expect(room.worlds.winch!.place).toBe(1); expect(room.chips.winch!.level(15)).toBe(0);
+  const steady = room.worlds.motor!.speed!; hit('Lamp motor', 'Blow on the lens'); wait(0.7); expect(room.worlds.motor!.speed).toBeLessThan(steady - 15); wait(3); expect(room.worlds.motor!.speed).toBeGreaterThan(190);
+  hit('Oil pump', 'Put foam on its gauge'); wait(3); expect(room.worlds.pump!.foam).toBe(true); expect(room.chips.pump!.restarts).toBeGreaterThan(0); wait(20); expect(room.worlds.pump!.trouble).toBe(0); expect(room.worlds.crane!.done).toBeGreaterThan(25);
+});
+
+test('the plan lights up the state it is in, and says so', () => {
+  hit('Open the door lantern'); for (const id of ['plan', 'stack']) expect($(id).hidden, id).toBe(true); hit('Back to the lighthouse'); engineRoom(); hit('Boat winch', 'Open it'); expect($('plan').hidden).toBe(false);
+  const lit = () => [...$('plan').querySelectorAll('circle')].map(c => +c.classList.contains('on')).join(''); expect(lit()).toBe('000'); expect($('plan').getAttribute('aria-label')).toContain("hasn't started yet");
+  hit('Run'); wait(0.3); expect(lit()).toBe('100'); hit('Button'); wait(0.5); expect(lit()).toBe('010'); expect($('plan').getAttribute('aria-label')).toBe('The plan. From waiting to hauling when the button is pressed. From hauling to home when the boat is home. From home to waiting when the boat has gone. The program is at hauling now.');
+  wait(6); expect(says()).toEqual(['Switch: shut', 'pin 9: 0', 'Button: up', 'pin 14: 1', 'Boat: still pulling', 'pin 15: 1']);
+});
+
+test('the stack is drawn as it fills, and turns into a crash report', () => {
+  engineRoom(); hit('Supply crane', 'Open it', 'Run'); wait(3.2); expect($('stack-says').textContent).toBe('The stack is holding 584 of 2048 bytes.'); expect($('stack-bar').children).toHaveLength(5); expect($('counter').hidden).toBe(true);
+  wait(12); expect(status()).toBe('The chip has crashed.'); expect(find('Run')).toBeDefined(); expect($('stack-says').textContent).toBe('Crash report. The stack held 2024 of 2048 bytes.'); expect($('stack').classList.contains('crashed')).toBe(true);
+  expect([...$('stack-calls').children].map(c => c.textContent)).toEqual(['lift \u00d7 14, at line 33: 144 bytes each', 'main, at line 39: 8 bytes']);
+  expect(holding([{ name: 'main', line: 9, bytes: 8 }, { name: 'f', line: 3, bytes: 16 }, { name: 'f', line: 4, bytes: 16 }])).toEqual(['f, at line 4: 16 bytes', 'f, at line 3: 16 bytes', 'main, at line 9: 8 bytes']);
+});
+
+test('a speed is drawn as a graph, against the line it should keep to', () => {
+  expect(graph([{ at: 0, value: 9 }, { at: 1e6, value: 0 }, { at: 1.5e6, value: 0.5 }, { at: 2e6, value: 1 }], 2e6, 1, 1, 0.5)).toEqual({ line: 'M0.0 37.0L300.0 20.0L600.0 3.0', wants: 'M0 20.0H600' }); // what's older than the paper is left out
+  engineRoom(); hit('Lamp motor', 'Open it', 'Run'); wait(3); expect($('strip').textContent).toMatch(/The speed of the lens (99|100|101)%/); expect(says().slice(0, 2)).toEqual(['Lens: calm', 'pin 13: ticking']); expect($('strip').querySelector('.wants')!.getAttribute('d')).toMatch(/^M0 [\d.]+H600$/);
+});
+
+test('a part can be broken from the card, and mended from the same button', () => {
+  engineRoom(); hit('Lifeboat hoist', 'Design it'); type('// what should happen now?', 'if (pressed) lifting = true;\n    if (top) lifting = false;\n    gpio_put(HOIST, lifting);'); type('  while (true) {', '  bool lifting = false;\n  while (true) {'); hit('Load');
+  expect(title()).toBe('Now break something'); hit('Break the top switch'); expect(says()[0]).toBe('Switch: cut'); expect(message()).toContain('wire is cut'); expect(focused()).toBe('Mend the top switch');
+  hit('Button'); wait(7); expect(says()[4]).toBe('Boat: rope snapped'); hit('Jam the boat'); expect(says()[0]).toBe('Switch: open'); expect(find('Free the boat')).toBeDefined(); expect(find('Break the top switch')).toBeDefined(); // only one at a time
+  hit('Free the boat'); expect(message()).toBe('Good as new.'); hit('Reset'); expect(title()).toBe('A hoist you can trust');
+});
+
+test('the line under the program says how often the watchdog has stepped in', () => {
+  engineRoom(); repair('pump'); wait(9); expect(status()).toBe('Running. The watchdog has restarted it once.'); expect(message()).toBe('The watchdog ran out, and started the chip again from the top.');
+  type('(1000, true)', '(50, true)'); hit('Load'); wait(1); expect(status()).toMatch(/^Running\. The watchdog has restarted it \d+ times\.$/);
+});
+
 test('labels and the strip can say something in between', () => {
-  const says = () => [...$('tags').children].map(t => t.textContent);
   upstairs(); mend('reading'); hit('Button'); wait(0.4); expect(says()).toEqual(['Button: up', 'pin 14: 1', 'Light: 25%', 'pin 15: 25%']); expect($('strip').textContent).toContain('Pin 15 light reads 25%');
   hit('Back to the lighthouse'); mend('thermometer'); wait(1); expect(says()[0]).toBe('Sensor: in the air'); expect(says()[1]).toBe('pin 26: 0.68 V'); expect(says()[2]).toMatch(/^Needle: 18\.[2-6] \u00b0C$/);
   expect($('strip').children).toHaveLength(1); // a voltage has no line on the strip

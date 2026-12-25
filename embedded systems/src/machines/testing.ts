@@ -30,3 +30,10 @@ export const load = (g: Game, ...swaps: [string, string][]) => {
   const sheet = swaps.reduce((s, [from, to]) => { if (!s.includes(from)) throw new Error(`${from} isn't on the sheet`); return s.replace(from, to); }, g.sheet);
   return play(play(g, { type: 'write', sheet }), { type: 'load' });
 };
+export const box = (g: Game, name: string) => g.chip.memory().find(m => m.name === name)?.shows;
+/** A repair for each of the engine room's machines. */
+export const ENGINE_ROOM: Record<string, [string, string][]> = {
+  winch: [["// pull until it's home", 'if (home) state = HOME;']], motor: [['int speed = ticks;', 'int speed = ticks;\n    power += (WANTED - speed) * 4;']],
+  pump: [['stdlib.h"', 'stdlib.h"\n#include "hardware/watchdog.h"'], ['(PUMP, GPIO_OUT);', '(PUMP, GPIO_OUT);\n  watchdog_enable(1000, true);'], ['int down =', 'watchdog_update();\n    int down =']],
+  crane: [["\n  lift(crate + 1);  // on to the next\n  printf(\"That's all of them\\n\");\n", ''], ['  lift(1);', '  for (int n = 1; true; n++) lift(n);']],
+};

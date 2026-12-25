@@ -64,7 +64,7 @@ export function createPanel({ send, leave, does, startOver, setSound }: Can) {
     showMat(g: Game, say: string) {
       showPlace('mat');
       const step = stepOf(g);
-      showCard(`${g.machine.id} ${step.id}`, read(step.title, g), read(step.body, g), '', (step.choices ?? []).map((c, index) => [c.label, () => (c.leave ? leave() : send({ type: 'choose', index }))]));
+      showCard(`${g.machine.id} ${step.id}`, read(step.title, g), read(step.body, g), '', (step.choices ?? []).map((c, index) => [c.breaks && g.broken === c.breaks.part ? c.breaks.mend : c.label, () => (c.leave ? leave() : send({ type: 'choose', index }))]));
       const list = g.machine.brief?.checks(g.trial) ?? [], done = list.map(c => +c.done).join('');
       checks.hidden = !list.length;
       if (checks.dataset.done !== done) {

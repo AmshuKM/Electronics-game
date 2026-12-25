@@ -230,3 +230,10 @@ test('nothing typed can break it', () => {
   expect('mistake' in compile(`int main() ${'{'.repeat(20000)}`)).toBe(true);
   expect('mistake' in compile('#define A B\n#define B A\nint main() { int c = A; }')).toBe(true);
 });
+
+test('the watchdog has a file of its own to include', () => {
+  const says = (source: string) => { const got = compile(source); return 'mistake' in got ? got.mistake.says : 'fine'; };
+  expect(says('#include "pico/stdlib.h"\nint main() { watchdog_update(); }')).toBe('watchdog_update comes from hardware/watchdog.h. Put #include "hardware/watchdog.h" at the top.');
+  expect(says('#include "hardware/watchdog.h"\nint main() { watchdog_enable(1000, true); bool b = watchdog_caused_reboot(); watchdog_update(); }')).toBe('fine');
+  expect(says('#include "hardware/watchdog.h"\nint main() { watchdog_enable(1000); }')).toContain('needs 2 things in its brackets: a number of milliseconds and true or false');
+});

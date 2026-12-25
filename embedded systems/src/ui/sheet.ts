@@ -99,7 +99,7 @@ export function createSheet(send: (a: Action) => void) {
     marked = mark(marked, line, 'now');
     put(status, isEdited(g) ? "You've changed the sheet. The chip still has the old program."
       : chip.stopped ? (chip.stopped.crashed ? 'The chip has crashed.' : 'The program has finished.')
-      : g.running ? 'Running.' : `Paused. Line ${chip.line} is next.`);
+      : (g.running ? 'Running.' : `Paused. Line ${chip.line} is next.`) + (chip.restarts ? ` The watchdog has restarted it ${chip.restarts === 1 ? 'once' : `${chip.restarts} times`}.` : ''));
 
     if (!register.hidden && chip.outs !== bits) {
       bits = chip.outs;

@@ -4,17 +4,20 @@ import { pass, play, read, resume, start, type Game, type Machine } from '../gam
 import { bell } from './bell';
 import { clock } from './clock';
 import { counter } from './counter';
+import { crane } from './crane';
 import { egg } from './egg';
 import { foghorn } from './foghorn';
 import { lantern } from './lantern';
 import { log, paperOf } from './log';
 import { MACHINES } from './lighthouse';
 import { mooring } from './mooring';
+import { motor } from './motor';
+import { pump } from './pump';
 import { reading } from './reading';
 import { signal } from './signal';
 import { slipway } from './slipway';
 import { station } from './station';
-import { act, body, button, choose, load, press, steps, title, wait } from './testing';
+import { act, body, box, button, choose, ENGINE_ROOM, load, press, steps, title, wait } from './testing';
 import { thermometer } from './thermometer';
 import { tide } from './tide';
 import { wind } from './wind';
@@ -25,6 +28,7 @@ const FIX: Record<string, [string, string][]> = {
   clock: [['  while (true) {', '  uint32_t last = time_us_32();\n  while (true) {'], ['    sleep_ms(990);', '    while (time_us_32() - last < 1000000) { }\n    last += 1000000;']],
   reading: [['slice, 4)', 'slice, 99)']], wind: [['0x90', '0x48']], log: [['19200', '9600'], ['total = rain', 'total += rain']],
   thermometer: [['int raw = adc_read();', 'int sum = 0;\n    for (int i = 0; i < 64; i++) sum += adc_read();'], ['raw * 3300 / 4096', 'sum * 3300 / 64 / 4096'], ['    int degrees = (mv - 500) / 10;\n', ''], ['degrees * 10', 'mv - 500']],
+  ...ENGINE_ROOM,
   counter: [['EDGE_FALL,', 'EDGE_FALL | GPIO_IRQ_EDGE_RISE,'], ['void opened(uint pin, uint32_t events) {\n  visitors++;', 'uint32_t last = 0;\nvoid opened(uint pin, uint32_t events) {\n  bool still = time_us_32() - last > 50000;\n  last = time_us_32();\n  if (still && (events & GPIO_IRQ_EDGE_FALL)) visitors++;']],
 };
 const mended = (m: Machine) => load(start(m), ...FIX[m.id]!);
@@ -143,7 +147,6 @@ test('the visitor counter, from start to finish', () => {
   g = press(wait(act(g, 'load'), 500)); expect(g.stepId).toBe('answer'); expect(g.chip.memory().find(m => m.name === 'visitors')!.value).toBe(1);
 });
 
-const box = (g: Game, name: string) => g.chip.memory().find(m => m.name === name)?.shows;
 test('the reading light, from start to finish', () => {
   let g = act(start(reading), 'run');
   for (let i = 0; i < 5; i++) { expect(g.stepId).toBe('press'); g = press(g); }
@@ -212,7 +215,7 @@ test('a program stops at the lines it is told to, and carries on from there', ()
 });
 
 test('every program a card offers to write does what the card says it will', () => {
-  for (const [m, word] of [[tide, 'ahead'], [signal, 'stays'], [clock, 'loses'], [counter, 'deaf'], [reading, 'dim'], [thermometer, 'wild'], [log, 'chatty'], [wind, 'swapped']] as const) {
+  for (const [m, word] of [[tide, 'ahead'], [signal, 'stays'], [clock, 'loses'], [counter, 'deaf'], [reading, 'dim'], [thermometer, 'wild'], [log, 'chatty'], [wind, 'swapped'], [motor, 'hunts'], [pump, 'restless'], [crane, 'at once']] as const) {
     const g = { ...start(m), did: new Set(['found']), stepId: 'try' };
     expect(act(choose(g, 'Write it for me'), 'load').trial, m.id).toBe(word); expect(m.whatIf).toContain(word);
   }

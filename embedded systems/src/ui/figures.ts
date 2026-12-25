@@ -1,7 +1,8 @@
-// The drawings under the program: the counter that makes fast pulses, what was said on the bus, and the printer's paper. Each only shows when the program has a use for it.
+// The drawings under the program: the counter that makes fast pulses, what was said on the bus, the printer's paper, the plan of a state machine, and the stack. Each only shows when the program has a use for it.
+import { STACK, type Chip } from '../chip/chip';
 import type { Message } from '../chip/world';
 import { wavesOf } from '../chip/world';
-import { outputsOf, type Game } from '../game/game';
+import { outputsOf, type Game, type Machine } from '../game/game';
 
 const $ = (id: string) => document.getElementById(id)!;
 const put = (el: Element, text: string) => { if (el.textContent !== text) el.textContent = text; };
@@ -27,7 +28,58 @@ export function busLines(m: Message): { scl: string; sda: string } {
   return { scl: line('scl', 4, 18), sda: line('sda', 26, 40) };
 }
 
+/** Who is holding what on the stack, the newest first, with the same thing over and over told only once. */
+export function holding(calls: ReturnType<Chip['calls']>): string[] {
+  const rows: { name: string; line: number; bytes: number; times: number }[] = [];
+  for (const c of [...calls].reverse()) {
+    const last = rows.at(-1);
+    if (last?.name === c.name && last.line === c.line) last.times++; else rows.push({ ...c, times: 1 });
+  }
+  return rows.map(({ name, line, bytes, times }) => `${name}${times > 1 ? ` \u00d7 ${times}` : ''}, at line ${line}: ${bytes} bytes${times > 1 ? ' each' : ''}`);
+}
+
+type Plan = NonNullable<Machine['plan']>;
+const SVG = 'http://www.w3.org/2000/svg', R = 37, MIDDLE = 66;
+const shape = (tag: string, has: Record<string, string | number>, text = '') => {
+  const el = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(has)) el.setAttribute(name, String(value));
+  el.textContent = text;
+  return el;
+};
+/** Three states in a row, with an arrow from each to the next, and one that comes back round underneath. */
+function drawPlan({ states, arrows }: Plan): SVGElement[] {
+  const x = (i: number) => 60 + i * 150, head = (tx: number, ty: number, a: number) => shape('path', { d: `M${tx} ${ty}l-11 -6v12z`, class: 'head', transform: `rotate(${a} ${tx} ${ty})` });
+  return [
+    ...arrows.flatMap(([from, to, when]) => (to > from
+      ? [shape('path', { d: `M${x(from) + R} ${MIDDLE}H${x(to) - R - 8}` }), head(x(to) - R - 1, MIDDLE, 0), shape('text', { x: (x(from) + x(to)) / 2, y: 17 }, when)]
+      : [shape('path', { d: `M${x(from)} ${MIDDLE + R}C${x(from) - 20} ${MIDDLE + R + 40} ${x(to) + 20} ${MIDDLE + R + 40} ${x(to) + 2} ${MIDDLE + R + 7}` }), head(x(to) - 1, MIDDLE + R + 1, -106), shape('text', { x: (x(from) + x(to)) / 2, y: MIDDLE + R + 16 }, when)])),
+    ...states.map((_, i) => shape('circle', { cx: x(i), cy: MIDDLE, r: R })),
+    ...states.map((name, i) => shape('text', { x: x(i), y: MIDDLE + 6, class: 'state' }, name)),
+  ];
+}
+
 export function createFigures() {
+  const plan = $('plan'), stack = $('stack'), bar = $('stack-bar'), who = $('stack-calls');
+  let planned: Plan | undefined, held = '';
+  function showPlan(p: Plan, chip: Chip) {
+    if (planned !== p) plan.querySelector('svg')!.replaceChildren(...drawPlan(p));
+    planned = p;
+    const at = chip.memory().find(m => m.name === p.variable)?.value ?? -1, now = p.states[at];
+    plan.querySelectorAll('circle').forEach((c, i) => c.classList.toggle('on', i === at));
+    const says = `The plan. ${p.arrows.map(([from, to, when]) => `From ${p.states[from]} to ${p.states[to]} when ${when}.`).join(' ')} ${now ? `The program is at ${now} now.` : "The program hasn't started yet."}`;
+    if (plan.getAttribute('aria-label') !== says) plan.setAttribute('aria-label', says);
+  }
+  function showStack(chip: Chip) {
+    const calls = chip.calls(), key = `${calls.map(c => `${c.name} ${c.line}`).join()} ${chip.stopped?.crashed}`;
+    if (key === held) return;
+    held = key;
+    const used = calls.reduce((n, c) => n + c.bytes, 0);
+    put($('stack-says'), `${chip.stopped?.crashed ? 'Crash report. The stack held' : 'The stack is holding'} ${used} of ${STACK} bytes.`);
+    stack.classList.toggle('crashed', !!chip.stopped?.crashed);
+    bar.replaceChildren(...calls.map(({ bytes }) => { const piece = document.createElement('span'); piece.style.width = `${(bytes / STACK) * 100}%`; return piece; }));
+    who.replaceChildren(...holding(calls).map(text => { const row = document.createElement('li'); row.textContent = text; return row; }));
+  }
+
   const counter = $('counter'), bus = $('bus'), printout = $('printout'), printed = $('printed'), said = [...$('said').children] as HTMLElement[];
   let last: Message | undefined, chip: Game['chip'] | null = null;
 
@@ -51,7 +103,11 @@ export function createFigures() {
   return {
     live(g: Game) {
       const pin = outputsOf(g.machine).flatMap(p => p.pins).find(p => g.chip.counter(p)), count = pin === undefined ? null : g.chip.counter(pin);
-      counter.hidden = !/\bpwm_/.test(g.loaded) || g.machine.parts.some(p => p.kind === 'needle'); // a needle already shows how much of the time its pin is on
+      counter.hidden = !/\bpwm_/.test(g.loaded) || g.machine.parts.some(p => ['needle', 'motor', 'crane'].includes(p.kind)); // these already show how much of the time their pin is on
+      plan.hidden = !g.machine.plan;
+      stack.hidden = !g.machine.stack;
+      if (g.machine.plan) showPlan(g.machine.plan, g.chip);
+      if (g.machine.stack) showStack(g.chip);
       printout.hidden = !g.machine.parts.some(p => p.kind === 'printer');
       bus.hidden = !/\bi2c_/.test(g.loaded) || !printout.hidden; // there isn't room for both, and the paper says more
       if (!counter.hidden) {

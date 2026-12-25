@@ -4,23 +4,29 @@ import type { Save } from '../save/record';
 import { bell } from './bell';
 import { clock } from './clock';
 import { counter } from './counter';
+import { crane } from './crane';
 import { egg } from './egg';
 import { foghorn } from './foghorn';
+import { hoist } from './hoist';
 import { lantern } from './lantern';
 import { log } from './log';
 import { mooring } from './mooring';
+import { motor } from './motor';
+import { pump } from './pump';
 import { reading } from './reading';
 import { signal } from './signal';
 import { slipway } from './slipway';
 import { station } from './station';
 import { thermometer } from './thermometer';
 import { tide } from './tide';
+import { winch } from './winch';
 import { wind } from './wind';
 
-export type Floor = 'boathouse' | 'clock room' | 'weather room';
+export type Floor = 'boathouse' | 'clock room' | 'weather room' | 'engine room';
 /** From the ground up. */
 export const FLOORS: Record<Floor, Machine[]> = {
   boathouse: [lantern, bell, slipway, foghorn, mooring], 'clock room': [tide, signal, clock, counter, egg], 'weather room': [reading, thermometer, log, wind, station],
+  'engine room': [winch, motor, pump, crane, hoist],
 };
 export const STOREYS = Object.keys(FLOORS) as Floor[];
 export const MACHINES: Machine[] = Object.values(FLOORS).flat();
@@ -45,6 +51,7 @@ const ASLEEP: Record<Floor, { title: string; body: string }> = {
   boathouse: { title: 'The lighthouse is asleep', body: 'Every machine here has a small chip inside, and every chip has been given the wrong orders. Open one up, find out why, and it wakes.' },
   'clock room': { title: 'The clock room has stopped', body: 'These machines count, tell the time and answer the door. To mend them, you have to go further into the chip.' },
   'weather room': { title: 'The weather room is all at sea', body: 'So far a pin has only been on or off. Up here the chips have to dim, measure, write things down, and talk to each other.' },
+  'engine room': { title: 'The engine room has seized up', body: "These machines move things, and the things push back. From here on nobody will tell you where to look, but the hints are there if you want them." },
 };
 
 export type Does = 'open' | 'power' | 'press' | 'restart' | 'stairs';
@@ -56,7 +63,7 @@ export function roomCard(save: Save, picked: MachineId | null, floor: Floor): Ro
     if (!next) {
       return {
         title: `The ${floor} is awake`,
-        body: `Everything here is running your programs. ${other ? `The ${other} still needs you.` : "The four floors above are still asleep. They haven't been built yet."}`,
+        body: `Everything here is running your programs. ${other ? `The ${other} still needs you.` : "The three floors above are still asleep. They haven't been built yet."}`,
         buttons: other ? [{ label: stairs(floor, other), does: 'stairs', machine: suggested(save, other)! }] : [],
       };
     }

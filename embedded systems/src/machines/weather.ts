@@ -2,7 +2,7 @@
 import type { World } from '../chip/world';
 
 /** Moves something towards where it's going, a little at a time. */
-const drift = (now: number, to: number, micros: number, seconds: number) => to + (now - to) * Math.exp(-micros / 1e6 / seconds);
+export const drift = (now: number, to: number, micros: number, seconds: number) => to + (now - to) * Math.exp(-micros / 1e6 / seconds);
 
 const ROOM = 18.4, HAND = 30.5; // degrees
 /** A TMP36 on pin 26: half a volt at freezing, and a hundredth of a volt more for each degree. */

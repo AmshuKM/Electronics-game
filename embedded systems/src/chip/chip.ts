@@ -1,6 +1,6 @@
 // The pretend chip: runs a program, looks after the pins, and keeps its own time. It knows nothing about lanterns or lessons.
 import type { Fn, Name, Op, Pico, Program, Register, Sum, Type } from './compile';
-import { wavesOf, type Message, type World } from './world';
+import { wavesOf, type Held, type Message, type Pins, type World } from './world';
 
 export type Level = 0 | 1;
 /** A pin that's switched very fast by the chip's own counter is worth something in between: how much of the time it's on. */
@@ -36,17 +36,38 @@ export interface Chip {
   hold(pin: number, down: boolean, chatters?: boolean): void;
   /** The variables that can be seen from here. */
   memory(): Box[];
+  /** Each function that hasn't finished yet, from main inwards: the line it has got to, and how many bytes of the stack it's holding. */
+  calls(): { name: string; line: number; bytes: number }[];
+  /** How many times the watchdog has started the chip again. */
+  readonly restarts: number;
+  /** Whether the watchdog is watching, so that a crash won't be the end of it. */
+  readonly guarded: boolean;
+  /** Stops everything where it is, as a jolt of electricity might. Its pins stay as they are. */
+  freeze(): void;
   /** Says whether it stopped early, because it was about to run one of these lines. The next run carries on from there. */
   run(micros: number, stops?: ReadonlySet<number>): boolean;
   /** Lets the next run go past the line it's on, even if that's one to stop at. */
   carryOn(): void;
   /** Runs one line, jumping over any wait. Something on a pin can cut a wait short, and then the next step goes into the interrupt. */
-  step(): void;
+  /** `through` runs any interrupts to their end on the way, for when they come thick and fast. */
+  step(through?: boolean): void;
 }
 
 // shortcut: every line takes this long, far slower than a real Pico, so a loop that never waits is cheap to run. Revisit if a machine ever needs to count cycles.
 export const LINE_MICROS = 20;
-const PINS = 29, DEEPEST = 64; // calls inside calls
+const PINS = 29;
+/** Bytes set aside for the variables of functions that haven't finished, as the Pico's software kit does unless it's told otherwise. */
+export const STACK = 2048;
+const EACH = 8, BROKEN_INTO = 32; // bytes: what a call has to remember to find its way back, and what an interrupt does
+const SIZES: Record<Type, number> = { int: 4, uint: 4, half: 2, byte: 1, bool: 1 };
+/** About how much of the stack a function takes. Real ones round it up to a multiple of 8. */
+function bytesOf({ names }: Fn): number {
+  const slots: number[] = []; // two variables that are never there together can share a place
+  for (const { at, type, size = 1 } of names) for (let i = at; i < at + size; i++) slots[i] = Math.max(slots[i] ?? 0, SIZES[type]);
+  return EACH + Math.ceil(slots.reduce((sum, n) => sum + (n ?? 0), 0) / 8) * 8;
+}
+const MOVE = 1000; // microseconds between one small movement of the things outside and the next
+const LONGEST_WAIT = 8388; // milliseconds: the most a watchdog can be asked to wait
 const FINISHED = 'The program has finished. Nothing is telling the chip what to do next.';
 
 const FALL = 4, RISE = 8; // as GPIO_IRQ_EDGE_FALL and GPIO_IRQ_EDGE_RISE
@@ -55,7 +76,9 @@ const CHATTER = { down: [0, 400, 900, 1500, 2100], up: [0, 500, 1100, 1600, 2300
 const PATIENCE = 2_000_000; // microseconds that one step will go round a loop that does nothing
 
 /** `asks` is which changes should interrupt the program, and `news` is which have happened since it last did. */
-interface Pin { ready: boolean; out: boolean; value: Level; pull: Level; held: boolean; rises: number; began: number | null; asks: number; news: number; job: Job; wire: Level }
+interface Pin { out: boolean; value: Level; pull: Level; held: boolean; fed: Held; rises: number; began: number | null; asks: number; news: number; job: Job; wire: Level }
+/** How the chip leaves each pin when it starts. */
+const FRESH = { out: false, value: 0, pull: 0, asks: 0, news: 0, job: 0, wire: 1 } as const satisfies Partial<Pin>;
 const enum Job { None = 0, Serial = 2, Bus = 3, Counter = 4, Plain = 5 } // numbered as in the chip's manual
 const COUNTS = 125; // how many times a counter counts in a microsecond
 const SENDS = [[0, 12, 16, 28], [4, 8, 20, 24]]; // the pins that each serial port can send on
@@ -69,12 +92,12 @@ const order = (o: Op): Order => ({
   size: 'size' in o ? o.size : 'takes' in o ? o.takes : 0,
   n: 'v' in o && 'at' in o ? o.at : 'takes' in o ? o.takes : 'n' in o ? o.n : 'v' in o ? o.v : 'at' in o ? o.at : 'to' in o ? o.to : 'fn' in o ? o.fn : 0,
 });
-interface Frame { fn: Fn; back: number; slots: number[]; broke?: number } // broke: the line that an interrupt broke into
+interface Frame { fn: Fn; back: number; slots: number[]; bytes: number; from: number; broke?: true } // from: the line that called it, or that an interrupt broke into
 
 export function createChip({ code: ops, start, globals, functions, buffers }: Program, world: World = {}): Chip {
   const code = ops.map(order), fills = ops.map(o => (o.op === 'fill' ? o.v : 0));
   // a pin starts as an input with a weak pull towards 0, as on the real chip
-  const pins = Array.from({ length: PINS }, (): Pin => ({ ready: false, out: false, value: 0, pull: 0, held: false, rises: 0, began: null, asks: 0, news: 0, job: Job.None, wire: 1 }));
+  const pins = Array.from({ length: PINS }, (): Pin => ({ ...FRESH, held: false, fed: null, rises: 0, began: null }));
   const slices = Array.from({ length: 8 }, () => ({ wrap: 0xffff, on: false, levels: [0, 0] as [number, number] })), messages: Message[] = [], buses = [0, 0]; // buses: how fast each one goes
   let adc = { on: false, input: 0, seed: 20_251_225 }, serial: { pin: number; bit: number } | null = null, sending = 0, said = { times: 0, text: '' }; // sending: when the last letter will have gone
   const stack: number[] = [], frames: Frame[] = [], store: number[] = [], edges: Edge[] = [];
@@ -82,18 +105,23 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   let pc = start, now = 0, wakes = 0, lines = 0, current = 0, stopped: Chip['stopped'] = null;
   let moves: { at: number; pin: number; change: Partial<Pin> }[] = []; // what a chattering switch, or a pin with a job, is about to do
   let past = -1; // a line to stop at that has already been stopped at
+  let turns = world.move ? 0 : Infinity; // when the things outside move next
+  let bites = Infinity, patience = 0, restarts = 0, bitten = false, born = 0; // the watchdog: when it runs out, and how long it waits. born: when the chip last started
+  let used = 0; // bytes of the stack
+  const sizes = new Map(functions.map(f => [f, bytesOf(f)]));
   let runs = -1, news = false, busy = false; // the function for interrupts, whether one is waiting, and whether it's inside one
 
   const counterOf = (n: number) => { const slice = slices[(n >> 1) & 7]!; return { wrap: slice.wrap, on: slice.on, level: slice.levels[n & 1]! }; };
   function level(n: number): number {
     const p = pins[n];
     if (!p || p.held) return 0;
+    const rests = p.fed ?? p.pull;
     switch (p.job) {
-      case Job.Plain: return p.out ? p.value : p.pull;
+      case Job.Plain: return p.out ? p.value : rests;
       case Job.Serial: return p.wire;
       case Job.Bus: return p.wire && p.pull; // parts on a bus only ever pull it down
       case Job.Counter: { const c = counterOf(n); return c.on ? Math.min(1, c.level / (c.wrap + 1)) : 0; }
-      default: return p.pull;
+      default: return rests;
     }
   }
   /** What a program sees if it looks at the pin right now. */
@@ -119,16 +147,40 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     if (is === was) return;
     edges.push({ at, pin: n, level: is });
     if (world.printer?.pin === n) world.printer.hear(at, is);
+    world.feel?.(n, is, (micros, pin, to) => plan([{ at: at + micros, pin, change: { fed: to } }]));
     if (is && !was) { p.rises++; p.began ??= at; }
     if (p.asks & event) { p.news |= event; news = true; }
   }
-  /** Moves the clock on, stopping early if a chattering switch moves first. */
+  const outside: Pins = { level, drive(pin, to) { if (pins[pin]!.fed !== to) set(pin, { fed: to }); } };
+  /** Moves the clock on, stopping early if something outside moves first, or the watchdog runs out. */
   function pass(to: number) {
-    now = moves[0] && moves[0].at < to ? moves[0].at : to;
+    now = Math.min(to, moves[0]?.at ?? to, turns, bites);
     settle();
   }
   function settle() {
     while (moves[0] && moves[0].at <= now) { const { at, pin, change } = moves.shift()!; set(pin, change, at); }
+    for (; turns <= now; turns += MOVE) world.move!(outside, turns);
+  }
+  /** What the watchdog does when it runs out: every pin lets go, every variable is lost, and the program begins again. */
+  function restart() {
+    restarts++;
+    bitten = true;
+    bites = Infinity;
+    born = wakes = now;
+    stopped = null;
+    news = busy = false;
+    runs = -1;
+    sending = used = 0;
+    adc.on = false;
+    adc.input = buses[0] = buses[1] = 0;
+    serial = null;
+    stack.length = frames.length = store.length = 0;
+    slots = store;
+    moves = moves.filter(m => !('wire' in m.change)); // what was being sent is cut off
+    pins.forEach((_, n) => set(n, FRESH));
+    for (const s of slices) Object.assign(s, { wrap: 0xffff, on: false, levels: [0, 0] });
+    pc = start;
+    finishLine();
   }
   const bits = (of: (p: Pin, n: number) => number) => pins.reduce((all, p, n) => all | (of(p, n) << n), 0);
   const read = (from: Register) => (from === 'gpio_in' ? bits((_, n) => glance(n)) : bits(p => p.value));
@@ -235,7 +287,10 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   }
   function ask(does: Pico, first: number, second: number, third: number, fourth: number, fifth: number): number {
     switch (does) {
-      case 'time_us_32': return now | 0;
+      case 'time_us_32': return (now - born) | 0;
+      case 'watchdog_enable': patience = Math.min(first >>> 0, LONGEST_WAIT) * 1000; bites = now + patience; return 0;
+      case 'watchdog_update': if (bites < Infinity) bites = now + patience; return 0;
+      case 'watchdog_caused_reboot': return +bitten;
       case 'sleep_ms': case 'sleep_us':
         if (busy) crash(`Line ${current} tries to sleep inside an interrupt. Everything else has to wait until an interrupt is over, so a real Pico stops dead here. This one has too.`);
         else wakes = now + (first >>> 0) * (does === 'sleep_ms' ? 1000 : 1);
@@ -292,7 +347,7 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   }
   function carryOut(op: Order) {
     switch (op.op) {
-      case 'line': current = op.n; lines++; now += LINE_MICROS; if (moves.length) settle(); break;
+      case 'line': current = op.n; lines++; now += LINE_MICROS; if (moves.length || turns <= now) settle(); break;
       case 'push': stack.push(op.n); break;
       case 'pop': stack.pop(); break;
       case 'dup': stack.push(stack[stack.length - 1]!); break;
@@ -314,24 +369,33 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
       case 'print': { const text = fill(op.does, op.size ? stack.splice(-op.size) : NOTHING); send(text); stack.push(text.length); break; }
       case 'keep': for (const [from, to] of op.copies) slots[to] = store[from]!; break;
       case 'call': {
-        const fn = functions[op.n]!;
-        if (frames.length >= DEEPEST) { crash(`${fn.name} keeps calling itself, and the chip has run out of memory, so it has crashed.`); break; }
+        const fn = functions[op.n]!, bytes = sizes.get(fn)!;
+        if (used + bytes > STACK) { full(fn, bytes); break; }
         slots = fn.takes.length ? stack.splice(-fn.takes.length) : [];
-        frames.push({ fn, back: pc, slots });
+        frames.push({ fn, back: pc, slots, bytes, from: current });
+        used += bytes;
         pc = fn.start;
         break;
       }
       case 'return': { // its answer is left on the stack
-        const { back, broke } = frames.pop()!;
+        const { back, broke, bytes, from } = frames.pop()!;
         pc = back;
+        used -= bytes;
         slots = frames.at(-1)?.slots ?? store;
-        if (broke === undefined) break;
+        if (!broke) break;
         stack.pop(); // nobody asked an interrupt for an answer
-        current = broke;
+        current = from;
         busy = false;
         break;
       }
     }
+  }
+
+  /** There's no room on the stack for another call. */
+  function full(fn: Fn, bytes: number) {
+    const already = frames.filter(f => f.fn === fn).length;
+    crash(already ? `Line ${current} calls ${fn.name} again, but ${already === 1 ? "one of them hasn't" : `${already} of them haven't`} finished yet. Each one is still holding its variables, and the chip has run out of memory for them, so it has crashed.`
+      : `${fn.name} needs ${bytes} bytes for its variables, and there are only ${STACK - used} left. The chip has run out of memory for them, so it has crashed.`);
   }
 
   /** Leaves whatever the program was doing, and goes into the function for interrupts. */
@@ -340,8 +404,11 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     pins[pin]!.news = 0;
     news = pins.some(p => p.news);
     if (!fn) return;
+    const bytes = BROKEN_INTO + sizes.get(fn)!;
+    if (used + bytes > STACK) return full(fn, bytes);
     slots = [pin, events];
-    frames.push({ fn, back: pc, slots, broke: current });
+    frames.push({ fn, back: pc, slots, bytes, from: current, broke: true });
+    used += bytes;
     pc = fn.start;
     busy = true;
     finishLine();
@@ -368,14 +435,15 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     const show = (v: number) => (type === 'bool' ? String(v !== 0) : String(type === 'uint' ? v >>> 0 : v)), value = from[at] ?? 0;
     return { name, type, value, shows: size === undefined ? show(value) : `${from.slice(at, at + Math.min(size, 8)).map(show).join(', ')}${size > 8 ? ', \u2026' : ''}` };
   }
+  const lineNow = () => {
+    if (stopped) return stopped.crashed ? current : null;
+    const op = code[pc];
+    return now < wakes && !busy ? current : op?.op === 'line' ? op.n : current;
+  };
   const seen = (n: Name) => !n.fixed && pc >= n.from && pc < n.to;
   return {
     get now() { return now; },
-    get line() {
-      if (stopped) return stopped.crashed ? current : null;
-      const op = code[pc];
-      return now < wakes && !busy ? current : op?.op === 'line' ? op.n : current;
-    },
+    get line() { return lineNow(); },
     get lines() { return lines; },
     get inside() { return frames.at(-1)?.fn.name ?? ''; },
     get stopped() { return stopped; },
@@ -383,6 +451,10 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     get said() { return said; },
     counter: pin => (pins[pin]?.job === Job.Counter ? counterOf(pin) : null),
     carryOn() { past = pc; },
+    get restarts() { return restarts; },
+    get guarded() { return bites < Infinity; },
+    freeze() { crash("The chip has frozen. It isn't running anything, and its pins are stuck just as they were."); },
+    calls: () => frames.map(({ fn, bytes }, i) => ({ name: fn.name, bytes, line: frames[i + 1]?.from ?? lineNow() ?? current })),
     rises: pin => pins[pin]?.rises ?? 0,
     began: pin => pins[pin]?.began ?? null,
     get outs() { return read('gpio_out'); },
@@ -401,6 +473,7 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     run(micros, stops) {
       const until = now + micros;
       while (now < until) {
+        if (now >= bites) { restart(); continue; }
         if (stops?.size && !stopped && (now >= wakes || busy) && pc !== past) {
           const op = code[pc];
           if (op?.op === 'line' && stops.has(op.n)) { past = pc; return true; }
@@ -415,13 +488,22 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
       }
       return false;
     },
-    step() {
-      if (stopped) return;
-      if (news && !busy) return interrupt();
+    step(through = false) {
+      if (stopped) { // only the watchdog can do anything now
+        while (now < bites && bites < Infinity) pass(bites);
+        if (now >= bites) restart();
+        return;
+      }
+      if (news && !busy && !through) return interrupt();
       const from = pc, began = now;
       if (now >= wakes || busy) startLine();
-      while (!stopped && !(news && !busy)) {
-        if (now < wakes && !busy) {
+      while (!stopped) {
+        if (now >= bites) return restart();
+        if (news && !busy) {
+          if (!through) return;
+          interrupt();
+          while (busy && !stopped && now < bites) startLine();
+        } else if (now < wakes && !busy) {
           pass(wakes);
           if (now === wakes) finishLine();
         } else if (pc === from && now - began < PATIENCE) startLine(); // a loop that only goes round itself is a wait too
