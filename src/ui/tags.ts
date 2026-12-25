@@ -151,7 +151,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     const fresh = Math.abs(wide - scale) > 0.5;
     if (fresh && brief) choose(wide, tall);
     for (const { root, tools, placed, side: beside } of parts.values()) {
-      const at = view.where({ part: placed.part.id });
+      const at = middle(placed);
       if (!at) continue;
       const [ar, ac] = place(placed.a), [br, bc] = place(placed.b);
       const found = chosen.get(placed.part.id);
@@ -177,6 +177,11 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     }
     if (fresh) { placeLeads(); scale = wide; }
   }
+  /** The middle of a part in the window. On a design brief it's worked out from its posts, so a label neither falls with a part being put down nor picks its place in mid-air. */
+  function middle({ part, a, b }: Placed) {
+    const [from, to] = brief && part.kind !== 'wire' ? [view.where({ post: a }), view.where({ post: b })] : [];
+    return from && to ? { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 } : view.where({ part: part.id });
+  }
   const boxOf = (el: HTMLElement): Box => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; };
   const toSide = (post: HTMLElement, side: string) => { post.classList.remove('below', 'left', 'right'); if (side) post.classList.add(side); };
   /** Puts each lead's mark on a side of its post where it covers no label, or as little as it can. */
@@ -192,7 +197,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
   function choose(wide: number, tall: number) {
     const seen = [...parts.values()].filter(t => t.placed.part.kind !== 'wire' || t.root.classList.contains('spanned')), upright = (t: PartTag) => place(t.placed.a)[1] === place(t.placed.b)[1], order = (t: PartTag) => (t.placed.part.kind === 'switch' ? 0 : t.placed.part.kind === 'wire' ? 3 : upright(t) ? 1 : 2);
     seen.sort((a, b) => order(a) - order(b));
-    const could = seen.map(({ root, placed }) => { const at = view.where({ part: placed.part.id }) ?? { x: 0, y: 0 }, w = root.offsetWidth, h = root.offsetHeight; return spots(placed, w, wide, tall).map(([x, y]) => ({ x: at.x + x, y: at.y + y, w, h, step: [x, y] as [number, number] })); });
+    const could = seen.map(({ root, placed }) => { const at = middle(placed) ?? { x: 0, y: 0 }, w = root.offsetWidth, h = root.offsetHeight; return spots(placed, w, wide, tall).map(([x, y]) => ({ x: at.x + x, y: at.y + y, w, h, step: [x, y] as [number, number] })); });
     const picked = arrange(could);
     chosen = new Map(seen.map((t, i) => [t.placed.part.id, could[i]![picked[i]!]!.step]));
   }
