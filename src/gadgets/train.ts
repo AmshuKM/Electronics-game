@@ -78,7 +78,7 @@ function atGauge(g: Game): number | null {
 }
 
 const ROUND = 'Follow the push round from the battery.', FIRST_TIME = 'What did you do the very first time?', PRESS = 'Tap Switch: off.', IN_HAND = "It's in your hand, or in the tray.";
-const STRIPES = "The old one's stripes said what it was meant to be.", ENDS = 'Tap the post at each end of the gauge';
+const STRIPES = "The old one's stripes said what it was meant to be.", ENDS = 'Tap the post at each end of the gauge', GONE = 'The switch is gone';
 const MOTOR = { what: 'motor', still: 'The train runs even with the switch off.', loose: "The train is running, but there's no switch to stop it." };
 
 /** What comes before anything else: the fuse, a train the switch can't stop, or no switch at all. */
@@ -91,7 +91,7 @@ function before(g: Game): Card | null {
       nudge: has ? 'Where does the push go when the switch is off?' : "There's one in the tray.", ...loose,
     };
   }
-  return has ? null : { title: 'The switch is gone', body: 'The switch is off the mat. Put one back where it was.', nudge: "There's one in the tray.", hint: 'Tap New switch, then tap the two posts where it was.' };
+  return has ? null : { title: GONE, body: 'The switch is off the mat. Put one back where it was.', nudge: "There's one in the tray.", hint: 'Tap New switch, then tap the two posts where it was.' };
 }
 
 /** The battery or the gauge, if turning it is all it would take. Often either would do, so it's the one that isn't lying as it was. */
@@ -117,11 +117,11 @@ function unlikeBefore(g: Game): Card | null {
 }
 
 function trying(g: Game): Card {
-  const title = 'The gauge always says full', red = { nudge: "It's the red rocker.", hint: PRESS };
+  const red = { nudge: "It's the red rocker.", hint: PRESS };
   if (cured(g.board)) return { title: 'Did that do it?', body: "You've changed something. Press the switch and see what the gauge says.", ...red };
   const none = g.board.fuse === 'ok' && !runs(g.board) ? switchless(g) : null;
-  if (none) return { title, ...none };
-  return unlikeBefore(g) ?? { title, body: 'The motor turns the wheels. Beside it, a gauge shows how full the battery is, fed by three parts in a column. Press the switch.', ...red };
+  if (none) return { title: GONE, ...none };
+  return unlikeBefore(g) ?? { title: 'It says full whenever it runs', body: 'The motor turns the wheels. Beside it, a gauge shows how full the battery is, fed by three parts in a column. Press the switch.', ...red };
 }
 
 function tiring(g: Game): Card {

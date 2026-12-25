@@ -155,3 +155,8 @@ test('with one part off the mat, the second hint says how to put it back', () =>
   const back = (it: string) => `If it isn't in your hand, tap Old ${it} in the tray. Then tap the post on each side of the gap. Or press Reset.`;
   expect(last(play(on(), lift('trimmer')))).toBe(back('trimmer')); expect(last(run(found(), fill('r6800', 'lower'), lift('motor')))).toBe(back('motor'));
 });
+
+test('before the switch is pressed the gauge is at empty, so the first card does not say otherwise', () => {
+  const g = start(train), { a, b } = ends('gauge'); expect(gaugeSays(g.reading!.volts(a, b))).toBe('empty');
+  expect(title(g)).toBe('It says full whenever it runs'); expect(title(play(g, lift('switch')))).toBe('The switch is gone');
+});

@@ -1,8 +1,8 @@
 # Living room (release 1): design
 
-Status: approved by the owner on 25 December 2026. Stages 1 to 3 of the order of work are built; the rest isn't started.
+Status: approved by the owner on 25 December 2026. Stages 1 to 4 of the order of work are built; the rest isn't started.
 
-Companions: the [course map](../../course-map.md) for where this fits, and the [mockup](../../../mockups/living-house.html) for the agreed look and feel. Build plans so far: [stage 1](../plans/2026-12-25-stage-1-reading-lamp.md), [stage 2](../plans/2026-12-25-stage-2-living-room.md) and [stage 3](../plans/2026-12-25-stage-3-torch.md), all built, and [stage 4](../plans/2026-12-25-stage-4-toy-train.md), not started.
+Companions: the [course map](../../course-map.md) for where this fits, and the [mockup](../../../mockups/living-house.html) for the agreed look and feel. Build plans so far: [stage 1](../plans/2026-12-25-stage-1-reading-lamp.md), [stage 2](../plans/2026-12-25-stage-2-living-room.md), [stage 3](../plans/2026-12-25-stage-3-torch.md) and [stage 4](../plans/2026-12-25-stage-4-toy-train.md), all built.
 
 ## What this is and why
 

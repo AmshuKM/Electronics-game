@@ -57,7 +57,7 @@ function symbol(p: Placed, board: Board): string {
     }
     case 'motor': return ring('M');
     case 'gauge': return ring('V') + text('+', -32, beside(-16));
-    case 'resistor': return box() + ohms(p.part.ohms, 16);
+    case 'resistor': return box() + ohms(p.part.ohms, 21);
     case 'trimmer': { // the arrow means it can be changed
       const [x, y] = to(0);
       return box() + path(line([x - 20, y + 20], [x + 20, y - 20]) + line([x + 8, y - 18], [x + 20, y - 20], [x + 18, y - 8]), 'through') + ohms(TRIMMER_MOST, 27);
