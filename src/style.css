@@ -185,7 +185,7 @@ dialog p { margin: 0 0 14px; }
   .post.left .pill { right: calc(50% + 9px); bottom: calc(50% - 9px); } /* clear of the switch's button above, and the battery's label */
   .post.red .pill, .post.black .pill { min-width: 20px; padding: 0 4px; font-size: 16px; }
   .post .unit { display: none; }
-  .part .pill::after { inset: -8px -2px; } /* any taller would cover the posts either side */
+  .part .pill::after { inset: -4px -2px; } /* any taller would cover the posts and wires either side. Zoomed in, there's room */
   .zoomed .part .pill::after { inset: -10px -2px; }
   #zoom { align-items: flex-end; }
   .move { font-size: 0 !important; }
