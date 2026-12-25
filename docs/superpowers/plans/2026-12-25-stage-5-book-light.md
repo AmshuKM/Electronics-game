@@ -529,7 +529,7 @@ export function toBuild(board: Board): Build;             // for a design that p
 export interface Page { title: string; intro: string; differs: string; buy: [count: number, what: string][]; before: string[]; steps: string[]; dark: string[]; dim: string[] }
 export function pageFor(b: Build): Page;
 export type Hole = string;                                // "c10", or "+9" and "-9" in the long columns
-export const BREADBOARD = { switch: ['e3', 'e4', 'e5'], red: 'c4', black: '-4', on: ['a5', '+5'], resistor: ['+9', 'a10'], led: ['c10', 'c11'], home: ['a11', '-11'] } as const;
+export const BREADBOARD = { switch: ['e3', 'e4', 'e5'], red: 'c4', black: '-7', on: ['a5', '+5'], resistor: ['+9', 'a10'], led: ['c10', 'c11'], home: ['a11', '-11'] } as const;
 export const strip: (h: Hole) => string;                  // holes joined inside the board share one: a to e of a row, f to j of a row, and each long column
 ```
 
@@ -548,7 +548,7 @@ export const strip: (h: Hole) => string;                  // holes joined inside
 
 **What the page says.** `intro`: "3 white LEDs, each with a 68 ohm resistor, on three AA batteries. By the game's sums it gives **61 mA** of light and lasts **43 nights** of 45 minutes. Real ones will differ a little. Building it is up to you: the game doesn't need it." Light and nights are rounded down, and come from this page's design, not the mat's. `differs` starts "This isn't quite what's on your mat."
 
-- `buy`: a holder for three AAA or AA batteries, with stiff wire ends that push into a breadboard; 3 ordinary alkaline batteries, all new and all the same kind; the LEDs, "White LEDs, 5 mm, clear, with two legs. Get a few extra"; each value of resistor, with its count and stripes in words, "quarter watt"; 1 small slide switch with three pins that fits a breadboard; 1 breadboard, half size or bigger; one more jumper wire than there are LEDs, "red and black".
+- `buy`: a holder for three AAA or AA batteries, with stiff wire ends that push into a breadboard; 3 ordinary alkaline batteries, all new and all the same kind; the LEDs, with how much current they must take; each value of resistor, with its count and stripes in words, "quarter watt"; 1 small slide switch with three pins that fits a breadboard; 1 breadboard; one more jumper wire than there are LEDs. (Built with more detail than this, after someone followed the page with nothing else to go on. The table below is what the page really says.)
 - `before`, `steps`, `dark` and `dim`: the sentences in the table below, in that order. Holes in the steps come from `BREADBOARD`, never typed twice.
 
 **For a teacher to check.** Every factual or safety claim on the page. "Design" means it's in the approved design.
@@ -560,24 +560,27 @@ export const strip: (h: Hole) => string;                  // holes joined inside
 | **Check your LEDs' rating.** They vary | Design |
 | If yours say 20 mA, or you can't find out, use 100 ohms or more for each one. It will be a little dimmer | [One white LED's data sheet](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6283/LED5WHI.pdf): 20 mA at most. 100 ohms gives 14.5 mA, or 17.3 from new batteries, by the game's sums |
 | New batteries push a little harder than 4.5 V, and then 47 ohms can let more than 30 mA through | The handbook's worked example uses 1.6 V for a cell, so 4.8 V, and 33 mA by the game's sums |
+| Buy LEDs that can take 30 mA or more when any resistor is under 100 ohms, and 20 mA or more otherwise | New batteries push 24 mA through 68 ohms and 17 through 100, by the game's sums |
 | Take the batteries out before you change anything | Not in the design. Ordinary good practice |
 | Never let the battery holder's two wires touch each other | The handbook: a short circuit can make a battery very hot |
 | If anything gets hot, take the batteries out straight away | Design |
 | Don't use a 9 V battery. It pushes far too hard for these resistors | 78 mA through 68 ohms, by the game's sums |
 | Keep batteries away from small children | The handbook |
-| 47, 68, 100, 220 and 1000 ohm stripes | `stripes.ts`. [Some resistors have five](https://en.wikipedia.org/wiki/Electronic_color_code), so the page adds "or five stripes, if it's a finer one: check the packet" |
+| 47, 68, 100, 220 and 1000 ohm stripes | `stripes.ts`. [Some resistors have five](https://en.wikipedia.org/wiki/Electronic_color_code), so the page adds "Some have five stripes, so go by the packet" |
 | Quarter watt is enough | The most any of these takes is 0.04 W |
-| Five holes in a row are joined, and the two sides aren't | [Adafruit](https://learn.adafruit.com/breadboards-for-beginners) and others, from search results. Look at it again |
+| A half-size breadboard has at least 30 rows, and a full-size one 63. The switch's pins are 2.54 mm apart | Usual sizes. No source found yet |
+| Five holes in a row are joined, and the two sides aren't. Every row works the same way | [Adafruit](https://learn.adafruit.com/breadboards-for-beginners) and others, from search results. Look at it again |
 | On some long breadboards the + and − columns stop half way along | [SparkFun](https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard), from search results. Look at it again |
 | The longer leg is plus, and the flat side is minus | [Makeability Lab](https://makeabilitylab.github.io/physcomp/electronics/leds.html), and the data sheet's drawing |
 | A resistor goes either way round, on either side of its LED | How the simulator treats them |
 | Backwards, an LED stays dark, but no harm is done | [Adafruit](https://learn.adafruit.com/all-about-leds), and the data sheet: up to 5 V backwards, and this pack gives 4.8 at most |
 | The switch's middle pin and one end are joined one way, and not the other | How a slide switch with three pins works. No source found yet |
 | Rechargeable batteries push less, so the light is much dimmer | [Energizer](https://data.energizer.com/wp-content/uploads/2020/11/nimhhandbook_ver2-2.pdf): 1.25 V, not 1.5. That's about 11 mA, not 20, through 68 ohms |
+| An LED with more ohms is meant to be dimmer than the others | The simulator |
 | It gets dimmer as the batteries empty | [Energizer's AA data sheet](https://data.energizer.com/pdfs/E91NA0426.pdf): the push falls all the way down |
 | The nights | The game's sums use all 1000 or 2000 mAh. Energizer's sheets give about [1200 for AAA](https://data.energizer.com/pdfs/EN92EU0126.pdf) and 2900 for AA at 25 mA, but down to 0.8 V a battery. A white LED goes dark at about 0.97. **Ask the teacher whether "a month" is fair to promise** |
 
-**The steps.** 1 "Push the switch into holes e3, e4 and e5. Leave the batteries out." 2 "Put the holder's red wire in c4. Join a5 to the + column with a red wire." 3 "Put the holder's black wire in the − column." 4 "Put one end of a 68 ohm resistor in the + column, and the other in a10. Either way round." 5 "Put the LED's longer leg in c10, and its shorter leg in c11." 6 "Join a11 to the − column with a black wire." 7 "Put the batteries in, and slide the switch. It should light." 8 "Take the batteries out. Do steps 4 to 6 again for each of the other LEDs, using two empty rows for each." With different resistors, step 8 lists the rest in order.
+**The steps.** 1 "Push the switch into holes e3, e4 and e5. Leave the batteries out." 2 "Put the holder's red wire in c4. Join a5 to the + column with a red wire." 3 "Put the holder's black wire in the − column." 4 "Put one end of a 68 ohm resistor in the + column, and the other in a10. Either way round." 5 "Put the LED's longer leg in c10, and its shorter leg in c11." 6 "Join a11 to the − column with a black wire." 7 "Put the batteries in, and slide the switch. It should light." 8 "Take the batteries out. Do steps 4 to 6 again for each of the other LEDs, three rows further down each time. The second one uses a13, c13, c14 and a14. Then put the batteries back." With different resistors, step 8 says which is whose.
 
 **If it doesn't light.** "Slide the switch the other way, and check that every battery is the right way round." "Turn the LED round. Backwards, it stays dark, but no harm is done." "Check that no two legs of the same part are in the same numbered row, and that every leg is in the row the step says." "Push each leg and wire in firmly. On some long breadboards the + and − columns stop half way along, so keep everything in one half." "Try another LED."
 
