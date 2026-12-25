@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { canPlace, post as p, settle, type Board, type Placed } from '../mat/board';
-import { BREADBOARD, pageFor, strip, toBuild, type Build, type Hole } from './build';
+import { BREADBOARD, holesFor, pageFor, strip, toBuild, type Build, type Hole } from './build';
 import { bulb, flick, led, mat, ohms, pack, rails, wire } from './mats';
 import { meets, now } from './measure';
 
@@ -35,9 +35,9 @@ test('what each kind of mat gets, and why', () => {
 test('a page for a design just as it is: every number on it comes from the mat', () => {
   const page = pageFor(toBuild(rails(1000, [100, 100, 100])));
   expect(page.differs).toBe(''); expect(page.intro).toContain('3 white LEDs, each with a 100 ohm resistor, on three AAA batteries'); expect(page.intro).toContain('**43 mA**'); expect(page.intro).toContain('**30 nights**'); expect(page.intro).toContain("the game doesn't need it");
-  expect(page.buy.map(([n]) => n)).toEqual([1, 3, 3, 3, 1, 1, 4]); expect(page.buy[3]![1]).toContain('100 ohms'); expect(page.buy[3]![1]).toContain('brown, black, brown, gold');
+  expect(page.buy.map(([n]) => n)).toEqual([1, 3, 3, 3, 1, 1, 4]); expect(page.before[0]).toContain("Check your LEDs' rating"); expect(page.buy[3]![1]).toContain('100 ohms'); expect(page.buy[3]![1]).toContain('brown, black, brown, gold');
   expect(page.steps).toHaveLength(8); expect(page.steps[3]).toContain('100 ohm resistor'); expect(page.steps[7]).toContain('steps 4 to 6');
-  const mixed = pageFor(toBuild(rails(1000, [68, 100, 220]))); expect(mixed.intro).toContain('with resistors of 68, 100 and 220 ohms'); expect(mixed.buy.filter(([, what]) => what.startsWith('Resistor'))).toHaveLength(3); expect(mixed.steps[7]).toContain('100 ohms for the second and 220 for the third');
+  const mixed = pageFor(toBuild(rails(1000, [68, 100, 220]))); expect(mixed.intro).toContain('with resistors of 68, 100 and 220 ohms'); expect(mixed.buy.filter(([, what]) => what.startsWith('Resistor'))).toHaveLength(3); expect(mixed.steps[7]).toContain('100 ohms for the second and 220 for the third'); expect(mixed.dim.join(' ')).toContain('more ohms is meant to be dimmer'); expect(page.dim.join(' ')).not.toContain('more ohms');
 });
 test('a page that differs from the mat says so first, and gives the reason', () => {
   const page = pageFor(toBuild(rails(2000, [47, 47, 47]))); expect(page.differs).toMatch(/^This isn't quite what's on your mat\. Your mat has 47 ohms, and this page has 68\./); expect(page.intro).toContain('three AA batteries'); expect(page.intro).toContain('**61 mA**');
@@ -46,10 +46,27 @@ test('the safety lines the design asks for are always there', () => {
   const all = words(toBuild(rails(1000, [68, 68])));
   for (const line of ['rdinary alkaline AAA batteries', "Check your LEDs' rating", 'If anything gets hot, take the batteries out straight away', 'Take the batteries out before you change anything', "Don't use a 9 V battery"]) expect(all).toContain(line);
 });
-test('every step names holes that are in the picture', () => {
-  const holes = Object.values(BREADBOARD).flat() as Hole[], steps = pageFor(toBuild(rails(1000, [68, 68]))).steps.join(' ');
+test('every step names holes that are in the picture, and the last says where the next LED goes', () => {
+  const page = pageFor(toBuild(rails(1000, [68, 68]))), holes = Object.values(BREADBOARD).flat() as Hole[], steps = page.steps.slice(0, 7).join(' ');
+  expect(page.steps[7]).toContain('a13, c13, c14 and a14'); expect(page.steps[7]).toMatch(/Then put the batteries back\.$/);
   for (const hole of steps.match(/\b[a-j]\d+\b/g)!) expect(holes).toContain(hole);
   for (const hole of holes.filter(h => /^[a-j]/.test(h))) expect(steps).toMatch(new RegExp(`\\b${hole}\\b`));
+});
+test('the whole breadboard, built as the steps say, is the light the page describes, however many LEDs it has', () => {
+  for (const each of [[68, 68], [100, 100, 100], [68, 100, 220], [68, 68, 68, 68], [220, 220, 220, 220, 220, 220, 220, 220]]) {
+    const b = mat(pack(2000, 'p+', 'p-'), flick('p+', 's'), ...each.flatMap((o, i) => [ohms(o, 's', `m${i}`), led(`m${i}`, 'p-')])), x = toBuild(b), { switch: s, red, black, on } = BREADBOARD; expect(x.ohms).toEqual(each);
+    const used = each.flatMap((_, i) => Object.values(holesFor(i)).flat() as Hole[]); expect(new Set(used).size).toBe(used.length);
+    const wired = now(mat(pack(2000, strip(red), strip(black)), flick(strip(s[1]), strip(s[2])), wire(strip(on[0]), strip(on[1])), ...each.flatMap((o, i) => { const { resistor: r, led: l, home } = holesFor(i); return [ohms(o, strip(r[0]), strip(r[1])), led(strip(l[0]), strip(l[1])), wire(strip(home[0]), strip(home[1]))]; })));
+    expect(wired.light).toBeCloseTo(x.m.light, 0); expect(wired.leak).toBeLessThan(0.001);
+    const rows = Math.max(...used.map(h => Number(h.slice(1)))), board = pageFor(x).buy.find(([, what]) => what.startsWith('Breadboard'))![1]; expect(board).toContain(rows > 30 ? 'full size' : 'half size'); // a half-size one has 30 rows, and a full one 63
+    expect(rows).toBeLessThanOrEqual(63);
+  }
+});
+test('the shopping list says what the LEDs have to take, before anything is bought', () => {
+  const leds = (each: number[]) => { const page = pageFor(toBuild(rails(2000, each))); return [page.buy.find(([, what]) => what.startsWith('White'))![1], page.before[0]!]; };
+  expect(leds([68, 68, 68])[0]).toContain('30 mA or more'); expect(leds([68, 68, 68])[1]).toContain('use 100 ohms or more');
+  expect(leds([100, 100, 100])[0]).toContain('20 mA or more'); expect(leds([100, 100, 100])[1]).not.toContain('use 100 ohms');
+  expect(pageFor(toBuild(rails(2000, [68, 68, 68]))).buy.at(-1)).toEqual([4, 'Short jumper wires: 1 red and 3 black']);
 });
 test('any design that passes gets a page that passes too, never below 68 ohms, and that agrees with itself', () => {
   let seed = 99, passing = 0; const pick = <T>(from: readonly T[]): T => from[(seed = (seed * 16807) % 2147483647) % from.length]!, kinds = new Set<string>(), VALUES = [10, 47, 68, 100, 220, 1000];

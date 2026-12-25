@@ -8,6 +8,7 @@ import type { Rect } from '../scene/camera';
 import type { Spot } from '../scene/matView';
 import type { Stage } from '../scene/stage';
 import { createBars } from './bars';
+import { createGuide } from './guide';
 import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
 import { createPanel } from './panel';
 import type { createSound } from './sound';
@@ -33,6 +34,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   let save: Save = stored === 'newer' ? emptySave : stored;
   let open: { id: ThingId; game: Game } | null = null; // what's on the mat, or null in the room
   let picked: ThingId | null = null, hands = emptyHands, said: string | null = null, warned = stored === 'newer', warning = warned ? NEWER : '', flipped = false;
+  let asked = 0; // which choice opened the building page
   let knob: Placed | null = null; // the trimmer whose slider is open
   sound.on = save.sound;
 
@@ -57,7 +59,9 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   const send = (action: Action) => {
     if (!open) return;
     const was = open.game;
-    if (action.type === 'choose' && stepOf(was).choices?.[action.index]?.leave) return leave();
+    const choice = action.type === 'choose' ? stepOf(was).choices?.[action.index] : undefined;
+    if (choice?.leave) return leave();
+    if (choice?.guide && action.type === 'choose') { asked = action.index; return guide.open(was.board); }
     if (action.type === 'reset-fuse' || action.type === 'undo') flipped = false; // both happen on the front
     const game = play(was, action);
     open = { ...open, game };
@@ -155,7 +159,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   }
 
   const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle, flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
-  const bars = createBars(tell), zooming = createZoom({
+  const guide = createGuide(() => panel.focusChoice(asked)), bars = createBars(tell), zooming = createZoom({
     box: () => (!open || stage.moving ? null : flipped ? panel.back() : stage.mat.box()),
     free: panel.free,
     show(zoom) { stage.mat.zoom(zoom); panel.showZoom(zoom); },
@@ -193,7 +197,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
       if (id) pick(id);
     },
     over: (x, y) => !stage.moving && !flipped && !!(open ? stage.mat.pick(x, y) : stage.room.pick(x, y)),
-    escape: () => { if (open) hold(null); },
+    escape: () => { if (guide.isOpen) guide.close(); else if (open) hold(null); },
     free: panel.free,
   };
 }

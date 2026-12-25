@@ -57,12 +57,18 @@ export function toBuild(board: Board): Build {
 
 /** "c10", or "+9" and "-9" in the long columns. Every leg and wire end in the picture, and in the steps. */
 export type Hole = string;
-export const BREADBOARD = { switch: ['e3', 'e4', 'e5'], red: 'c4', black: '-4', on: ['a5', '+5'], resistor: ['+9', 'a10'], led: ['c10', 'c11'], home: ['a11', '-11'] } as const;
+export const BREADBOARD = { switch: ['e3', 'e4', 'e5'], red: 'c4', black: '-7', on: ['a5', '+5'], resistor: ['+9', 'a10'], led: ['c10', 'c11'], home: ['a11', '-11'] } as const;
+const APART = 3; // rows from one LED to the next, which leaves an empty one between them
+/** Where the parts of the first LED go, or the second, and so on, counting from 0. */
+export function holesFor(led: number): { resistor: [Hole, Hole]; led: [Hole, Hole]; home: [Hole, Hole] } {
+  const down = ([from, to]: readonly [Hole, Hole]) => [from, to].map(hole => hole[0]! + (Number(hole.slice(1)) + APART * led)) as [Hole, Hole];
+  return { resistor: down(BREADBOARD.resistor), led: down(BREADBOARD.led), home: down(BREADBOARD.home) };
+}
 /** Holes that are joined inside a breadboard give the same answer: a to e of a row, f to j of a row, and each long column. */
 export const strip = (hole: Hole): string => (/^[+-]/.test(hole) ? hole[0]! : `${hole[0]! <= 'e' ? 'a-e' : 'f-j'} ${hole.slice(1)}`);
 
 const REASONS: Record<Why, string> = {
-  bulb: 'The old bulb is left out. It turns most of its current into heat.',
+  bulb: 'The old bulb is left out, because it mostly makes heat.',
   shared: 'On your mat, some LEDs share what holds their current back. Real LEDs never match exactly, so one would take more than its share. Here each LED has a resistor of its own.',
   switch: 'One switch is enough.',
   47: 'Your mat has 47 ohms, and this page has 68. Brand-new batteries push a little harder than 4.5 V, and then 47 ohms can let more than 30 mA through.',
@@ -72,7 +78,7 @@ const list = (items: (string | number)[]) => (items.length > 1 ? `${items.slice(
 const PLACES = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth'];
 
 export function pageFor({ mah, ohms, same, why, m }: Build): Page {
-  const cell = mah === 1000 ? 'AAA' : 'AA', many = ohms.length, values = [...new Set(ohms)], one = values.length === 1, [first = LEAST, ...others] = ohms, { switch: pins, red, on, resistor, led, home } = BREADBOARD;
+  const cell = mah === 1000 ? 'AAA' : 'AA', many = ohms.length, values = [...new Set(ohms)], one = values.length === 1, takes = Math.min(...ohms) < 100 ? 30 : 20, [first = LEAST, ...others] = ohms, next = holesFor(1), last = Number(holesFor(many - 1).home[0].slice(1)), { switch: pins, red, on, resistor, led, home } = BREADBOARD;
   return {
     title: 'Build your book light',
     intro: `${many} white LEDs, ${one ? `each with a ${first} ohm resistor` : `with resistors of ${list(ohms)} ohms`}, on three ${cell} batteries. By the game's sums it gives **${Math.floor(m.light)} mA** of light and lasts **${Math.floor(m.nights)} nights** of 45 minutes. Real ones will differ a little. Building it is up to you: the game doesn't need it.`,
@@ -80,14 +86,14 @@ export function pageFor({ mah, ohms, same, why, m }: Build): Page {
     buy: [
       [1, `Holder for three ${cell} batteries, with stiff wire ends that push into a breadboard`],
       [3, `Ordinary alkaline ${cell} batteries, all new and all the same kind`],
-      [many, 'White LEDs, 5 mm, clear, with two legs. Get a few extra'],
-      ...values.map((each): [number, string] => { const count = ohms.filter(o => o === each).length; return [count, `Resistor${count > 1 ? 's' : ''}, ${each} ohms, quarter watt. Stripes: ${stripes(each).join(', ')}. Some have five stripes, so go by the packet`]; }),
-      [1, 'Small slide switch with three pins, made to fit a breadboard'],
-      [1, 'Breadboard, half size or bigger'],
-      [many + 1, 'Short jumper wires, red and black'],
+      [many, `White LEDs, 5 mm, clear, with two legs, that can take ${takes} mA or more. Get a few extra`], // new batteries push 17 mA through 100 ohms, and 24 through 68
+      ...values.map((each, i): [number, string] => { const count = ohms.filter(o => o === each).length; return [count, `Resistor${count > 1 ? 's' : ''}, ${each} ohms, quarter watt. Stripes: ${stripes(each).join(', ')}${i ? '' : '. Some have five stripes, so go by the packet'}`]; }),
+      [1, 'Small slide switch with three pins 2.54 mm apart, made to fit a breadboard'],
+      [1, last > 30 ? 'Breadboard, full size, with 63 rows' : 'Breadboard, half size or bigger, with at least 30 rows'],
+      [many + 1, `Short jumper wires: 1 red and ${many} black`],
     ],
     before: [
-      "**Check your LEDs' rating.** They vary. If yours say 20 mA, or you can't find out, use 100 ohms or more for each one. It will be a little dimmer.",
+      takes > 20 ? "**Check your LEDs' rating.** They vary. If yours say 20 mA, or you can't find out, use 100 ohms or more for each one. It will be a little dimmer." : "**Check your LEDs' rating.** They vary, and this light needs ones that can take 20 mA.",
       'Take the batteries out before you change anything.',
       "Never let the battery holder's two wires touch each other.",
       'If anything gets hot, take the batteries out straight away.',
@@ -102,7 +108,7 @@ export function pageFor({ mah, ohms, same, why, m }: Build): Page {
       `Put the LED's longer leg in ${led[0]}, and its shorter leg in ${led[1]}.`,
       `Join ${home[0]} to the \u2212 column with a black wire.`,
       'Put the batteries in, and slide the switch. It should light.',
-      `Take the batteries out. Do steps 4 to 6 again for ${many > 2 ? 'each of the other LEDs, using two empty rows for each' : 'the other LED, using two empty rows'}.${one ? '' : ` Use ${list(others.map((each, i) => `${each}${i ? '' : ' ohms'} for the ${PLACES[i + 1]}`))}.`}`,
+      `Take the batteries out. Do steps 4 to 6 again for ${many > 2 ? 'each of the other LEDs, three rows further down each time. The second one uses' : 'the other LED, three rows further down. It uses'} ${list([next.resistor[1], ...next.led, next.home[0]])}.${one ? '' : ` Use ${list(others.map((each, i) => `${each}${i ? '' : ' ohms'} for the ${PLACES[i + 1]}`))}.`} Then put the batteries back.`,
     ],
     dark: [
       'Slide the switch the other way, and check that every battery is the right way round.',
@@ -111,6 +117,6 @@ export function pageFor({ mah, ohms, same, why, m }: Build): Page {
       'Push each leg and wire in firmly. On some long breadboards the + and \u2212 columns stop half way along, so keep everything in one half.',
       'Try another LED.',
     ],
-    dim: ['Rechargeable batteries push less, so the light is much dimmer.', "It gets dimmer as the batteries empty. That's normal."],
+    dim: ['Rechargeable batteries push less, so the light is much dimmer.', "It gets dimmer as the batteries empty. That's normal.", ...(one ? [] : ['An LED with more ohms is meant to be dimmer than the others.'])],
   };
 }

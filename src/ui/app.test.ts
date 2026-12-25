@@ -490,3 +490,14 @@ test('the banner says how to put down what is in hand', () => {
   lay('small', [1, 0], [2, 0]); expect(held('big')).toBe('Bigger pack: tap the pack on the mat to swap them'); hit('Post, row 1, column 4'); expect(message()).toContain('One set of batteries at a time'); expect($('holding').hidden).toBe(false);
   hit('Small pack, from'); expect(find('Bigger pack, from')).toBeDefined();
 });
+
+test('"Build it for real" opens the building page, and closing it comes back to the same button and the same mat', () => {
+  const app = load(); three(); hit('Switch: off'); const was = stored, parts = document.querySelectorAll('#tags .part').length;
+  for (const close of [() => window.dispatchEvent(new PopStateEvent('popstate')), () => app.escape()]) {
+    hit('Build it for real'); expect($('guide').hidden).toBe(false); expect($('guide').textContent).toContain('three AAA batteries');
+    close(); expect($('guide').hidden).toBe(true); expect(focused()).toBe('Build it for real'); expect(document.querySelectorAll('#tags .part').length).toBe(parts); expect(stored).toBe(was);
+  }
+});
+test('the building page is for the light on the mat now, not one that passed before', () => {
+  three(); hit('Switch: off', 'LED 3', 'Lift off LED 3'); expect(title()).toBe('Not enough to read by yet'); expect(find('Build it for real')).toBeUndefined();
+});

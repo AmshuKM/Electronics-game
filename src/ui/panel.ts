@@ -225,6 +225,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     },
 
     focus: () => title.focus(),
+    focusChoice: (index: number) => ((choices.children[index] as HTMLElement | undefined) ?? title).focus(),
 
     /** The part of the window that's left for the room or the mat. */
     free(): Rect {
