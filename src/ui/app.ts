@@ -42,7 +42,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
       hands = emptyHands;
       said = STARTED_OVER;
     }
-    if (result === 'failed' && !warned) { warned = true; warning = WONT_SAVE; }
+    if (result === 'failed' && !warned) { warned = true; warning = store.load() === 'newer' ? NEWER : WONT_SAVE; }
   }
   /** Another tab may have moved things on since this one last looked. */
   function refresh() {

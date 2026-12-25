@@ -109,11 +109,19 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     for (const { root, tools, placed } of parts.values()) {
       const at = view.where({ part: placed.part.id });
       if (!at) continue;
-      const [ar, ac] = place(placed.a), [br, bc] = place(placed.b), side = placed.part.kind === 'wire' || ac !== bc ? 0 : ac < COLS - 1 ? 1 : -1; // to the right, unless that would cover the meter
+      const [ar, ac] = place(placed.a), [br, bc] = place(placed.b);
+      let side = 0;
       if (placed.part.kind !== 'wire') {
+        if (ac === bc) side = ac < COLS - 1 ? 1 : -1; // to the right, unless that would cover the meter
         if (side) at.x += side * wide * (placed.part.kind === 'pack' ? 0.56 : 0.3);
         else if (ar === br) at.y += tall * (['pack', 'resistor'].includes(placed.part.kind) ? -0.62 : 0.55); // these go above, clear of their neighbours' labels
       } else if (root.classList.contains('told')) at.y -= tall * 0.42; // don't cover the break
+      else if (root.classList.contains('spanned')) { // a reading goes outside the circuit, clear of the parts' labels
+        if (ac === bc) {
+          at.x += (side = ac > 0 && ac < COLS / 2 ? -1 : 1) * wide * 0.15;
+          at.y -= tall * 0.62;
+        } else if (ar === br) at.y += (ar < ROWS / 2 ? -1 : 1) * tall * 0.42;
+      }
       setPlace(root, at, side);
       if (!tools.hidden) { // they hang below the label, kept inside the window
         const half = tools.offsetWidth / 2 + 6, middle = at.x + (side * root.offsetWidth) / 2;

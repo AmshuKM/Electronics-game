@@ -305,3 +305,10 @@ test('an LED keeps its capitals in the tray and on its buttons', () => {
   hit('Torch', 'Open it', 'LED, plus side first, from'); expect(find('Lift off LED')).toBeDefined();
   hit('Lift off LED'); expect(find('Old LED')).toBeDefined();
 });
+
+test('a tab left open while a newer version of the game saves says so, and leaves that progress alone', () => {
+  hit('Torch', 'Open it');
+  stored = '{"version":3,"rooms":7}'; // another tab, running a newer game
+  hit('Switch: off'); expect(message()).toContain('newer version of the game'); expect(message()).not.toContain("won't save");
+  expect(stored).toBe('{"version":3,"rooms":7}');
+});
