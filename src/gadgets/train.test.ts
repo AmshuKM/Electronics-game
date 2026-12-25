@@ -244,3 +244,8 @@ test('from one change anywhere, doing what the hints say never goes in circles',
   }
   expect(ended.end).toBeGreaterThan(ended.reset!); // most of the time the hints get there by themselves
 }, 30_000);
+
+test('nobody is asked to swap a resistor for another just like it', () => {
+  const g = run(found(), fill('r6800', 'lower')), odd = run(g, turn(packId(g)), put('pack', post(0, 2), post(0, 3)));
+  expect(train.fixed(odd.board)).toBe(false); expect(body(odd)).not.toContain('With the 6800'); expect(last(odd)).not.toMatch(/^Tap 6800 ohm resistor, then tap the 6800/);
+});

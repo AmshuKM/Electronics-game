@@ -191,7 +191,8 @@ function fitting(board: Board): Card | null {
     if (fit?.how === 'join') return { title, body: 'Take a resistor from the tray, then tap the two posts in the gap. The old one was 6800 ohms.', nudge: STRIPES, hint: join };
     const wrong = now.placed.find(p => p.part.kind !== 'resistor' && between(p, LOWER.a, LOWER.b)), clear = wrong && lift(now, wrong.part.id);
     if (clear && canPlace(clear, GOOD, LOWER.a, LOWER.b) === 'ok' && cured(place(clear, GOOD, LOWER.a, LOWER.b))) return { title, body: `There's ${aName(wrong.part)} where a resistor should be. Lift it off, then fit a resistor from the tray.`, nudge: STRIPES, hint: `Tap the ${lower(wrong.part.name)} in the gap, then Lift off. Then: ${lower(join)}` };
-    if (fit?.how !== 'swap' || fit.part.id !== there?.part.id) continue;
+    if (fit?.how !== 'swap' || fit.part.id !== there?.part.id || fit.part.kind !== 'resistor') continue;
+    if (!fit.part.fault && fit.part.ohms === 6800) continue; // it's what's been turned that needs putting right, not this
     return fit.part.fault ? { title, body: 'Nothing gets through the old resistor. Its stripes say 6800 ohms, so swap it for a new one from the tray.', nudge: STRIPES, hint: 'Tap 6800 ohm resistor, then tap the old one.' }
       : anotherSize(board, fit.part, 6800);
   }
