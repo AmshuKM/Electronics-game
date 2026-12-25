@@ -8,8 +8,8 @@ export type SimPart = { id: string; a: PostId; b: PostId } & (
   | { kind: 'open' });
 
 export interface Reading {
-  /** Measured from the first pack's minus side. A post with no path back to it reads 0, as on a real meter. */
-  volts(post: PostId): number;
+  /** The push at one post, measured from another. With only one, from the first pack's minus side. Posts with no path between them read 0, as on a real meter. */
+  volts(post: PostId, from?: PostId): number;
   /** From a to b through the part. For a pack, out of its plus side. */
   amps(id: string): number;
 }
@@ -34,8 +34,8 @@ export function solve(parts: SimPart[]): Reading | null {
     const now = new Set(parts.filter(p => p.kind === 'led' && volts(p.a) - volts(p.b) > LED_VOLTS).map(p => p.id));
     if (now.size === conducting.size && [...now].every(id => conducting.has(id))) {
       const amps = new Map(parts.map(p => [p.id, current(p, volts(p.a) - volts(p.b), now.has(p.id))]));
-      const joined = joinedTo(ground, parts.filter(p => p.kind !== 'open' && (p.kind !== 'led' || now.has(p.id))));
-      return { volts: p => (joined.has(p) ? volts(p) : 0), amps: id => amps.get(id) ?? 0 };
+      const joins = parts.filter(p => p.kind !== 'open' && (p.kind !== 'led' || now.has(p.id)));
+      return { volts: (p, from = ground) => (joinedTo(from, joins).has(p) ? volts(p) - volts(from) : 0), amps: id => amps.get(id) ?? 0 };
     }
     conducting = now;
   }

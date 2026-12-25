@@ -72,3 +72,11 @@ test('a circuit not joined to the meter reads 0, but still carries its own curre
   expect(s.volts('X')).toBe(0); expect(s.volts('Y')).toBe(0);
   mA(s.amps('bulb'), 50); mA(s.amps('other'), 50);
 });
+
+test('voltage between any two joined posts', () => {
+  const s = run(pack(6), r('a', 'P', 'M', 60), r('b', 'M', 'N', 60));
+  V(s.volts('P', 'M'), 3); V(s.volts('M', 'P'), -3); V(s.volts('P'), 6);
+  const apart = run(pack(6), { ...pack(3, 'X', 'Y'), id: 'other' }, r('bulb', 'X', 'Y', 60));
+  V(apart.volts('X', 'Y'), 3);                 // a real reading, on its own island
+  expect(apart.volts('X', 'P')).toBe(0);       // nothing joins these two
+});

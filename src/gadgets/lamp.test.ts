@@ -101,7 +101,7 @@ test('undo puts back the last change, including what was set aside', () => {
 });
 
 test("a circuit that can't be worked out shows no numbers, and undo brings it back", () => {
-  const odd = { id: 'odd', name: 'Odd bulb', kind: 'bulb', ohms: NaN } as const;
+  const odd = { id: 'odd', name: 'Odd bulb', kind: 'bulb', ohms: NaN, volts: 6 } as const;
   const g = play(start(lamp), { type: 'swap', id: 'bulb', part: odd });
   expect(g.reading).toBeNull(); expect(g.say).toContain("can't work this circuit out");
   const measured = play(g, at(A));

@@ -4,7 +4,7 @@ import { canPlace, crossesFromA, lift, place, post, press, resetFuse, settle, sw
 const empty: Board = { placed: [], fuse: 'ok' };
 const pack: Part = { id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 };
 const wire = (id: string, fault?: 'open'): Part => ({ id, name: 'Wire', kind: 'wire', ...(fault && { fault }) });
-const bulb: Part = { id: 'bulb', name: 'Bulb', kind: 'bulb', ohms: 60 };
+const bulb: Part = { id: 'bulb', name: 'Bulb', kind: 'bulb', ohms: 60, volts: 6 };
 const sw: Part = { id: 'sw', name: 'Switch', kind: 'switch', on: false };
 const P = post(1, 0), N = post(2, 0), X = post(1, 1), Y = post(2, 1);
 // pack P-N, switch P-X, bulb X-Y, wire Y-N
@@ -73,4 +73,19 @@ test('current crosses a pack from minus to plus, unless it is being pushed backw
   expect(crossesFromA(bulb, -0.1)).toBe(false);
   expect(crossesFromA(pack, 0.1)).toBe(false);
   expect(crossesFromA(pack, -0.1)).toBe(true);
+});
+
+const fairy = (id: string): Part => ({ id, name: `Bulb ${id}`, kind: 'bulb', ohms: 15, volts: 1.5 });
+// four in a row along row 0, fed by a pack on row 1 and two wires
+const string = (...parts: Part[]) => parts.reduce((b, p, i) => place(b, p, post(0, i), post(0, i + 1)),
+  place(place(place(empty, pack, post(1, 0), post(1, 1)), wire('l'), post(1, 0), post(0, 0)), wire('r'), post(1, 1), post(0, 4)));
+
+test('bulbs blow above one and a half times their normal voltage', () => {
+  expect(settle(string(fairy('1'), fairy('2'), fairy('3'), fairy('4'))).blown).toEqual([]);
+  expect(settle(string(fairy('1'), wire('x'), fairy('3'), fairy('4'))).blown).toEqual([]);      // 2 V each: too bright, but they last
+  const two = settle(string(fairy('1'), wire('x'), wire('y'), fairy('4')));                       // 3 V each
+  expect(two.blown).toEqual(['1', '4']);
+  expect(two.board.placed.filter(p => p.part.fault === 'open').map(p => p.part.name)).toEqual(['Blown bulb 1', 'Blown bulb 4']);
+  expect(two.reading!.amps('pack')).toBeCloseTo(0, 6);
+  expect(settle(two.board).blown).toEqual([]);                                                    // already blown: nothing new
 });

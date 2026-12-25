@@ -1,15 +1,16 @@
-// What sits where on the mat, what fits, and the fuse. Every function returns a new board.
+// What sits where on the mat, what fits, the fuse, and bulbs that blow. Every function returns a new board.
 import { solve, WIRE_OHMS, type PostId, type Reading, type SimPart } from '../sim/solve';
 
 export type { PostId, Reading };
 export const ROWS = 4, COLS = 5, FUSE_AMPS = 2;
+export const BLOWS_AT = 1.5; // times the voltage a bulb is made for
 export const post = (row: number, col: number): PostId => `r${row}c${col}`;
 
 export type Part = { id: string; name: string; fault?: 'open' } & (
   | { kind: 'pack'; volts: number }
   | { kind: 'wire' }
   | { kind: 'switch'; on: boolean }
-  | { kind: 'bulb'; ohms: number });
+  | { kind: 'bulb'; ohms: number; volts: number }); // volts is what it's made for
 export interface Placed { part: Part; a: PostId; b: PostId }
 export interface Board { placed: Placed[]; fuse: 'ok' | 'popped' }
 export type Fit = 'ok' | 'same-post' | 'too-far' | 'taken';
@@ -46,13 +47,22 @@ const change = (board: Board, id: string, fn: (p: Placed) => Placed): Board =>
 /** Whether current crosses the part from its a post to its b post. Inside a pack it runs from minus to plus. */
 export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== (part.kind === 'pack');
 
-/** Works out the readings, popping the fuse if any pack carries too much either way. */
-export function settle(board: Board, solver: typeof solve = solve): { board: Board; reading: Reading | null; popped: boolean } {
+/** A bulb that blew on the mat, which shows. A bulb that was already broken when it was found looks like any other. */
+export const isBlown = (part: Part): boolean => part.kind === 'bulb' && !!part.fault && part.name.startsWith('Blown ');
+const blow = (part: Part): Part => ({ ...part, fault: 'open', name: `Blown ${part.name[0]!.toLowerCase()}${part.name.slice(1)}` });
+
+/** Works out the readings. Too much through any pack, either way, pops the fuse. Too much across a bulb blows it, which can overload the next. */
+export function settle(board: Board, solver: typeof solve = solve): { board: Board; reading: Reading | null; popped: boolean; blown: string[] } {
   const reading = solver(circuit(board));
-  const tooMuch = board.placed.some(p => p.part.kind === 'pack' && Math.abs(reading?.amps(p.part.id) ?? 0) > FUSE_AMPS);
-  if (!tooMuch) return { board, reading, popped: false };
-  const blown: Board = { ...board, fuse: 'popped' };
-  return { board: blown, reading: solver(circuit(blown)), popped: true };
+  const amps = (p: Placed) => Math.abs(reading?.amps(p.part.id) ?? 0);
+  if (board.placed.some(p => p.part.kind === 'pack' && amps(p) > FUSE_AMPS)) {
+    const popped: Board = { ...board, fuse: 'popped' };
+    return { board: popped, reading: solver(circuit(popped)), popped: true, blown: [] };
+  }
+  const over = board.placed.filter(p => p.part.kind === 'bulb' && amps(p) * p.part.ohms > BLOWS_AT * p.part.volts).map(p => p.part.id);
+  if (!over.length) return { board, reading, popped: false, blown: [] };
+  const next = settle(over.reduce((b, id) => change(b, id, p => ({ ...p, part: blow(p.part) })), board), solver);
+  return { ...next, blown: [...over, ...next.blown] };
 }
 
 function circuit(board: Board): SimPart[] {
