@@ -378,3 +378,8 @@ test('whatever someone does, the card never says something that is not so', () =
   }
   expect([...seen].sort()).toEqual([...torch.steps.map(s => s.id), 'early'].sort()); // the walk has to reach every card for this to mean anything
 }, 30_000);
+
+test('with one part off the mat, the second hint says how to put it back', () => {
+  const good = run(found(), fill('r68', 'resistor'), lift('w4')); expect(last(good)).toBe("If it isn't in your hand, tap Old wire in the tray. Then tap the post on each side of the gap. Or press Reset.");
+  expect(last(run(good, lift('w3')))).toBe('Press Reset to put everything back where it was.'); // two of them, so there's no one gap to name
+});

@@ -91,9 +91,14 @@ export function putRight(g: Game, broken: string[], glows: (board: Board) => boo
   if (loose) return loose;
   if (say.blown && anyBlown(g)) return say.blown;
   const missing = gone(g, broken);
-  const hint = 'Press Reset to put everything back where it was.';
-  if (missing.length === 1) return { body: `${sentence(called(missing[0]!.part))} is off the mat. Put it back where it was, or press Reset.`, hint };
-  if (missing.length) return { body: `${missing.length} parts are off the mat. Put them back where they were, or press Reset.`, hint };
+  if (missing.length === 1) {
+    const { part } = missing[0]!;
+    return {
+      body: `${sentence(called(part))} is off the mat. Put it back where it was, or press Reset.`,
+      hint: `If it isn't in your hand, tap Old ${lower(part.name)} in the tray. Then tap the post on each side of the gap. Or press Reset.`,
+    };
+  }
+  if (missing.length) return { body: `${missing.length} parts are off the mat. Put them back where they were, or press Reset.`, hint: 'Press Reset to put everything back where it was.' };
   return say.other;
 }
 

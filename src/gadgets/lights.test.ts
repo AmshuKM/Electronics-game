@@ -135,7 +135,7 @@ test('the repair instructions fit what is on the mat', () => {
   expect(body(play(tested, { type: 'place', part: spare('lamp-bulb'), a, b }))).toContain('tap the lamp bulb');
   expect(body(play(tested, { type: 'place', part: spare('wire'), a, b }))).toContain('lift it off');
   expect(body(play(tested, lift('b1')))).toContain('Bulb 1 is off the mat. Put it back');
-  expect(run(tested, lift('b1'), { type: 'stuck' }, { type: 'stuck' }).say).toContain('Press Reset');
+  expect(run(tested, lift('b1'), { type: 'stuck' }, { type: 'stuck' }).say).toBe("If it isn't in your hand, tap Old bulb 1 in the tray. Then tap the post on each side of the gap. Or press Reset.");
   const blown = run(tested, { type: 'place', part: spare('wire'), a, b }, bridge('b7'), press);
   expect(blown.event).toBe('blown'); expect(body(blown)).toContain('every blown bulb');
 });

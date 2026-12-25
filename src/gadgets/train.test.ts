@@ -150,3 +150,8 @@ test('whatever someone does, the card never says something that is not so', () =
   }
   expect([...seen].sort()).toEqual([...train.steps.map(s => s.id), 'early'].sort()); // the walk has to reach every card for this to mean anything
 }, 30_000);
+
+test('with one part off the mat, the second hint says how to put it back', () => {
+  const back = (it: string) => `If it isn't in your hand, tap Old ${it} in the tray. Then tap the post on each side of the gap. Or press Reset.`;
+  expect(last(play(on(), lift('trimmer')))).toBe(back('trimmer')); expect(last(run(found(), fill('r6800', 'lower'), lift('motor')))).toBe(back('motor'));
+});
