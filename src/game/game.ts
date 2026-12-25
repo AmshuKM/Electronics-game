@@ -1,5 +1,6 @@
 // One game state and one function that changes it. No drawing, and nothing about any particular gadget.
 import { between, canPlace, lift, place, press, resetFuse, settle, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
+import type { SavedGadget } from '../save/record';
 
 export type Action =
   | { type: 'press'; id: string } | { type: 'lift'; id: string } | { type: 'turn'; id: string }
@@ -74,6 +75,14 @@ export function start(gadget: Gadget): Game {
     gadget, board, aside: [], before: null, reading: settle(board).reading, shown: {}, probe: null, leads: OFF, across: {}, tested: null,
     did: new Set(), stepId: gadget.steps[0]!.id, say: '', hint: 0, event: null,
   };
+}
+
+/** Picks up a saved game where it was left. A story that has changed since then starts from the beginning. */
+export function resume(gadget: Gadget, saved: SavedGadget): Game {
+  const fresh = start(gadget);
+  if (![...gadget.steps, gadget.early].some(s => s.id === saved.step)) return fresh;
+  const { board, reading } = settle({ placed: saved.placed, fuse: saved.fuse });
+  return { ...fresh, board, reading, aside: saved.aside, did: new Set(saved.did), stepId: saved.step };
 }
 
 export const stepOf = (g: Game): Step => g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early;
