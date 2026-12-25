@@ -72,7 +72,7 @@ A `Happening` is a plain fact with a time: a chip's output went low, a transisto
 |---|---|
 | Battery, wire, bulb, resistor, LED | Exactly as in room 1 |
 | Capacitor | Holds its charge. A leaky one also has a resistor across it. One over 1 µF pops if it's backwards by more than 1 V for a second |
-| Transistor (NPN) | Its middle leg starts taking current at about 0.6 V. It then lets through up to 200 times that current, and drops about 0.1 V when fully on. It dies, stuck on, above 45 V or if it averages more than 0.6 W for about a second |
+| Transistor (NPN) | Lets through up to 200 times the current into its middle leg, and drops about 0.1 V when fully on. The middle leg sits at 0.7 to 0.8 V when it's working. It doesn't switch off sharply below that: every 0.06 V less means ten times less current. So it already passes 1 mA at 0.66 V, and a trickle of 0.04 mA at 0.57 V. It dies, stuck on, above 45 V or if it averages more than 0.6 W for about a second |
 | Diode | One way only, and drops about 0.7 V |
 | Motor | A coil with resistance, plus a wheel with weight and drag. Turning, it pushes back against the battery |
 | Timer chip (555, the low-power kind) | Its real three resistors, two comparators and one memory. Its output drops a little under load, as a real one does. If it loses power, it waits a tenth of a second before starting again |
@@ -84,12 +84,14 @@ A `Happening` is a plain fact with a time: a chip's output went low, a transisto
 
 **How the simulator is checked:**
 
-1. Against sums with known answers: a charging capacitor, a coil, a timer's one shot, a timer that repeats, a transistor's gain.
+1. Against sums with known answers: a charging capacitor, a coil, a timer's one shot, a timer that repeats, a transistor's gain, and its middle leg's voltage from a millionth of an amp to 20 mA.
 2. Against room 1's simulator, on every reading in the living room design and thousands of random mats of room 1 parts.
 3. Against the tables below, which become automatic tests.
 4. Against itself at a much finer step, on random mats of all the new parts.
 
 This was tried for this design. A throwaway simulator outside the repository matched the known sums to 0.003 V, 0.6 mA and 0.3% on time. The five trickiest results were worked out again from hand-written equations in another language. They agreed to within 4% on motor speed, 3% on the scale and 0.1 °C on the fridge.
+
+A separate check then ran nine of the ten circuits through another program, and found two faults in the throwaway simulator. Its transistor turned on about 0.17 V too early, and it added a stray 2 mV to the scale. Both are corrected, every table here was run again, and the transistor now follows the standard law to within 0.002 V. The repairs all still work with transistor gains from 100 to 400.
 
 **How it stays fast on a phone.** The throwaway version was timed in Chrome on this computer, then with the computer slowed 4 and 6 times to stand in for phones.
 
@@ -158,7 +160,7 @@ Inside the game, every part still has just two placed ends, and the other legs a
 **The clock.** Two buttons sit beside the paper.
 
 - **Pause** stops everything. Measuring still works, and changing a part while paused is fine.
-- **Speed** steps through real time, 10 times slower, 1000 times slower, and 60 times faster. Each gadget offers only the ones it needs. The desk fan's kick lasts 23 millionths of a second, so it can only be seen at 1000 times slower.
+- **Speed** steps through real time, 10 times slower, 1000 times slower, and 60 times faster. Each gadget offers only the ones it needs. The desk fan's kick lasts about 30 millionths of a second, so it can only be seen at 1000 times slower.
 - The speed is always written on the button. The numbers along the bottom of the paper are the mat's own seconds, whatever the speed.
 
 **The meter gets finer in the kitchen,** showing two decimal places, and thousandths of a volt below 0.1 V. The fridge and the scale both turn on differences that one decimal place would hide. When a voltage is pulsing too fast to follow, the meter shows its average and says "average", as a real one would.
@@ -209,7 +211,7 @@ All readings below come from the throwaway simulation, run from the layouts abov
 - **The note:** "The toadstool by the stairs never goes off. I've stopped noticing whether it's day or night."
 - **Circuit:** 4.5 V pack. A 10,000 ohm resistor above a light sensor makes a middle point, as in the train. The middle point works a transistor, and the transistor works the torch's LED and 68 ohm resistor.
 - **Fault:** the transistor is stuck on. That's how they often fail.
-- **Finding it:** shade the sensor and nothing changes. Measure the middle point, and it moves from 0.2 V to 0.6 V, so the sensor is doing its job. Measure across the transistor in daylight, and it's 0.0 V. A switch with no push across it is a closed switch, and nobody is telling this one to close.
+- **Finding it:** shade the sensor and nothing changes. Measure the middle point, and it moves from 0.2 V to 0.8 V, so the sensor is doing its job. Measure across the transistor in daylight, and it's 0.0 V. A switch with no push across it is a closed switch, and nobody is telling this one to close.
 - **Fix:** a new transistor. Off the mat, the meter calls the old one "stuck on".
 - **What if** the sensor and the resistor swap places? It comes on in daylight and goes off at night: 20 mA by day, 0 at night.
 - **In the room:** the toadstool glows on the bottom stair when it's dark, and the mouse comes out.
@@ -217,10 +219,10 @@ All readings below come from the throwaway simulation, run from the layouts abov
 | | Sensor | Middle point | Across the transistor | LED |
 |---|---|---|---|---|
 | As found, daylight | 500 ohms | 0.2 V | 0.0 V | 20 mA |
-| Mended, daylight | 500 ohms | 0.2 V | 1.8 V | 0 mA |
-| Mended, dark | 200,000 ohms | 0.6 V | 0.1 V | 19 mA |
+| Mended, daylight | 500 ohms | 0.2 V | About 2 V | 0 mA |
+| Mended, dark | 200,000 ohms | 0.7 V | 0.1 V | 19 mA |
 
-It comes on as the sensor passes 1200 to 2000 ohms, which is a dim room.
+It comes on as the sensor passes 1700 to 2600 ohms, which is a dim room. The "about 2 V" depends on almost nothing flowing, so no card quotes it. The cards only say that there's some push there now.
 
 ### 2.2 Doorbell: the chime cuts off instantly
 
@@ -235,9 +237,9 @@ It comes on as the sensor passes 1200 to 2000 ohms, which is a dim room.
 | Capacitor | Chime at full volume for | Down to half by |
 |---|---|---|
 | Dried out, as found | 0.01 s | 0.02 s |
-| 47 µF | 0.7 s | 1.0 s |
-| **220 µF** | 3.1 s | 4.4 s |
-| 470 µF | 6.7 s | 9.5 s |
+| 47 µF | 0.6 s | 0.9 s |
+| **220 µF** | 3.1 s | 4.5 s |
+| 470 µF | 6.4 s | 9.2 s |
 
 ### 2.3 Stair light: never turns itself off
 
@@ -294,23 +296,24 @@ Four bars show how it does. They come from a trial of two whole evenings, with a
 
 | Known designs | On at | For | Nights |
 |---|---|---|---|
-| 33,000 ohms with the sensor, 270,000 ohms and 1000 µF | 78 lux | 4.4 min | 182 |
-| 47,000 ohms with the sensor, the same timing | 48 lux | 4.5 min | 205 |
-| 47,000 ohms, 560,000 ohms and 470 µF | 48 lux | 4.3 min | 206 |
-| 47,000 ohms, 2,700,000 ohms and 100 µF | 48 lux | 4.4 min | 206 |
-| 100,000 ohms, 270,000 ohms and 1000 µF | 16 lux | 4.4 min | 245 |
-| 47,000 ohms, 4.5 V pack, 68 ohms for the LED | 32 lux | 4.5 min | 261 |
-| **Fails:** 10,000 ohms with the sensor | 430 lux, in the afternoon | 3.5 min | 100 |
-| **Fails:** 10,000 ohms holding up the first transistor | 37 lux | 4.5 min | 124 |
+| 33,000 ohms with the sensor, 270,000 ohms and 1000 µF | 43 lux | 4.7 min | 182 |
+| 47,000 ohms with the sensor, the same timing | 26 lux | 4.6 min | 206 |
+| 68,000 ohms with the sensor, the same timing | 15 lux | 4.6 min | 227 |
+| 47,000 ohms, 560,000 ohms and 470 µF | 27 lux | 4.6 min | 206 |
+| 47,000 ohms, 2,700,000 ohms and 100 µF | 27 lux | 4.7 min | 205 |
+| 47,000 ohms, 4.5 V pack, 68 ohms for the LED | 17 lux | 4.8 min | 259 |
+| **Fails:** 10,000 ohms with the sensor | 240 lux, too early | 4.7 min | 99 |
+| **Fails:** 100,000 ohms with the sensor | 9 lux, too late | 4.6 min | 245 |
+| **Fails:** 10,000 ohms holding up the first transistor | 22 lux | 4.6 min | 125 |
 
 **The two obvious ways to join the circuits both let you down,** because a real dusk is slow and gives the chip no clear moment to start.
 
 - **The sensor goes straight to the timer's legs.** The light stays on for 9 minutes at dusk, and comes on again at dawn.
-- **The night light's transistor powers the timer.** The chip gets its power so gradually that it restarts again and again while the dusk makes up its mind. In the trials the light then stayed on for 4.1 minutes or 1.4, depending only on how quickly the chip was assumed to recover. The makers don't promise what a real one does there.
+- **The night light's transistor powers the timer.** The chip gets its power so gradually that it restarts again and again while the dusk makes up its mind. In the trials the light then stayed on for only 1 to 3 minutes. The makers don't promise what a real chip does there, so it might do anything.
 
 The design that works joins them with the timing capacitor itself, which passes on the change and not the level. The second hint says exactly that.
 
-So a trial stops early if the chip keeps restarting, and the bar says so: "The timer keeps restarting at dusk." Without that rule, one such trial took 45 seconds to work out here.
+So a trial stops early if the chip keeps restarting, and the bar says so: "The timer keeps restarting at dusk." That's a fail even if the minutes come out right. It also keeps the game quick: a chip that restarted without its tenth of a second's wait did so 21,000 times in one dusk, which took 11 seconds to work out here.
 
 Waiting costs more than lighting: about 8 mAh a day to wait, and 1.5 to light. The card says so once it passes.
 
@@ -372,23 +375,23 @@ That makes three ways a capacitor can let you down: dried out, leaking, and shor
 | 2,200,000, as found | 8.3 °C | 8.2 °C | About 10 |
 | **220,000** | 9.1 °C | 8.1 °C | 1 |
 | 100,000, also counts | 10.2 °C | 8.0 °C | 1 |
-| 22,000 | 15.9 °C | 7.6 °C | Far too late |
+| 22,000 | 15.9 °C | 7.4 °C | Far too late |
 
 ### 3.4 Kitchen scale: the reading barely moves
 
 - **The complaint:** "A bag of flour and a feather weigh the same."
 - **Circuit:** 4.5 V pack. Four 350 ohm resistors make two middle points side by side, which is a bridge. One of the four is glued to a metal beam, and changes a little as the beam bends. An op-amp chip makes the difference bigger. Two resistors set how much bigger. A gauge like the train's shows it, but this one is full at 2.0 V, which means 5 kg.
 - **Fault:** one of those two resistors, 1800 ohms, has cracked. Without it, the chip passes the signal on without making it any bigger.
-- **Finding it:** with 5 kg on the pan, the bridge gives 4.5 mV. That's tiny, but it's there, so the sensing half works. What comes out is about 7 mV on a dial that needs 2 V. The fault is in the half that's meant to multiply.
+- **Finding it:** with 5 kg on the pan, the bridge gives 4.5 mV. That's tiny, but it's there, so the sensing half works. What comes out is the same 4.5 mV, on a dial that needs 2 V. The fault is in the half that's meant to multiply.
 - **Fix:** work out how many times bigger it has to be, and pick from the tray.
 - **What if** you take the other resistor away, the one that brings the answer back to the chip? Any weight at all slams the needle to full. Without it, an op-amp is just the fridge's comparator.
 - **In the room:** the needle swings, and the recipe on the fridge can finally be followed.
 
 | Resistor | 1 kg reads | 5 kg reads |
 |---|---|---|
-| Cracked, as found | 0.00 V | 0.01 V |
-| 22,000 | 0.04 V | 0.21 V |
-| 2200, reads light | 0.35 V | 1.75 V |
+| Cracked, as found | 0.00 V | 0.00 V |
+| 22,000 | 0.04 V | 0.20 V |
+| 2200, reads light | 0.34 V | 1.75 V |
 | **1800** | 0.41 V | 2.07 V |
 | 220 | 1.51 V | 2.23 V, pinned |
 
@@ -412,7 +415,7 @@ The mat starts with a chip already powered, and the learner picks which: the tim
 | Two comparators, one making a ramp and one comparing it | 0% | 62% | 100% | 0.13 W |
 | **Fails:** the mixer with 10,000 ohms | 69% | 81% | 92% | 0.09 W |
 | **Fails:** the mixer with 1000 ohms | 0% | 28% | 52% | 0.01 W |
-| **Fails:** sensor straight onto a transistor | 0% | 65% | 100% | **0.47 W** |
+| **Fails:** sensor straight onto a transistor | 0% | 55% | 100% | **0.47 W** |
 
 The last one is what most people would try first. It nearly works, and it cooks the transistor whenever the fan is neither off nor flat out. That's why pulses exist. The two-comparator design was simulated but not yet laid out on the grid.
 
@@ -488,7 +491,7 @@ The first repair stays mended. Its story can still be opened: the lamp then offe
 
 **Building for real.** As in room 1, only the commissions get a printed page, and it's always optional.
 
-- **The porch light** is built on a breadboard and used indoors, or somewhere dry.
+- **The porch light** is built on a breadboard and used indoors, or somewhere dry. Its page offers only a timing pair that someone has built and timed. That includes 2,700,000 ohms with 100 µF, which must not be offered otherwise. A passing design with another pair gets one that has been built, and the page says so.
 - **The cooker fan's page is for a desk fan that speeds up as you warm its sensor with your fingers.** Batteries, wires and a breadboard don't belong over a hob. Fingers warm it far less than a hob does, so the page needs values of its own, which aren't worked out yet.
 - **Soldering starts here, but only as an extra:** two wires onto a motor. Clips do the same job. The page covers burns, fumes and washing hands.
 - **Neither page is shown until someone has built that project from it.** These circuits depend on real parts far more than a book light does.
@@ -510,10 +513,10 @@ Every word, as before. These are the claims about the real world that a simulati
 
 1. A tired or overloaded transistor often fails stuck on.
 2. A small motor's kick is about a ten-thousandth of a joule. A real transistor might survive many of them. In the game it always dies at 45 V, which is what a common one is [rated for](https://www.farnell.com/datasheets/1789499.pdf).
-3. The doorbell's 3 seconds depends on the transistor. Real ones vary: the same circuit gave 2.9 to 6.2 seconds across a normal range.
+3. The doorbell's 3 seconds depends on the transistor. Real ones vary: the same circuit gave 2.8 to 6.0 seconds across a normal range.
 4. Capacitors do dry out with age. Leaking is [mostly a problem for ones left unused](https://www.navsea.navy.mil/Portals/103/Documents/NSWC_Crane/SD-18/PDFs/Products/Capacitors/CapacitorsFailureRevA.pdf) for a long time, so the stair light needs a story that fits.
 5. How a big capacitor behaves backwards at 6 V, and how strong the warning should be.
-6. A real 1000 µF capacitor may leak enough to stretch five minutes, or never finish.
+6. A real capacitor may leak enough to stretch five minutes, or never finish. That goes for all three timing pairs in the porch light's table, not only the 1000 µF one, because the usual limit on leakage grows with the size. With a tenth of that limit, every pair ran for 6.2 to 6.4 minutes, which is outside the 4 to 6 it needs.
 7. The usual light sensor contains cadmium. [Sources disagree](https://www.adafruit.com/products/161) about where it can still be sold, so the porch light's page may need a different one.
 8. A real op-amp can be out by [up to 4.5 mV](https://www.digikey.com/en/products/detail/microchip-technology/MCP6002-E-P/683196), which is as much as the scale's whole signal. In the game it's perfect. "What's simplified" says so, and the scale has no printed page.
 9. The leg jobs of all three chips, against their makers' data sheets.
@@ -558,6 +561,7 @@ A single line on the card can point from one to the other. Neither course needs 
 - Six places read a row and a column out of a post's name: `board.ts`, `matView.ts`, `schematic.ts`, `tags.ts`, `guide.ts` and `book.ts`. `record.ts` checks names against a fixed list. The rails have neither a row nor a column, so all seven need to know.
 - `Reading.amps(id)` assumes one current for each part. A transistor has three.
 - `settle` decides from one steady reading what has blown. In the new rooms, things blow at a moment.
+- `solve.ts` lets a trickle out of every post, so that a loose one reads 0 V. Behind the scale's 1,000,000 ohms, that trickle adds 2 mV, which is half the signal. The new simulator's has to be a thousand times smaller.
 - Wires can be left out of the sums and their currents worked out only for drawing. That's most of the speed.
 - `ThingId`, the room card and the "four things work again" words all assume one room.
 
@@ -637,7 +641,7 @@ These are the circuits that every reading above came from, mended. `r0c0` is the
 
 **Stair light.** 6 V. timer: leg 1 at r2c0; timing 100,000 ohms: + r0c1; timing 100 µF: r3c2 -; pull-up 10,000 ohms: + r0c2; button: r3c1 -; base 1000 ohms: r3c3 r3c4; transistor: middle r1c4, load side r0c4; bulb 60 ohms, 6 V: + r0c4. Wires: r1c0 +; r2c3 +; r2c0 -; r1c1 r1c2; r0c1 r1c1; r1c2 r3c2; r0c2 r2c1; r2c1 r3c1; r2c2 r3c3; r3c4 r1c4; r2c4 -.
 
-**Door alarm.** 6 V. buzzer 200 ohms: + r0c1; transistor 1: middle r3c1, load side r2c1; top 10,000 ohms: + r0c2; transistor 2: middle r3c4, load side r2c4; base 10,000 ohms: r1c2 r2c2; door switch: r2c3 r3c3; quiet button: r3c2 -. Wires: r0c1 r2c1; r0c2 r3c1; r0c2 r2c4; r1c2 r2c1; r2c2 r2c3; r3c3 r3c4; r3c2 r3c1.
+**Door alarm.** 6 V. buzzer 200 ohms: + r0c1; transistor 1: middle r3c1, load side r2c1; top 15,000 ohms: + r0c2; transistor 2: middle r3c4, load side r2c4; base 10,000 ohms: r1c2 r2c2; door switch: r2c3 r3c3; quiet button: r3c2 -. Wires: r0c1 r2c1; r0c2 r3c1; r0c2 r2c4; r1c2 r2c1; r2c2 r2c3; r3c3 r3c4; r3c2 r3c1.
 
 **Porch light.** 6 V. timer: leg 1 at r2c0; pull-up 100,000 ohms: r1c0 r0c0; timing 1000 µF: r2c1 r3c1; transistor 1: middle r3c3, load side r3c2; top 47,000 ohms: r2c3 r3c3; light sensor: r3c3 -; timing 270,000 ohms: + r0c1; base 4700 ohms: r0c2 r0c3; transistor 2: middle r2c4, load side r1c4; for the LED 150 ohms: + r0c4; LED: r0c4 r1c4. Wires: r1c0 +; r2c3 +; r2c0 -; r0c0 r3c1; r3c1 r3c2; r3c4 -; r0c1 r1c2; r1c2 r2c1; r2c2 r0c2; r0c3 r2c4.
 
@@ -657,8 +661,8 @@ These are the circuits that every reading above came from, mended. `r0c0` is the
 
 | Part | Values |
 |---|---|
-| Transistor | Middle leg turns on at 0.65 V with 20 ohms behind it. Gain 200, or 5 the wrong way round. 0.7 ohms in the load leg |
-| Diode | 0.65 V, then 0.5 ohms |
+| Transistor | Each junction takes (0.026 / 20) x ln(1 + e^((V - 0.80) / 0.026)) amps. That's the standard curve at small currents, and 20 ohms at large ones. Gain 200, or 5 the wrong way round. 0.7 ohms in the load leg |
+| Diode | The same shape, with 0.65 V, 0.5 ohms and 0.03 |
 | Timer | Three 100,000 ohm resistors. Output 200 ohms up and 25 down. Leg 7 is 15 ohms when on. Takes 0.17 mA. Starts above 2 V, stops below 1.5 V. Leg 4 resets below 1 V. 0.1 µF across its power legs |
 | Comparator | Output 60 ohms when pulling down. Takes 0.5 mA |
 | Op-amp | Gain 100,000, 1 MHz, 100 ohms, and reaches within 0.02 V of each rail |
@@ -668,9 +672,9 @@ These are the circuits that every reading above came from, mended. `r0c0` is the
 | Warmth sensor | 10,000 ohms at 25 °C, B value 3950 |
 | Dial | 0 to 50,000 ohms. The train's trimmer stops at 5000, which is fixed in `board.ts` today |
 | Fridge's wobble | 0.25 °C every 2.3 seconds, plus 0.12 °C every 0.7 seconds |
-| The porch's evening | From 300 lux to 3.4 in half an hour, then to 0.05 in another half hour. Dawn climbs back to 3.4 in half an hour, then to 1000 in an hour and a half |
+| The porch's evening | From 1000 lux to 300 in twenty minutes, to 3.4 in half an hour, then to 0.05 in another half hour. Dawn climbs back to 3.4 in half an hour, then to 1000 in an hour and a half |
 
-The door alarm needs a transistor that takes a moment to respond (1 nF across its middle leg is enough), or its memory would depend on the order of the sums and not on the circuit.
+The door alarm needs a transistor that takes a moment to respond (1 nF across its middle leg is enough), or its memory would depend on the order of the sums and not on the circuit. Its 15,000 ohm resistor matters too. With 10,000 there, transistors of a lower gain made it sound as soon as the battery went on.
 
 ## Left to the builder
 
