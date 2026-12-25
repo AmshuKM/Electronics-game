@@ -5,6 +5,7 @@ import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
 import { read, readouts, stepOf, type Action, type Game } from '../game/game';
 import type { Part } from '../mat/board';
 import type { Rect } from '../scene/camera';
+import { MOST, type Zoom } from '../scene/zoom';
 import type { Hands } from './hands';
 import { schematic } from './schematic';
 
@@ -31,10 +32,10 @@ function rich(text: string): Node[] {
 
 interface Does {
   send(a: Action): void; hold(p: Part | null): void; test(): void; leave(): void;
-  open(thing: ThingId): void; toggle(thing: ThingId): void; startOver(): void; setSound(on: boolean): void; flip(): void;
+  open(thing: ThingId): void; toggle(thing: ThingId): void; startOver(): void; setSound(on: boolean): void; flip(): void; step(times: number): void; whole(): void;
 }
 
-export function createPanel({ send, hold, test, leave, open, toggle, startOver, setSound, flip }: Does) {
+export function createPanel({ send, hold, test, leave, open, toggle, startOver, setSound, flip, step, whole }: Does) {
   const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), fixes = $('fixes');
   const tray = $('tray'), holding = $('holding'), held = $('held');
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
@@ -42,6 +43,9 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   $('back').addEventListener('click', leave);
   $('flip').addEventListener('click', flip);
   $('test').addEventListener('click', test);
+  $('zoom-in').addEventListener('click', () => step(1.5));
+  $('zoom-out').addEventListener('click', () => step(1 / 1.5));
+  $('full').addEventListener('click', whole);
   $('sound').addEventListener('click', () => setSound($('sound').classList.contains('off')));
   for (const id of ['start-over', 'about']) {
     const dialog = $<HTMLDialogElement>(id), [close, agree] = dialog.querySelectorAll('button');
@@ -159,6 +163,20 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     showSound(on: boolean) {
       $('sound').querySelector('span')!.textContent = on ? 'Sound on' : 'Sound off';
       $('sound').classList.toggle('off', !on);
+    },
+
+    showZoom({ by, x, y }: Zoom) {
+      const zoomed = by > 1, buttons = [$('full'), $('zoom-out')], left = !zoomed && buttons.includes(document.activeElement as HTMLElement);
+      document.body.classList.toggle('zoomed', zoomed);
+      for (const b of buttons) b.hidden = !zoomed;
+      if (left) $('zoom-in').focus(); // the button they pressed has gone
+      $('zoom-in').setAttribute('aria-disabled', String(by === MOST)); // not disabled, which would lose their place
+      $('back-of-mat').style.setProperty('--zoom', `scale(${by}) translate(${(0.5 - x) * 100}%, ${(0.5 - y) * 100}%)`);
+    },
+    /** Where the drawing on the back sits, inside its frame. */
+    back(): Rect {
+      const back = $('back-of-mat'), { x, y } = back.getBoundingClientRect();
+      return { x: x + back.clientLeft, y: y + back.clientTop, width: back.clientWidth, height: back.clientHeight };
     },
 
     focus: () => title.focus(),

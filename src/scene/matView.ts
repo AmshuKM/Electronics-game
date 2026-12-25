@@ -8,6 +8,7 @@ import { COLS, crossesFromA, isBlown, post, ROWS, type Placed, type PostId } fro
 import { aim, onScreen, type Rect, type View } from './camera';
 import { fuseModel, matModel, meterModel, modelFor, postModel, probeModel, REACH, type Model } from './models';
 import { ball, canvasTexture, darkWire, redWire, through, tube } from './paint';
+import { shift, WHOLE, type Zoom } from './zoom';
 
 export type Spot = { post: PostId } | { part: string } | { fuse: true } | { meter: true };
 export interface MatView {
@@ -15,6 +16,9 @@ export interface MatView {
   /** Where something is, in window pixels. */
   where(spot: Spot): { x: number; y: number } | null;
   pick(x: number, y: number): Spot | null;
+  zoom(to: Zoom): void;
+  /** Where the whole mat sits when it isn't zoomed, in window pixels. */
+  box(): Rect | null;
 }
 
 const WIDTH = 7.2, DEPTH = 4.75, PITCH = 1.02;
@@ -154,8 +158,16 @@ export function createMatView(calm: boolean): MatView & View {
     return (to.x >= from.x ? 1 : -1) * towards * 0.5;
   }
 
-  const point = (free: Rect) =>
+  let zoom = WHOLE, box: Rect | null = null, nudged = false; // nudged: the camera has moved, but nothing on the mat has
+  function point(free: Rect) {
     aim(camera, free, { at: CENTRE, yaw: 0, pitch: PITCH, halfWidth: WIDTH / 2 + 0.45, halfHeight: (DEPTH / 2 + 0.3) * Math.sin(PITCH) + 0.3 }, 1.2);
+    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => onScreen(v.set(x! * (WIDTH / 2 + 0.25), 0, z! * (DEPTH / 2 + 0.25)), camera)), xs = corners.map(c => c.x), ys = corners.map(c => c.y);
+    box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+    if (zoom.by === 1) return;
+    // a closer look at part of the same picture, so labels and taps, which ask this camera, follow by themselves
+    const { x, y } = shift(zoom, box), { offsetX, offsetY } = camera.view!;
+    camera.setViewOffset(innerWidth, innerHeight, offsetX - x / zoom.by, offsetY - y / zoom.by, innerWidth / zoom.by, innerHeight / zoom.by);
+  }
 
   function where(spot: Spot) {
     if ('post' in spot) v.copy(at(spot.post)).setY(0.14);
@@ -214,7 +226,8 @@ export function createMatView(calm: boolean): MatView & View {
   function tick(dt: number): ReturnType<View['tick']> {
     const ease = (speed: number) => (calm ? 1 : 1 - Math.exp(-dt * speed)), wasSettled = settled;
     const flowing = !calm && [...shown.values()].some(s => Math.abs(s.amps) >= 0.0005);
-    if (settled && !flowing) return 'still';
+    if (settled && !flowing && !nudged) return 'still';
+    nudged = false;
     settled = [red, black].every(l => l.tip.distanceTo(l.goal) < 0.002);
 
     flow += dt * DOT_SPEED;
@@ -258,7 +271,7 @@ export function createMatView(calm: boolean): MatView & View {
     l.wire.geometry = tube(through([x, 0.12, z], [x - 0.3, 0.08, z + 0.2], [(x - 0.3 + e.x) / 2, 0.45, (z + 0.35 + e.z) / 2], [e.x, e.y, e.z]), 0.028, 40);
   }
 
-  return { show, where, pick, scene, camera, point, tick };
+  return { show, where, pick, scene, camera, point, tick, box: () => box, zoom(to) { zoom = to; nudged = true; } };
 }
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);

@@ -4,12 +4,13 @@ import page from '../../index.html?raw';
 import { emptySave, type Save } from '../save/record';
 import { openStore } from '../save/store';
 import type { RoomState } from '../scene/roomView';
+import type { Zoom } from '../scene/zoom';
 import type { Stage } from '../scene/stage';
 import { createApp } from './app';
 
-let room: RoomState, at: string, stored: string | null, refuse: boolean, clock: number;
+let room: RoomState, at: string, stored: string | null, refuse: boolean, clock: number, zoom: Zoom;
 const stage: Stage = {
-  mat: { show() {}, where: () => ({ x: 0, y: 0 }), pick: () => ({ meter: true }) },
+  mat: { show() {}, zoom(to) { zoom = to; }, box: () => ({ x: 0, y: 0, width: 400, height: 300 }), where: () => ({ x: 0, y: 0 }), pick: () => ({ meter: true }) },
   room: { show(state) { room = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'torch' },
   moving: false, go(to) { at = to; }, frame() {}, onFrame() {},
 };
@@ -311,4 +312,25 @@ test('a tab left open while a newer version of the game saves says so, and leave
   stored = '{"version":3,"rooms":7}'; // another tab, running a newer game
   hit('Switch: off'); expect(message()).toContain('newer version of the game'); expect(message()).not.toContain("won't save");
   expect(stored).toBe('{"version":3,"rooms":7}');
+});
+
+// zooming the mat, from the stage 3 play on a phone
+
+test('buttons zoom the mat in and out, and back to the full view, by keyboard too', () => {
+  hit('Torch', 'Open it'); expect(find('Full view')).toBeUndefined(); expect(find('Zoom out')).toBeUndefined();
+  hit('Zoom in'); expect(zoom.by).toBeGreaterThan(1.3); expect(document.body.classList.contains('zoomed')).toBe(true); expect(focused()).toBe('Zoom in');
+  for (let i = 0; i < 6; i++) hit('Zoom in');
+  expect(zoom.by).toBe(3); expect(find('Zoom in')!.getAttribute('aria-disabled')).toBe('true');
+  hit('Zoom out'); expect(zoom.by).toBeLessThan(3); expect(find('Zoom in')!.getAttribute('aria-disabled')).toBe('false');
+  hit('Full view'); expect(zoom).toEqual({ by: 1, x: 0.5, y: 0.5 }); expect(focused()).toBe('Zoom in'); // the button they pressed has gone
+  expect(find('Full view')).toBeUndefined(); expect(document.body.classList.contains('zoomed')).toBe(false);
+});
+
+test('changing a part or getting a new card keeps the zoom; leaving, opening and flipping start from the full view', () => {
+  hit('Torch', 'Open it', 'Zoom in'); const { by } = zoom;
+  hit('Switch: off', 'New LED', 'LED, plus side first, from'); expect(title()).toBe('That one died too'); expect(zoom.by).toBe(by);
+  hit('Flip'); expect(zoom.by).toBe(1); hit('Zoom in'); expect($('back-of-mat').style.getPropertyValue('--zoom')).toContain('scale(1.5');
+  hit('Flip back'); expect(zoom.by).toBe(1);
+  hit('Zoom in', 'Back to the room'); expect(zoom.by).toBe(1); expect(find('Zoom in')).toBeUndefined();
+  hit('Reading lamp', 'Open it'); expect(zoom.by).toBe(1);
 });
