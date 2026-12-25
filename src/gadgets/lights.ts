@@ -115,6 +115,7 @@ export const lights: Gadget = {
   name: 'fairy lights',
   note: 'Half of these went dark last winter. I never did find the bad one.',
   meter: 'two leads',
+  amps: false,
   readouts: ['battery', 'current'],
   flips: true,
   labels: {},

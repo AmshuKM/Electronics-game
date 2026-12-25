@@ -53,6 +53,7 @@ export const lamp: Gadget = {
   name: 'reading lamp',
   note: "It just stopped one night. I've been reading by torch, and now that's gone too.",
   meter: 'one lead',
+  amps: false,
   readouts: ['battery', 'current', 'power'],
   flips: false,
   labels: { [A]: 'A', [B]: 'B', [C]: 'C', [D]: 'D' },

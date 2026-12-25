@@ -5,7 +5,7 @@ import type { SavedGadget } from '../save/record';
 export type Action =
   | { type: 'press'; id: string } | { type: 'lift'; id: string } | { type: 'turn'; id: string }
   | { type: 'place'; part: Part; a: PostId; b: PostId } | { type: 'swap'; id: string; part: Part }
-  | { type: 'measure'; post: PostId } | { type: 'test'; part: Part } | { type: 'choose'; index: number }
+  | { type: 'measure'; post: PostId } | { type: 'test'; part: Part } | { type: 'current'; id: string } | { type: 'choose'; index: number }
   | { type: 'stuck' } | { type: 'reset-fuse' } | { type: 'undo' } | { type: 'again' };
 export type GameEvent = 'press' | 'place' | 'lift' | 'probe' | 'fuse' | 'blown' | 'lit' | 'wrong';
 
@@ -25,6 +25,7 @@ export interface Gadget {
   name: string; // as in "the reading lamp"
   note: string; // from whoever lives here
   meter: 'one lead' | 'two leads'; // with one, the black lead stays clipped to the battery
+  amps: boolean; // whether the meter can take a wire's place, to read the current
   readouts: ('battery' | 'current' | 'power')[];
   flips: boolean; // whether the mat turns over to show the schematic
   labels: Record<PostId, string>;
@@ -53,7 +54,8 @@ export interface Game {
   probe: PostId | null; // the last post measured, while its reading still stands
   leads: Leads; // with two free leads, where they are
   across: Record<string, number>; // part id -> red minus black, while the reading stands
-  tested: { id: string; text: string } | null; // a lifted part on the meter: "15 ohms", "0 ohms" or "no path"
+  tested: { id: string; text: string } | null; // a lifted part on the meter: "15 ohms", "0 ohms", "one way" or "no path"
+  through: { id: string; amps: number } | null; // the wire the meter stands in for, while that reading holds
   did: ReadonlySet<string>;
   stepId: string;
   say: string;
@@ -64,6 +66,7 @@ export interface Game {
 const FUSE_POPPED = "The fuse popped. Something let the battery's push straight round with nothing to slow it down. Take that away, then press the fuse.";
 const FUSE_AGAIN = "It popped again. Whatever lets the push straight round is still on the mat. Take that away first.";
 const BLEW = 'That was too much push for a bulb, and it blew. Find out what let so much through, then take a new one from the tray.';
+const DIED = (many: number) => (many > 1 ? `${many} LEDs died in a flash. Each can take 30 mA, and more than that went through them.` : 'The LED died in a flash. It can take 30 mA, and more than that went through it.');
 const NO_ROOM = "There isn't room for that yet. Clear the posts it needs first.";
 const HANGING = "That's already on the mat.";
 const NOT_OHMS = 'Measure a battery in volts, not ohms.';
@@ -72,7 +75,7 @@ const UNSOLVED = "The mat can't work this circuit out, so it's gone quiet. Undo 
 export function start(gadget: Gadget): Game {
   const board: Board = { placed: gadget.start, fuse: 'ok' };
   return {
-    gadget, board, aside: [], before: null, reading: settle(board).reading, shown: {}, probe: null, leads: OFF, across: {}, tested: null,
+    gadget, board, aside: [], before: null, reading: settle(board).reading, shown: {}, probe: null, leads: OFF, across: {}, tested: null, through: null,
     did: new Set(), stepId: gadget.steps[0]!.id, say: '', hint: 0, event: null,
   };
 }
@@ -120,6 +123,10 @@ export function play(game: Game, action: Action): Game {
     case 'undo': return g.before ? finish({ ...change(g, g.before.board, 'place', g.before.aside), before: null }, action) : game;
     case 'measure': return finish(measure(g, action.post), action);
     case 'test': return g.board.placed.some(p => p.part.id === action.part.id) ? game : finish(testPart(g, action.part), action);
+    case 'current': {
+      const there = g.gadget.amps && g.board.placed.some(p => p.part.id === action.id && p.part.kind === 'wire');
+      return there ? finish(readCurrent(g, action.id), action) : game;
+    }
     case 'choose':
       if (!choice) return game;
       if (choice.adds) return finish(addAll(g, choice.adds), action);
@@ -142,19 +149,19 @@ const without = (aside: Part[], part: Part): Part[] => aside.filter(p => p.id !=
 
 /** Settles a changed board. Old meter readings no longer describe it, so they go. */
 function change(g: Game, board: Board, event: GameEvent, aside = g.aside): Game {
-  const settled = settle(board);
+  const settled = settle(board), died = settled.board.placed.filter(p => settled.blown.includes(p.part.id)), leds = died.filter(p => p.part.kind === 'led').length;
   const lights = !g.gadget.lit(g.board) && g.gadget.lit(settled.board);
   return {
-    ...g, aside, board: settled.board, reading: settled.reading, shown: {}, probe: null, leads: OFF, across: {}, tested: null,
+    ...g, aside, board: settled.board, reading: settled.reading, shown: {}, probe: null, leads: OFF, across: {}, tested: null, through: null,
     before: { board: g.board, aside: g.aside },
     event: settled.popped ? 'fuse' : settled.blown.length ? 'blown' : lights ? 'lit' : event,
-    say: [settled.blown.length ? BLEW : '', settled.popped ? FUSE_POPPED : ''].filter(Boolean).join(' '),
+    say: [died.length > leds ? BLEW : '', leds ? DIED(leds) : '', settled.popped ? FUSE_POPPED : ''].filter(Boolean).join(' '),
   };
 }
 
 function measure(g: Game, at: PostId): Game {
   if (!g.reading) return g;
-  const next: Game = { ...g, tested: null, event: 'probe' };
+  const next: Game = { ...g, tested: null, through: null, event: 'probe' };
   if (g.gadget.meter === 'one lead') return { ...next, shown: { ...g.shown, [at]: g.reading.volts(at) }, probe: at };
   const { red, black } = g.leads;
   if (red === null || black !== null) return { ...next, leads: { red: at, black: null } };
@@ -165,11 +172,19 @@ function measure(g: Game, at: PostId): Game {
 
 /** Puts a lifted part on the meter. Its leads come off the mat to do it. */
 function testPart(g: Game, part: Part): Game {
-  const free: Game = { ...g, leads: OFF, probe: null, tested: null };
+  const free: Game = { ...g, leads: OFF, probe: null, tested: null, through: null };
   if (part.kind === 'pack') return { ...free, say: NOT_OHMS };
-  const open = part.fault || (part.kind === 'switch' && !part.on);
-  const text = open ? 'no path' : `${part.kind === 'bulb' ? part.ohms : 0} ohms`;
+  const open = part.fault === 'open' || (part.kind === 'switch' && !part.on);
+  const text = open ? 'no path' : part.kind === 'led' ? 'one way' : `${'ohms' in part && !part.fault ? part.ohms : 0} ohms`;
   return did({ ...free, tested: { id: part.id, text }, event: 'probe' }, `tested:${part.id}`);
+}
+
+/** Lets the meter take a wire's place in the loop. The mat itself doesn't change. */
+function readCurrent(g: Game, id: string): Game {
+  if (!g.reading) return g;
+  const { fault: _, ...whole } = g.board.placed.find(p => p.part.id === id)!.part; // it's the meter that's in the loop, so the wire's own fault doesn't count
+  const amps = Math.abs(settle(swap(g.board, id, whole)).reading?.amps(id) ?? 0);
+  return { ...g, leads: OFF, probe: null, across: {}, tested: null, through: { id, amps }, event: 'probe' };
 }
 
 function addAll(g: Game, parts: Placed[]): Game {
@@ -185,11 +200,12 @@ function addAll(g: Game, parts: Placed[]): Game {
 }
 
 /** What the meter's screen says. */
-export function meterShows(g: Game): { text: string; unit: 'V' | 'ohm' | '' } {
+export function meterShows(g: Game): { text: string; unit: 'V' | 'mA' | 'ohm' | '' } {
   if (g.tested) {
     const ohms = parseFloat(g.tested.text);
-    return Number.isNaN(ohms) ? { text: 'no path', unit: '' } : { text: ohms.toFixed(1), unit: 'ohm' };
+    return Number.isNaN(ohms) ? { text: g.tested.text, unit: '' } : { text: ohms.toFixed(1), unit: 'ohm' };
   }
+  if (g.through) return { text: showMilliamps(g.through.amps), unit: 'mA' };
   const { red, black } = g.leads, volts = g.probe ? g.shown[g.probe] : red && black ? g.reading?.volts(red, black) : undefined;
   return volts === undefined ? { text: '--', unit: '' } : { text: showVolts(volts), unit: 'V' };
 }

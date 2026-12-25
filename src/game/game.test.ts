@@ -74,3 +74,52 @@ test('a choice that leaves changes nothing here', () => {
   const g = start({ ...lamp, steps: [step] });
   expect(play(g, { type: 'choose', index: 0 })).toBe(g);
 });
+
+const amped = { ...lamp, amps: true };
+const lit = () => run(start(amped), { type: 'swap', id: 'old-wire', part: spare('wire') }, { type: 'press', id: 'switch' });
+
+test('reading current through a wire', () => {
+  const before = lit(), g = play(before, { type: 'current', id: 'wire-a' });
+  expect(meterShows(g)).toEqual({ text: '100', unit: 'mA' }); expect(g.board).toBe(before.board); expect(g.event).toBe('probe');
+  expect(play(g, { type: 'press', id: 'switch' }).through).toBeNull();
+  expect(play(g, { type: 'measure', post: A }).through).toBeNull();
+});
+
+test('no current is a plain 0, and only wires can be read, only where the meter does that', () => {
+  expect(meterShows(run(start(amped), { type: 'current', id: 'wire-back' })).text).toBe('0');
+  expect(play(lit(), { type: 'current', id: 'bulb' }).through).toBeNull();
+  expect(run(start(lamp), { type: 'current', id: 'wire-a' }).through).toBeNull();
+});
+
+test('reading current takes everything else off the meter, and never shows a minus', () => {
+  const g = run({ ...lit(), gadget: { ...two, amps: true } }, at(PLUS), at(MINUS), { type: 'current', id: 'wire-a' });
+  expect(g).toMatchObject({ leads: { red: null, black: null }, across: {}, tested: null });
+  expect(play(g, { type: 'test', part: spare('wire') }).through).toBeNull();
+  expect(meterShows(run(g, { type: 'turn', id: 'wire-a' }, { type: 'current', id: 'wire-a' })).text).toBe('100');
+});
+
+test('the meter stands in for a wire, so a snapped one is no obstacle', () => {
+  const g = run(start(amped), { type: 'press', id: 'switch' }, { type: 'current', id: 'old-wire' });
+  expect(meterShows(g)).toEqual({ text: '100', unit: 'mA' }); expect(g.reading!.amps('old-wire')).toBeCloseTo(0, 6);
+});
+
+test('testing a resistor or an LED off the mat', () => {
+  const said = (part: Part) => play(start(amped), { type: 'test', part }).tested!.text;
+  const r = { id: 'r', name: '68 ohm resistor', kind: 'resistor', ohms: 68 } as const, led = { id: 'l', name: 'LED', kind: 'led' } as const;
+  expect([said(r), said({ ...r, fault: 'bridged' }), said(led), said({ ...led, fault: 'open' })]).toEqual(['68 ohms', '0 ohms', 'one way', 'no path']);
+  expect(meterShows(play(start(amped), { type: 'test', part: led }))).toEqual({ text: 'one way', unit: '' });
+});
+
+test('an LED that dies says why, and so does each other thing that dies with it', () => {
+  const led = (id: string): Part => ({ id, name: 'LED', kind: 'led' });
+  // the lamp's good loop, with something laid over its switched-off bulb, which is what the pack then feeds
+  const over = (...parts: Placed[]) => run({ ...start(lamp), board: { placed: [...lamp.start.filter(p => p.part.kind === 'pack'), ...parts], fuse: 'ok' } },
+    { type: 'place', part: spare('wire'), a: PLUS, b: post(1, 1) });
+  const one = over({ part: led('x'), a: post(1, 1), b: post(2, 1) }, { part: spare('wire'), a: post(2, 1), b: MINUS });
+  expect(one.event).toBe('blown'); expect(one.say).toBe('The LED died in a flash. It can take 30 mA, and more than that went through it.');
+  const small: Part = { id: 'small', name: 'Bulb', kind: 'bulb', ohms: 100, volts: 1.5 };
+  const both = over({ part: led('x'), a: post(1, 1), b: post(2, 1) }, { part: small, a: post(1, 1), b: post(1, 2) }, { part: spare('wire'), a: post(2, 1), b: MINUS }, { part: spare('wire'), a: post(1, 2), b: MINUS });
+  expect(both.say).toContain('too much push for a bulb'); expect(both.say).toContain('The LED died in a flash');
+  const pair = over({ part: led('x'), a: post(1, 1), b: post(2, 1) }, { part: led('y'), a: post(1, 1), b: post(1, 2) }, { part: spare('wire'), a: post(2, 1), b: MINUS }, { part: spare('wire'), a: post(1, 2), b: MINUS });
+  expect(pair.say).toBe('2 LEDs died in a flash. Each can take 30 mA, and more than that went through them.');
+});
