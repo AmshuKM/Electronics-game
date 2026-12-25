@@ -1,7 +1,7 @@
 // The torch: an LED that keeps dying, the resistor that should have protected it, and the story of telling the two apart.
 import { showMilliamps, showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { between, canPlace, isBlown, place, post, settle, swap, turn, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
-import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, anyBlown, called, fuseWords, lifted, oneNewPart, onMat, PICK, putRight, sentence, spare, switchless, switchOn, switchWords, wayRound, type Card, type NewPart } from './shared';
+import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, anyBlown, called, fuseWords, lifted, once, oneNewPart, onMat, PICK, putRight, sentence, spare, switchless, switchOn, switchWords, wayRound, type Card, type NewPart } from './shared';
 
 const VOLTS = 4.5;
 const wire = (n: number, a: PostId, b: PostId): Placed => ({ part: { id: `w${n}`, name: 'Wire', kind: 'wire' }, a, b });
@@ -141,14 +141,14 @@ const rest = (g: Game, broken: string[]): Card => uncontrolled(g) ?? ({
 });
 
 /** Fitting a new LED, before anyone suspects the resistor. So it only has to come on, even if that kills it. */
-function relighting(g: Game): Card {
+const relighting = once((g: Game): Card => {
   const comesOn = ({ board }: Repair) => { const on = settle(withSwitches(board, true)); return on.blown.length > 0 || glows(on.board); };
   const first = popped(g) ?? dim(g.board) ?? uncontrolled(g), repair = ledRepairs(g).find(comesOn);
   return first ?? (repair ? repair.words ?? { title: 'Fit a new LED', body: 'The new LED is in. Now switch on.', nudge: "It can't light while the switch is off.", hint: 'Tap Switch: off.' } : rest(g, ['led']));
-}
+});
 
 /** Choosing a resistor, and whatever else is still needed for the torch to work. */
-function mend(g: Game): Card {
+const mend = once((g: Game): Card => {
   const first = popped(g) ?? dim(g.board);
   if (first) return first;
   for (const repair of ledRepairs(g)) {
@@ -157,7 +157,7 @@ function mend(g: Game): Card {
     if (fit) return { title: 'Choose a resistor', ...choosing(g, fit, repair) };
   }
   return rest(g, ['resistor', 'led']);
-}
+});
 function choosing(g: Game, fit: NewPart, { words, fresh, also }: Repair): Omit<Card, 'title'> {
   const bigger = 'The bigger the number, the less current it lets through. This LED can take 30 mA.', nudge = "The old one's stripes said what it was meant to be.";
   const untried = fit.how === 'swap' && !fit.part.fault;

@@ -30,6 +30,16 @@ export interface Words { title: string; body: string; hint: string }
 /** A card with both its hints, since a first hint for one state is no help in another. */
 export interface Card extends Words { nudge: string }
 
+/** Works something out once for each state of the game. States never change once made. */
+export function once<T extends object>(work: (g: Game) => T): (g: Game) => T {
+  const known = new WeakMap<Game, T>();
+  return g => {
+    let made = known.get(g);
+    if (!made) known.set(g, (made = work(g)));
+    return made;
+  };
+}
+
 /** The first card's words when there's no switch to press. */
 export const switchless = ({ board }: Game): Omit<Card, 'title'> | null => (board.placed.some(p => p.part.kind === 'switch') ? null
   : { body: "There's no switch on the mat. Put one back where it was, then press it.", nudge: "There's one in the tray.", hint: 'Tap New switch, then tap the two posts where it was.' });

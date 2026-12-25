@@ -1,8 +1,8 @@
 // The toy train: a battery gauge that always says full, the cracked resistor that feeds it, and a meter that changes what it measures.
-import { meterShows, showOhms, showVolts, type Action, type Gadget, type Game } from '../game/game';
+import { meterShows, showOhms, showVolts, type Action, type Gadget, type Game, type Step } from '../game/game';
 import { between, canPlace, lift, place, post, set, settle, swap, TRIMMER_MOST, turn, withSwitches, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 import { gaugeSays } from './gauge';
-import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, called, fuseWords, gone, lower, oneNewPart, onMat, PICK, putRight, sentence, spare, switchless, switchOn, switchWords, wayRound, type Card } from './shared';
+import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, called, fuseWords, gone, lower, once, oneNewPart, onMat, PICK, putRight, sentence, spare, switchless, switchOn, switchWords, wayRound, type Card } from './shared';
 
 const VOLTS = 6, TIRED = 4.4;
 const wire = (n: number, a: PostId, b: PostId): Placed => ({ part: { id: `w${n}`, name: 'Wire', kind: 'wire' }, a, b });
@@ -261,7 +261,10 @@ function answering(g: Game): Card {
 
 /** Steps that end once the old resistor is off the mat, or the train is one turn of the trimmer from mended. */
 const past = (g: Game) => g.did.has('found') || !onMat(g, 'lower') || cured(g.board);
-const card = (of: (g: Game) => Card) => ({ title: (g: Game) => of(g).title, body: (g: Game) => of(g).body, hints: [(g: Game) => of(g).nudge, (g: Game) => of(g).hint] as [(g: Game) => string, (g: Game) => string] });
+function card(of: (g: Game) => Card): Pick<Step, 'title' | 'body' | 'hints'> {
+  const made = once(of);
+  return { title: g => made(g).title, body: g => made(g).body, hints: [g => made(g).nudge, g => made(g).hint] };
+}
 const resistor = (ohms: number) => spare(`r${ohms}`, `${showOhms(ohms)} ohm resistor`, { name: `${showOhms(ohms)} ohm resistor`, kind: 'resistor', ohms });
 
 export const train: Gadget = {

@@ -4,6 +4,7 @@ import { play, read, readouts, start, stepOf, type Action, type Game } from '../
 import { post } from '../mat/board';
 import { lamp } from './lamp';
 import { lights } from './lights';
+import { once } from './shared';
 import { torch } from './torch';
 import { train } from './train';
 
@@ -151,4 +152,10 @@ test('the first card never asks for a switch that is not there', () => {
     const { a, b } = gadget.start.find(p => p.part.id === 'switch')!, back = play(g, { type: 'place', part: gadget.spares.find(s => s.id === 'switch')!.make(), a, b });
     expect(body(back)).toBe(body(start(gadget))); expect(read(stepOf(back).hints[1], back)).toMatch(/Switch: off/);
   }
+});
+
+test('a card is worked out once for each state of the game, however often it is read', () => {
+  let times = 0;
+  const card = once(g => { times++; return { title: g.stepId }; }), g = start(lamp), next = play(g, press);
+  expect([card(g).title, card(g).title, card(next).title, card(g).title]).toEqual(['try', 'try', 'measure', 'try']); expect(times).toBe(2);
 });
