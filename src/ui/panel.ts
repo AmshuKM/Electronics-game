@@ -2,8 +2,8 @@
 import type { RoomCard, ThingId } from '../gadgets/house';
 import { lower } from '../gadgets/shared';
 import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
-import { read, readouts, stepOf, type Action, type Game } from '../game/game';
-import type { Part } from '../mat/board';
+import { read, readouts, showOhms, stepOf, type Action, type Game } from '../game/game';
+import { cellsIn, type Part } from '../mat/board';
 import type { Rect } from '../scene/camera';
 import { MOST, type Zoom } from '../scene/zoom';
 import type { Hands } from './hands';
@@ -193,21 +193,23 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
 
 const ink = 'stroke="#17302f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
 function icon(part: Part): SVGElement {
-  const cells = part.kind === 'pack' ? Math.round(part.volts / 1.5) : 0;
+  const volts = part.kind === 'pack' ? part.volts : 0, cells = cellsIn(volts), [body, top] = volts === cells * 1.5 ? ['#e9b02e', '#d63f2b'] : ['#a08d5c', '#8f5f50']; // a tired one is duller
   const drawing = {
     wire: `<g fill="none" stroke-linecap="round"><path d="M9 45q-4-34 22-34t20 20-20 14-12-14 14-8" stroke="#17302f" stroke-width="10"/><path d="M9 45q-4-34 22-34t20 20-20 14-12-14 14-8" stroke="#d63f2b" stroke-width="5.4"/></g>`,
     pack: `<g ${ink}>${Array.from({ length: cells }, (_, i) => {
       const x = 31 - cells * 6.5 + i * 13;
-      return `<path d="M${x + 4} 4h5v5h-5z" fill="#c9ced0"/><path d="M${x} 9h13v36H${x}z" fill="#e9b02e"/><path d="M${x} 9h13v11H${x}z" fill="#d63f2b"/>`;
+      return `<path d="M${x + 4} 4h5v5h-5z" fill="#c9ced0"/><path d="M${x} 9h13v36H${x}z" fill="${body}"/><path d="M${x} 9h13v11H${x}z" fill="${top}"/>`;
     }).join('')}<path d="M${27 - cells * 6.5} 42h${cells * 13 + 8}v8H${27 - cells * 6.5}z" fill="#26363a"/></g>`,
     bulb: `<g ${ink}><path d="M31 4c-10 0-16 7-16 15 0 7 5 10 7 17h18c2-7 7-10 7-17 0-8-6-15-16-15z" fill="#fff3cf"/><path d="M26 34l-3-13 4 4 4-5 4 5 4-4-3 13" fill="none"/><path d="M22 36h18v7H22zM25 43h12v7H25z" fill="#e9b02e"/></g>`,
     // four of these look alike, so the ohms are written on
     resistor: part.kind === 'resistor' ? `<path d="M3 15h56" stroke="#9aa3a6" stroke-width="3" stroke-linecap="round"/><path d="M15 5q5 0 7 2h18q2-2 7-2 6 0 6 10t-6 10q-5 0-7-2H22q-2 2-7 2-6 0-6-10t6-10z" fill="#e3c796" ${ink}/>${
-      stripes(part.ohms).map((s, i) => `<path d="M${[15, 23, 31, 43][i]} 8v14" stroke="${STRIPE_COLOURS[s]}" stroke-width="4.6"/>`).join('')}<text x="31" y="48" text-anchor="middle" font-family="Atkinson Hyperlegible, system-ui, sans-serif" font-weight="700" font-size="17" fill="#17302f">${part.ohms} \u03a9</text>` : '',
+      stripes(part.ohms).map((s, i) => `<path d="M${[15, 23, 31, 43][i]} 8v14" stroke="${STRIPE_COLOURS[s]}" stroke-width="4.6"/>`).join('')}<text x="31" y="48" text-anchor="middle" font-family="Atkinson Hyperlegible, system-ui, sans-serif" font-weight="700" font-size="${part.ohms < 1e4 ? 17 : 14.5}" fill="#17302f">${showOhms(part.ohms)} \u03a9</text>` : '',
     // the longer leg is its plus side
     led: `<g ${ink}><path d="M25 32v19M37 32v11" fill="none" stroke="#9aa3a6" stroke-width="3"/><path d="M19 27V17q0-13 12-13t12 13v10z" fill="#e9f6fb"/><path d="M15 27h31v6H19q-4 0-4-6z" fill="#cfe3ea"/><path d="M27 27v-7l4 3 4-3v7" fill="none" stroke-width="1.8"/></g>`,
     switch: `<g ${ink}><path d="M7 27q0-5 5-5h38q5 0 5 5v14q0 5-5 5H12q-5 0-5-5z" fill="#f0dcb4"/><path d="M18 17l25-6q4-1 4 3v14H18z" fill="#d63f2b"/></g>`,
-    motor: '', trimmer: '', gauge: '',
+    motor: `<g ${ink}><path d="M12 36h38v12H12z" fill="#26363a"/><path d="M18 24h26v14H18z" fill="#c9ced0"/><ellipse cx="31" cy="18" rx="24" ry="11" fill="#d63f2b"/><ellipse cx="31" cy="18" rx="16" ry="6.5" fill="#26363a"/><path d="M31 18l-14 3M31 18l15 2M31 18l-7-6M31 18l9-5M31 18v6.500" stroke="#f0dcb4" stroke-width="3" fill="none"/></g>`,
+    trimmer: `<g ${ink}><path d="M6 27h50" stroke="#d63f2b" stroke-width="4"/><path d="M12 8q0-3 3-3h32q3 0 3 3v38q0 3-3 3H15q-3 0-3-3z" fill="#2f6fb3"/><circle cx="31" cy="27" r="14" fill="#f0dcb4"/><path d="M31 27L21 36" stroke="#d63f2b" stroke-width="5"/><path d="M31 27l9-9" stroke-width="3.500"/></g>`,
+    gauge: `<g ${ink}><path d="M7 8q0-4 4-4h40q4 0 4 4v38q0 4-4 4H11q-4 0-4-4z" fill="#d63f2b"/><path d="M12 10h38v34H12z" fill="#f6e9c8"/><path d="M16 26q15-16 30 0" fill="none" stroke-width="2"/><path d="M31 41l9-17" stroke="#d63f2b" stroke-width="3"/></g><g font-family="sans-serif" font-weight="700" font-size="11" fill="#17302f"><text x="14" y="40">E</text><text x="41" y="40">F</text></g>`,
   }[part.kind];
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 62 54');

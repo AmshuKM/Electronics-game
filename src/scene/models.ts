@@ -1,10 +1,10 @@
 // One model per kind of part. Each lies along x, from its a post at -REACH / 2 to its b post at +REACH / 2.
 import {
-  AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, Group, MeshStandardMaterial, Object3D, PlaneGeometry, Sprite, SpriteMaterial,
+  AdditiveBlending, BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Group, MeshStandardMaterial, Object3D, PlaneGeometry, Sprite, SpriteMaterial,
   type CanvasTexture, type Curve, type Vector3,
 } from 'three';
 import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
-import { isBlown, type Part } from '../mat/board';
+import { cellsIn, isBlown, type Part } from '../mat/board';
 import { add, ball, brass, canvasTexture, copper, darkWire, glowTexture, paint, random, redWire, rod, softBox, steel, strokes, through, tube, turned } from './paint';
 
 export const REACH = 1.05; // the distance between neighbouring posts
@@ -17,7 +17,14 @@ export interface Model {
   lever?: Object3D;
   /** 0 is dark, 1 is as bright as it's made to be. */
   glow?: (power: number) => void;
+  /** Stays the right way up for the reader, whichever way the part lies. */
+  face?: Object3D;
+  hand?: Hand;
+  /** Goes round while the motor runs. */
+  wheel?: Object3D;
 }
+/** A needle or a dial, and how far it's turned at each end of its travel. */
+export interface Hand { on: Object3D; from: number; to: number }
 export interface WireShape { length: number; bow: number; snapped: boolean }
 
 const cream = () => paint('#f0dcb4', { contrast: 0.03 });
@@ -25,15 +32,18 @@ const enamel = () => paint('#d63f2b', { contrast: 0.03 }, 0.36);
 const mustard = () => paint('#e9b02e', { contrast: 0.03 }, 0.42);
 const charcoal = () => paint('#26363a', { contrast: 0.03 });
 
-export function modelFor(part: Part, wire: WireShape): Model {
+/** cracked: a resistor that nothing gets through, once the meter has shown it. */
+export function modelFor(part: Part, wire: WireShape, cracked: boolean): Model {
   switch (part.kind) {
     case 'pack': return pack(part.volts);
     case 'switch': return rocker();
     case 'bulb': return bulb(part.volts < 3, isBlown(part));
     case 'wire': return wireModel(wire);
-    case 'resistor': return resistor(part.ohms, part.fault === 'bridged');
+    case 'resistor': return resistor(part.ohms, part.fault === 'bridged', cracked);
     case 'led': return led(isBlown(part));
-    case 'motor': case 'trimmer': case 'gauge': return resistor(10, false); // a stand-in
+    case 'motor': return motor();
+    case 'trimmer': return trimmer();
+    case 'gauge': return gauge();
   }
 }
 
@@ -45,14 +55,15 @@ function lead(group: Group, side: 1 | -1, inner: number, height: number, materia
 const straight = (height: number) => through([-REACH / 2, POST_TOP, 0], [-0.2, height, 0], [0.2, height, 0], [REACH / 2, POST_TOP, 0]);
 
 function pack(volts: number): Model {
-  const group = new Group(), cells = Math.round(volts / 1.5);
+  const group = new Group(), cells = cellsIn(volts), tired = volts !== cells * 1.5;
+  const label = tired ? paint('#a08d5c', { contrast: 0.03 }, 0.7) : mustard(), top = tired ? paint('#8f5f50', { contrast: 0.03 }, 0.7) : enamel();
   add(group, softBox(0.8, 0.2, 1.04, 0.05), charcoal(), 0, 0.1, 0);
   for (let i = 0; i < cells; i++) {
     const cell = new Group();
     cell.position.set(0, 0.22, 0.09 + (i - (cells - 1) / 2) * 0.2);
     cell.rotation.z = (i % 2 ? 1 : -1) * Math.PI / 2;
-    add(cell, rod(0.095, 0.095, 0.62), mustard());
-    add(cell, rod(0.097, 0.097, 0.17), enamel(), 0, 0.225, 0);
+    add(cell, rod(0.095, 0.095, 0.62), label);
+    add(cell, rod(0.097, 0.097, 0.17), top, 0, 0.225, 0);
     add(cell, rod(0.035, 0.035, 0.06), steel, 0, 0.335, 0);
     group.add(cell);
   }
@@ -110,7 +121,7 @@ function bulb(small: boolean, blown: boolean): Model {
 }
 
 /** Fat, so its stripes can be read on a phone. A bridged one has a shiny blob of solder all the way along, on the side that faces the learner. */
-function resistor(ohms: number, bridged: boolean): Model {
+function resistor(ohms: number, bridged: boolean, cracked: boolean): Model {
   const group = new Group(), body = new Group(), high = 0.17;
   body.position.y = high;
   body.rotation.z = -Math.PI / 2; // turned on its side, with the first stripe nearest its a post
@@ -126,7 +137,115 @@ function resistor(ohms: number, bridged: boolean): Model {
     add(group, tube(through([-0.44, high, 0.03], [-0.34, high + 0.02, 0.14], [-0.1, high - 0.01, 0.17], [0.12, high + 0.02, 0.16], [0.34, high, 0.14], [0.44, high, 0.03]), 0.055, 40), solder);
     for (const [x, size] of [[-0.3, 0.085], [-0.12, 0.075], [0.05, 0.095], [0.26, 0.08]] as const) add(group, ball(size), solder, x, high, 0.15);
   }
+  if (cracked) {
+    const dark = new MeshStandardMaterial({ color: '#160f0c', roughness: 0.9 });
+    for (let i = 0; i < 6; i++) { // a zigzag over the top, between the last two stripes
+      const piece = new Group(), slant = i % 2 ? 0.6 : -0.6;
+      piece.position.set(0.135, high, 0);
+      piece.rotation.x = -1.3 + i * 0.52;
+      add(piece, new BoxGeometry(0.03, 0.02, 0.09), dark, 0, 0.128, 0).rotation.y = slant;
+      group.add(piece);
+    }
+  }
   return { group, path: straight(high) };
+}
+
+/** A steel can with a wheel lying on top, so its spokes show how fast it goes and which way. */
+function motor(): Model {
+  const group = new Group(), wheel = new Group();
+  add(group, softBox(0.6, 0.1, 0.5, 0.03), charcoal(), 0, 0.05, 0);
+  add(group, rod(0.23, 0.23, 0.24, 32), steel, 0, 0.2, 0);
+  add(group, rod(0.03, 0.03, 0.16), brass, 0, 0.37, 0);
+  wheel.position.y = 0.4;
+  group.add(wheel);
+  add(wheel, turned([[0.24, -0.04], [0.34, -0.04], [0.34, 0.04], [0.24, 0.04], [0.24, -0.04]]), enamel());
+  add(wheel, rod(0.08, 0.08, 0.1), enamel());
+  for (let i = 0; i < 5; i++) {
+    const spoke = add(wheel, new BoxGeometry(0.2, 0.04, 0.055), cream(), 0.16 * Math.cos(i * 1.2566), 0, 0.16 * Math.sin(i * 1.2566));
+    spoke.rotation.y = -i * 1.2566;
+    spoke.castShadow = false; // shadows aren't drawn again while it turns
+  }
+  for (const side of [-1, 1] as const) lead(group, side, 0.3, 0.1);
+  return { group, path: straight(0.1), wheel };
+}
+
+/** A blue block with a dial to turn, three quarters of the way round from one end to the other. */
+function trimmer(): Model {
+  const group = new Group(), face = new Group(), dial = new Group();
+  add(face, softBox(0.52, 0.24, 0.52, 0.045), paint('#2f6fb3', { contrast: 0.03 }, 0.5), 0, 0.13, 0);
+  for (const at of [0.75, 0, -0.75]) { // a mark at each end, and one half way
+    const mark = add(face, new BoxGeometry(0.025, 0.01, 0.05), cream(), -Math.sin(at * Math.PI) * 0.225, 0.252, -Math.cos(at * Math.PI) * 0.225);
+    mark.rotation.y = at * Math.PI;
+  }
+  dial.position.y = 0.27;
+  add(dial, rod(0.185, 0.195, 0.07, 32), cream());
+  add(dial, new BoxGeometry(0.05, 0.02, 0.32), charcoal(), 0, 0.034, 0);
+  add(dial, new BoxGeometry(0.07, 0.025, 0.12), enamel(), 0, 0.036, -0.11);
+  face.add(dial);
+  group.add(face);
+  for (const side of [-1, 1] as const) lead(group, side, 0.24, 0.12);
+  return { group, path: straight(0.12), face, hand: { on: dial, from: 0.75 * Math.PI, to: -0.75 * Math.PI } };
+}
+
+/** Paints a dial: marks along an arc about a point below its middle, some with words. Those can sit past the ends, where the needle never covers them. */
+function dialFace(size: number, pivot: number, radius: number, spread: number, marks: number, words: Record<number, string>, font: number, past = 1): CanvasTexture {
+  return canvasTexture(size, size, g => {
+    g.fillStyle = '#f6e9c8';
+    g.fillRect(0, 0, size, size);
+    g.strokeStyle = g.fillStyle = '#1d2a2b';
+    g.lineWidth = size / 50;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `700 ${font}px sans-serif`;
+    g.beginPath();
+    g.arc(size / 2, pivot, radius, -Math.PI / 2 - spread, -Math.PI / 2 + spread);
+    for (let i = 0; i <= marks; i++) {
+      const a = -spread + (2 * spread * i) / marks, long = i in words ? 0.13 : 0.08, at = (r: number, angle = a) => [size / 2 + Math.sin(angle) * r, pivot - Math.cos(angle) * r] as const;
+      g.moveTo(...at(radius));
+      g.lineTo(...at(radius * (1 - long)));
+      if (i in words) g.fillText(words[i]!, ...at(radius * 0.72, a * past));
+    }
+    g.stroke();
+  });
+}
+const SPREAD = 0.85; // how far a needle swings either side of straight up
+function needle(length: number): Object3D {
+  const on = new Object3D();
+  add(on, new BoxGeometry(0.03, 0.02, length), enamel(), 0, 0, -length / 2 + 0.03);
+  add(on, rod(0.05, 0.05, 0.04), charcoal());
+  return on;
+}
+
+let gaugeMap: CanvasTexture | undefined, oldMap: CanvasTexture | undefined;
+/** The battery gauge: E for empty, F for full, and a needle that stops at both. */
+function gauge(): Model {
+  const group = new Group(), face = new Group(), on = needle(0.36);
+  gaugeMap ??= dialFace(256, 206, 158, SPREAD, 4, { 0: 'E', 4: 'F' }, 54, 1.5);
+  add(face, softBox(0.72, 0.24, 0.68, 0.05), enamel(), 0, 0.12, 0);
+  const dial = add(face, new PlaneGeometry(0.58, 0.54), new MeshStandardMaterial({ map: gaugeMap, roughness: 0.6 }), 0, 0.243, 0);
+  dial.rotation.x = -Math.PI / 2;
+  dial.castShadow = false;
+  on.position.set(0, 0.265, 0.165);
+  face.add(on);
+  group.add(face);
+  for (const side of [-1, 1] as const) lead(group, side, 0.32, 0.12);
+  return { group, path: straight(0.12), face, hand: { on, from: SPREAD, to: -SPREAD } };
+}
+
+/** Grandad's: black, with a round dial marked 0 to 10 V. It lies where the modern one does. */
+export function oldMeterModel(): { group: Group; hand: Hand } {
+  const group = new Group(), on = needle(0.6), black = paint('#22272a', { contrast: 0.03 }, 0.4);
+  oldMap ??= dialFace(320, 252, 190, SPREAD, 10, { 0: '0', 2: '2', 4: '4', 6: '6', 8: '8', 10: '10' }, 34);
+  add(group, softBox(1.2, 1.75, 0.3, 0.09, 0.18), black, 0, 0.13, 0).rotation.x = -Math.PI / 2;
+  add(group, rod(0.55, 0.57, 0.06, 48), brass, 0, 0.29, -0.25);
+  const dial = add(group, new CircleGeometry(0.51, 48), new MeshStandardMaterial({ map: oldMap, roughness: 0.6 }), 0, 0.324, -0.25);
+  dial.rotation.x = -Math.PI / 2;
+  dial.castShadow = false;
+  on.position.set(0, 0.345, -0.25 + 0.51 * (252 / 160 - 1));
+  group.add(on);
+  add(group, rod(0.13, 0.15, 0.09, 32), cream(), 0, 0.32, 0.56);
+  add(group, new BoxGeometry(0.04, 0.03, 0.2), charcoal(), 0, 0.37, 0.52);
+  return { group, hand: { on, from: SPREAD, to: -SPREAD } };
 }
 
 /** A clear dome with one flat edge, on its minus side. One that died in front of the learner is dark and smoky. */
@@ -220,13 +339,15 @@ export function meterModel(): { group: Group; show(text: string, unit: 'V' | 'mA
     g.fillStyle = '#1c2a22';
     screen.needsUpdate = true;
     if (/[a-z]/.test(text)) { // words, not digits
+      const words = unit === 'ohm' ? `${text} \u03a9` : text;
       g.font = '700 56px sans-serif';
+      g.font = `700 ${Math.floor(Math.min(56, (56 * 236) / g.measureText(words).width))}px sans-serif`;
       g.textAlign = 'center';
-      g.fillText(text, 128, 76);
+      g.fillText(words, 128, 76);
       g.textAlign = 'start';
       return;
     }
-    const digits = text.replace('.', '').length, w = digits > 3 ? 34 : 44, h = 76, y = 18, t = 9, gap = digits > 3 ? 11 : 16;
+    const digits = text.replace('.', '').length, w = digits > 4 ? 28 : digits > 3 ? 34 : 44, h = 76, y = 18, t = 9, gap = digits > 4 ? 9 : digits > 3 ? 11 : 16;
     let x = Math.max(8, 198 - digits * (w + gap)); // right up against the V, however long the number is
     for (const ch of text) {
       if (ch === '.') { g.fillRect(x - 9, 84, 10, 10); x += 6; continue; }

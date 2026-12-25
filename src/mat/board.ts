@@ -6,6 +6,7 @@ export const ROWS = 4, COLS = 5, FUSE_AMPS = 2;
 export const BLOWS_AT = 1.5; // times the voltage a bulb is made for
 export const LED_LIMIT = 0.03; // amps
 export const TRIMMER_MOST = 5000, GAUGE_OHMS = 1e6;
+export const TRICKLE = 1e-6, FLOWING = 0.0005; // amps. Under the first it's only rounding, and under the second the meter would say 0 mA
 export const post = (row: number, col: number): PostId => `r${row}c${col}`;
 
 /** open: nothing gets through. bridged: current goes straight past it. */

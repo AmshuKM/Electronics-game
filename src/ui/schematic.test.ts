@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest';
 import { lights } from '../gadgets/lights';
 import { torch } from '../gadgets/torch';
+import { train } from '../gadgets/train';
 import { play, start, type Action, type Game } from '../game/game';
 import { post, type Part, type Placed } from '../mat/board';
 import { schematic } from './schematic';
@@ -103,4 +104,38 @@ test('an LED that died in front of the learner has a gap, and the one that was d
   const words = (g: Game) => draw(g).querySelector('desc')!.textContent!;
   expect(words(start(torch))).not.toMatch(/dead|broken|bridged/i);
   expect(words([press, { type: 'swap', id: 'led', part: torch.spares.find(s => s.id === 'led')!.make() } as Action].reduce(play, start(torch)))).toContain('LED, dead');
+});
+
+// the train's parts
+
+const onTrain = (...actions: Action[]) => actions.reduce(play, start(train)), words = (g: Game) => draw(g).querySelector('desc')!.textContent!;
+const spareOf = (id: string) => train.spares.find(s => s.id === id)!.make();
+
+test('the cracked resistor is drawn exactly like a good one', () => {
+  const plain = (part: Part) => { alone(part, post(1, 2), post(2, 2)); return the(part.id).outerHTML.replace(part.id, 'x'); };
+  expect(plain(train.start.find(p => p.part.id === 'lower')!.part)).toBe(plain(spareOf('r6800')));
+  expect(words(onTrain(press))).toContain('6800 ohm resistor, from row 2, column 3 to row 3, column 3, no current.'); expect(words(onTrain(press))).not.toMatch(/crack|broken/i);
+});
+
+test('a trimmer is a resistor with an arrow through it, a motor is an M in a circle, and a gauge is a V with its plus side marked', () => {
+  const trimmer = (ohms: number) => { alone({ id: 't', name: 'Trimmer', kind: 'trimmer', ohms }, post(2, 2), post(3, 2)); return document.body.innerHTML; };
+  expect(trimmer(1000)).toBe(trimmer(4000)); // how far it's turned isn't given away
+  expect(the('t').querySelector('.box')).not.toBeNull(); expect(the('t').querySelector('.through')).not.toBeNull(); expect(the('t').textContent).toBe('5000 \u03a9');
+  alone({ id: 'm', name: 'Motor', kind: 'motor', ohms: 30 }, post(2, 1), post(3, 1)); expect(the('m').querySelector('circle')).not.toBeNull(); expect(the('m').textContent).toBe('M');
+  const plusAt = (a: string, b: string) => { alone({ id: 'g', name: 'Gauge', kind: 'gauge' }, a, b); return Number([...the('g').querySelectorAll('text')].find(t => t.textContent === '+')!.getAttribute('y')); };
+  expect(plusAt(post(2, 4), post(3, 4))).toBeLessThan(plusAt(post(3, 4), post(2, 4))); expect(the('g').textContent).toContain('V');
+});
+
+test('the smallest currents are drawn as live, and called a trickle', () => {
+  const found = words(onTrain(press));
+  expect(found).toContain('Motor, from row 3, column 2 to row 4, column 2, current flowing.'); expect(found).toContain('Gauge, plus side first, from row 3, column 5 to row 4, column 5, a trickle of current.');
+  expect(found).toMatch(/Trimmer[^.]*, no current\./); expect(the('gauge').classList.contains('live')).toBe(true); expect(the('trimmer').classList.contains('live')).toBe(false);
+  const good = words(onTrain({ type: 'swap', id: 'lower', part: spareOf('r6800') }, press)); expect(good).toMatch(/Trimmer[^.]*, a trickle of current\./);
+  expect(words(onTrain())).not.toContain('trickle');
+});
+
+test('a long number beside an upright part starts clear of it', () => {
+  const starts = (part: Part) => { alone(part, post(1, 2), post(2, 2)); const t = the(part.id).querySelector('text')!; return Number(t.getAttribute('x')) - t.textContent!.length * 12.5 / 2 - 260; };
+  expect(starts(spareOf('r10000'))).toBeGreaterThan(10); expect(the(document.querySelector<SVGElement>('[data-id]')!.dataset.id!).textContent).toBe('10,000 \u03a9');
+  expect(starts(spareOf('r680'))).toBeGreaterThan(10); expect(starts(spareOf('trimmer'))).toBeGreaterThan(18);
 });

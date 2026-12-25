@@ -103,6 +103,7 @@ h2 { margin: 0 0 8px; font: 31px/1.04 var(--letters); outline: none; }
 .post { width: var(--post, 40px); height: var(--post, 40px); padding: 0; border: 0; border-radius: 50%; background: none; }
 .post .pill { position: absolute; left: 50%; bottom: calc(50% + 14px); transform: translateX(-50%); background: var(--mustard); }
 .post.below .pill { bottom: auto; top: calc(50% + 12px); }
+.post.left .pill { left: auto; right: calc(50% + 14px); bottom: 50%; transform: translateY(50%); }
 .post.dead .pill { background: #cfdedd; }
 .post.red .pill, .post.black .pill { min-width: 28px; padding: 0 6px; font-weight: 700; font-size: 19px; line-height: 1.25; color: #fff; }
 .post.red .pill { background: var(--tomato); }
@@ -164,6 +165,7 @@ dialog p { margin: 0 0 14px; }
   .pill, .pill.small { font-size: 13px; padding: 1px 7px; min-height: 24px; }
   .post .pill { padding: 1px 5px; bottom: calc(50% + 9px); }
   .post.below .pill { top: calc(50% + 8px); }
+  .post.left .pill { right: calc(50% + 9px); bottom: calc(50% - 9px); } /* clear of the switch's button above, and the battery's label */
   .post.red .pill, .post.black .pill { min-width: 20px; padding: 0 4px; font-size: 16px; }
   .post .unit { display: none; }
   .part .pill::after { inset: -8px -2px; } /* any taller would cover the posts either side */

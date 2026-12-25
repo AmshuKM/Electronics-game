@@ -1,7 +1,8 @@
 // Real buttons that sit on the posts and parts, and on the things in the room, so everything works by keyboard, touch and screen reader.
+import { gaugeSays, type Says } from '../gadgets/gauge';
 import { THINGS, type ThingId } from '../gadgets/house';
 import { lower } from '../gadgets/shared';
-import { showMilliamps, showVolts, type Action, type Game } from '../game/game';
+import { meterShows, showMilliamps, showVolts, type Action, type Game } from '../game/game';
 import { between, COLS, post, ROWS, type Placed, type PostId } from '../mat/board';
 import type { Spot } from '../scene/matView';
 import type { Stage } from '../scene/stage';
@@ -12,10 +13,27 @@ import { button } from './panel';
 const place = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number) as [number, number];
 const nameOf = (g: Game, p: PostId) => { const [r, c] = place(p); return g.gadget.labels[p] ? `Post ${g.gadget.labels[p]}` : `Post, row ${r + 1}, column ${c + 1}`; };
 
-interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLElement; move: HTMLButtonElement; current: HTMLButtonElement; placed: Placed }
+interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLElement; move: HTMLButtonElement; current: HTMLButtonElement; placed: Placed; side: number }
 /** Centred on a point, or with its near edge there: 1 puts it to the right, -1 to the left. */
 const setPlace = (el: HTMLElement, at: { x: number; y: number } | null, side = 0) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(${side * 50 - 50}%, -50%)`; };
-const long = (text: string) => { const s = document.createElement('span'); s.className = 'long'; s.textContent = text; return s; }; // dropped on small screens
+const sized = (className: 'long' | 'short', text: string) => { const s = document.createElement('span'); s.className = className; s.textContent = text; return s; }; // small screens show only the short ones, and others only the long
+const FRACTION: Partial<Record<Says, string>> = { 'a quarter': '\u00bc', half: '\u00bd', 'three quarters': '\u00be' };
+const says = (g: Game, { a, b }: Placed) => gaugeSays(g.reading?.volts(a, b) ?? 0);
+/** What a part's label says: "6", "68 ohm", "6800" and "4.5 V" on small screens, and what the gauge is showing. */
+function wording(g: Game, placed: Placed, name: string): (string | Node)[] {
+  if (placed.part.kind === 'gauge') { const now = says(g, placed), brief = FRACTION[now]; return [sized('long', 'Gauge: '), ...(brief ? [sized('long', now), sized('short', brief)] : [now])]; }
+  return name.split(/\d{4}|\d,/.test(name) ? /( ohm resistor)/ : /(bulb | resistor| pack)/i).map((piece, i) => (i % 2 ? sized('long', piece) : piece));
+}
+/** Whether a part other than a wire stands upright between these two rows. */
+const stands = (g: Game, row: number, col: number) => col >= 0 && col < COLS && g.board.placed.some(p => p.part.kind !== 'wire' && between(p, post(row, col), post(row + 1, col)));
+/** Which side of an upright part its label goes: to the right, unless something stands there or the meter would be covered. */
+function sideOf(g: Game, row: number, col: number): 1 | -1 {
+  const last = col === COLS - 1, right = last ? row === ROWS - 2 : !stands(g, row, col + 1);
+  return right ? 1 : col > 0 && !stands(g, row, col - 1) ? -1 : last ? -1 : 1;
+}
+
+/** How far out an upright part's label starts, for the wider ones, in gaps between posts. */
+const CLEAR: Partial<Record<Placed['part']['kind'], number>> = { pack: 0.56, gauge: 0.42, motor: 0.4 };
 
 export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Action) => void) {
   const layer = document.getElementById('tags')!, view = stage.mat;
@@ -40,7 +58,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     tools.className = 'tools';
     root.append(main, move, tools);
     layer.append(root);
-    return { root, main, tools, move, current, placed };
+    return { root, main, tools, move, current, placed, side: 0 };
   }
 
   function show(g: Game, h: Hands) {
@@ -62,8 +80,10 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       main.classList.toggle('dead', !!reading && Math.abs(volts!) < 0.05);
       main.classList.toggle('first', h.first === p);
       const [row, col] = place(p);
-      // the pill goes below when a part comes down onto this post from above
-      main.classList.toggle('below', row > 0 && g.board.placed.some(q => q.part.kind !== 'wire' && [q.a, q.b].includes(p) && [q.a, q.b].includes(post(row - 1, col))));
+      // the pill goes below when a part comes down onto this post from above, and to the left when another goes on down from it
+      const above = stands(g, row - 1, col), both = above && stands(g, row, col);
+      main.classList.toggle('below', above && !both);
+      main.classList.toggle('left', both);
       main.setAttribute('aria-label', `${nameOf(g, p)}${reading ? `, ${reading}` : ''}${lead ? `, ${lead} lead` : ''}${h.first === p ? ', chosen' : ''}`);
     }
 
@@ -74,13 +94,15 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       let tag = parts.get(part.id);
       if (!tag) parts.set(part.id, (tag = makePart(placed)));
       tag.placed = placed;
+      const [ar, ac] = place(placed.a), [br, bc] = place(placed.b);
+      tag.side = part.kind !== 'wire' && ac === bc ? sideOf(g, Math.min(ar, br), ac) : 0;
       const ends = `from ${nameOf(g, placed.a)} to ${nameOf(g, placed.b)}`;
-      const told = part.kind === 'wire' && !!part.fault && g.did.has('blamed'), { red, black } = g.leads;
-      const name = part.kind === 'switch' ? `Switch: ${part.on ? 'on' : 'off'}` : told ? 'Snapped' : part.name;
+      const told = part.kind === 'wire' && !!part.fault && g.did.has('blamed'), { red, black } = g.leads, { text, unit } = meterShows(g);
+      const name = part.kind === 'switch' ? `Switch: ${part.on ? 'on' : 'off'}` : part.kind === 'gauge' ? `Gauge: ${says(g, placed)}` : told ? 'Snapped' : part.name;
       const reading = g.through?.id === part.id ? `: ${showMilliamps(g.through.amps)} mA`
-        : part.kind !== 'wire' && red && black && between(placed, red, black) && part.id in g.across ? `: ${showVolts(g.across[part.id]!)} V` : '';
-      tag.main.replaceChildren(...name.split(/(bulb | resistor| pack)/i).map((piece, i) => (i % 2 ? long(piece) : piece)), reading); // "6", "68 ohm" and "4.5 V" on small screens
-      tag.main.setAttribute('aria-label', `${told ? 'Snapped wire' : name}${reading}, ${part.kind === 'led' ? 'plus side first, ' : ''}${ends}`);
+        : part.kind !== 'wire' && red && black && between(placed, red, black) && part.id in g.across ? `${part.kind === 'gauge' ? ',' : ':'} ${text}${unit && ` ${unit}`}` : '';
+      tag.main.replaceChildren(...wording(g, placed, name), reading);
+      tag.main.setAttribute('aria-label', `${told ? 'Snapped wire' : name}${reading}, ${part.kind === 'led' || part.kind === 'gauge' ? 'plus side first, ' : ''}${ends}`);
       for (const b of [tag.move, ...tag.tools.querySelectorAll('button')]) b.setAttribute('aria-label', `${b.textContent} ${b === tag.current ? 'through ' : ''}${lower(part.name)}`);
       tag.current.hidden = !g.gadget.amps || part.kind !== 'wire';
       tag.root.classList.toggle('spanned', !!reading);
@@ -106,14 +128,13 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     const wide = across.x - first.x, tall = down.y - first.y;
     layer.style.setProperty('--post', `${Math.max(32, Math.min(44, wide * 0.8, tall * 0.9))}px`);
     for (const { p, main } of posts) setPlace(main, view.where({ post: p }));
-    for (const { root, tools, placed } of parts.values()) {
+    for (const { root, tools, placed, side: beside } of parts.values()) {
       const at = view.where({ part: placed.part.id });
       if (!at) continue;
       const [ar, ac] = place(placed.a), [br, bc] = place(placed.b);
-      let side = 0;
+      let side = beside;
       if (placed.part.kind !== 'wire') {
-        if (ac === bc) side = ac < COLS - 1 ? 1 : -1; // to the right, unless that would cover the meter
-        if (side) at.x += side * wide * (placed.part.kind === 'pack' ? 0.56 : 0.3);
+        if (side) at.x += side * wide * (CLEAR[placed.part.kind] ?? 0.3);
         else if (ar === br) at.y += tall * (['pack', 'resistor'].includes(placed.part.kind) ? -0.62 : 0.55); // these go above, clear of their neighbours' labels
       } else if (root.classList.contains('told')) at.y -= tall * 0.42; // don't cover the break
       else if (root.classList.contains('spanned')) { // a reading goes outside the circuit, clear of the parts' labels
