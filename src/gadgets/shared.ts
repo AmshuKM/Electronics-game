@@ -107,10 +107,10 @@ export function switchWords({ board }: Game, glows: (board: Board) => boolean, {
 
 export type Mend = Omit<Words, 'title'>;
 export type NewPart = { how: 'swap'; part: Part } | { how: 'join'; a: PostId; b: PostId } | { how: 'unbridge' };
-/** Where one new part like this would finish the repair. "unbridge" means a wire is in its place and has to come off first. */
-export function oneNewPart(board: Board, { start, fixed }: Pick<Gadget, 'start' | 'fixed'>, broken: string, good: Part): NewPart | null {
+/** Where one new part like this would finish the repair. "unbridge" means a wire is in its place and has to come off first. among: the only parts worth swapping, when the caller knows, since trying them all is slow on a crowded mat. */
+export function oneNewPart(board: Board, { start, fixed }: Pick<Gadget, 'start' | 'fixed'>, broken: string, good: Part, among: Placed[] = board.placed): NewPart | null {
   const brokenFirst = (p: Placed, q: Placed) => +(q.part.id === broken) - +(p.part.id === broken);
-  const swapped = board.placed.filter(p => p.part.kind === good.kind).sort(brokenFirst).find(p => fixed(swap(board, p.part.id, good)));
+  const swapped = among.filter(p => p.part.kind === good.kind).sort(brokenFirst).find(p => fixed(swap(board, p.part.id, good)));
   if (swapped) return { how: 'swap', part: swapped.part };
 
   const places = start.filter(p => p.part.kind === good.kind).sort(brokenFirst);

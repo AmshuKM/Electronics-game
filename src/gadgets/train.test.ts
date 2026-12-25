@@ -1,8 +1,11 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { meterShows, play, read, showOhms, start, stepOf, type Action, type Game } from '../game/game';
 import { between, canPlace, COLS, post, ROWS, set, settle, withSwitches, type Board, type Part } from '../mat/board';
 import { gaugeSays } from './gauge';
 import { train } from './train';
+
+const tally = vi.hoisted(() => ({ n: 0 })); // circuits worked out so far
+vi.mock('../sim/solve', async load => { const real = await load<typeof import('../sim/solve')>(); return { ...real, solve: (parts: Parameters<typeof real.solve>[0]) => { tally.n++; return real.solve(parts); } }; });
 
 const run = (g: Game, ...actions: Action[]) => actions.reduce(play, g);
 const spare = (id: string) => train.spares.find(s => s.id === id)!.make();
@@ -249,3 +252,13 @@ test('nobody is asked to swap a resistor for another just like it', () => {
   const g = run(found(), fill('r6800', 'lower')), odd = run(g, turn(packId(g)), put('pack', post(0, 2), post(0, 3)));
   expect(train.fixed(odd.board)).toBe(false); expect(body(odd)).not.toContain('With the 6800'); expect(last(odd)).not.toMatch(/^Tap 6800 ohm resistor, then tap the 6800/);
 });
+
+test('no card tries more than 500 circuits, however crowded the mat', () => {
+  let seed = 777, most = 0; const pick = <T>(from: readonly T[]) => from[(seed = (seed * 16807) % 2147483647) % from.length]!, posts = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
+  for (let mats = 0; mats < 25; mats++) {
+    let g = found();
+    for (let i = 0; i < 900 && g.board.placed.length < 34; i++) { const part = spare(pick(['r680', 'r6800', 'r10000', 'r10000', 'trimmer', 'gauge', 'wire'])), a = pick(posts), b = pick(posts); if (canPlace(g.board, part, a, b) !== 'ok') continue; const next = play(g, { type: 'place', part, a, b }); if (next.board.fuse === 'ok') g = next; }
+    g = play(g, press); const before = tally.n; title(g); body(g); first(g); most = Math.max(most, tally.n - before);
+  }
+  expect(most).toBeGreaterThan(50); expect(most).toBeLessThanOrEqual(500);
+}, 30_000);

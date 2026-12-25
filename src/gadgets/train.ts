@@ -42,10 +42,10 @@ const fixed = (board: Board) => lit(atItsBest(board)) && !runs(withSwitches(boar
 /** Whether turning a trimmer is all it would take, to one of the places its slider can stop. */
 const cured = (board: Board) => fixed(board) || of(board, 'trimmer').some(p => canBeSet(board, p.part.id));
 function canBeSet(board: Board, trimmer: string): boolean {
-  const best = atItsBest(board), push = (step: number) => state(set(best, trimmer, step * TRIMMER_STEP)).gauges[0] ?? 0;
+  const best = atItsBest(board), pushes = (step: number) => state(set(best, trimmer, step * TRIMMER_STEP)).gauges, push = (step: number) => pushes(step)[0] ?? 0;
   let low = 0, high = TRIMMER_MOST / TRIMMER_STEP;
-  const first = push(low), last = push(high);
-  if (Math.max(first, last) < 2.9 || Math.min(first, last) > 3.1) return false;
+  const atLow = pushes(low), atHigh = pushes(high), [first = 0] = atLow, [last = 0] = atHigh;
+  if (!atLow.length || atLow.some((v, i) => Math.max(v, atHigh[i]!) < 2.9 || Math.min(v, atHigh[i]!) > 3.1)) return false; // some gauge can't be set right from here
   while (low < high) { // the push only ever rises or only falls on the way round, so close in on where it passes 3 V
     const middle = (low + high) >> 1;
     if (push(middle) < 3 === first < last) low = middle + 1; else high = middle;
@@ -187,7 +187,7 @@ function fitting(board: Board): Card | null {
   const isThere = (p: Placed) => p.part.id === 'lower' || (p.part.kind === 'resistor' && between(p, LOWER.a, LOWER.b)), there = board.placed.find(p => p.part.id === 'lower') ?? board.placed.find(isThere);
   const title = 'Fit a new resistor', join = 'Tap 6800 ohm resistor, then tap the post on each side of the gap.';
   for (const now of [board, ...[...of(board, 'pack'), ...of(board, 'gauge')].map(p => turn(board, p.part.id))]) {
-    const fit = oneNewPart(now, { start: [LOWER], fixed: cured }, there?.part.id ?? '', GOOD);
+    const fit = oneNewPart(now, { start: [LOWER], fixed: cured }, there?.part.id ?? '', GOOD, there ? [there] : []); // swapping any other isn't this card's business
     if (fit?.how === 'join') return { title, body: 'Take a resistor from the tray, then tap the two posts in the gap. The old one was 6800 ohms.', nudge: STRIPES, hint: join };
     const wrong = now.placed.find(p => p.part.kind !== 'resistor' && between(p, LOWER.a, LOWER.b)), clear = wrong && lift(now, wrong.part.id);
     if (clear && canPlace(clear, GOOD, LOWER.a, LOWER.b) === 'ok' && cured(place(clear, GOOD, LOWER.a, LOWER.b))) return { title, body: `There's ${aName(wrong.part)} where a resistor should be. Lift it off, then fit a resistor from the tray.`, nudge: STRIPES, hint: `Tap the ${lower(wrong.part.name)} in the gap, then Lift off. Then: ${lower(join)}` };
