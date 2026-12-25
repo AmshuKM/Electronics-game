@@ -17,6 +17,7 @@ export interface Choice {
   label: string; did?: string; reply?: string; again?: true;
   adds?: Placed[]; // parts this choice puts on the mat
   leave?: true; // back to the room; the app handles it
+  guide?: true; // opens the page for building it; the app handles that too
 }
 export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
 export interface Spare { id: string; label: string; make(): Part }
@@ -35,7 +36,7 @@ export interface Gadget {
   start: Placed[];
   spares: Spare[];
   steps: Step[]; // must include one called "works", reached once the gadget is mended
-  early: Step; // shown when it is mended before the fault was found
+  early?: Step; // shown when it is mended before the fault was found. A gadget without one is a design brief: nothing is broken, and its card always follows the mat
   fixed(board: Board): boolean;
   lit(board: Board): boolean;
   warmth(g: Game): number;
@@ -73,6 +74,7 @@ const FUSE_AGAIN = "It popped again. Whatever lets the push straight round is st
 const BLEW = 'That was too much push for a bulb, and it blew. Find out what let so much through, then take a new one from the tray.';
 const DIED = (many: number) => (many > 1 ? `${many} LEDs died in a flash. Each can take 30 mA, and more than that went through them.` : 'The LED died in a flash. It can take 30 mA, and more than that went through it.');
 const NO_ROOM = "There isn't room for that yet. Clear the posts it needs first.";
+const ONE_PACK = 'One set of batteries at a time. Tap the pack on the mat to swap them.';
 const HANGING = "That's already on the mat.";
 const NOT_OHMS = 'Measure a battery in volts, not ohms.';
 const UNSOLVED = "The mat can't work this circuit out, so it's gone quiet. Undo your last change and try another way.";
@@ -88,7 +90,7 @@ export function start(gadget: Gadget): Game {
 /** Picks up a saved game where it was left. A story that has changed since then starts from the beginning. */
 export function resume(gadget: Gadget, saved: SavedGadget): Game {
   const fresh = start(gadget);
-  if (![...gadget.steps, gadget.early].some(s => s.id === saved.step)) return fresh;
+  if (![...gadget.steps, gadget.early].some(s => s?.id === saved.step)) return fresh;
   const { board, reading } = settle({ placed: saved.placed, fuse: saved.fuse });
   return { ...fresh, board, reading, aside: saved.aside, did: new Set(saved.did), stepId: saved.step };
 }
@@ -103,12 +105,12 @@ const CHANGED: Step = {
   done: () => false,
 };
 export const stepOf = (g: Game): Step =>
-  (g.stepId === 'works' || g.stepId === 'end') && !g.gadget.fixed(g.board) ? CHANGED : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early;
+  (g.stepId === 'works' || g.stepId === 'end') && !g.gadget.fixed(g.board) ? CHANGED : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early ?? g.gadget.steps[0]!;
 
 export function play(game: Game, action: Action): Game {
   const choice = action.type === 'choose' ? stepOf(game).choices?.[action.index] : undefined;
-  if (action.type === 'again' || choice?.again) return start(game.gadget);
-  if (choice?.leave) return game;
+  if (action.type === 'again' || choice?.again) return game.gadget.early ? start(game.gadget) : cleared(game);
+  if (choice?.leave || choice?.guide) return game;
 
   const g: Game = { ...game, say: '', event: null };
   switch (action.type) {
@@ -119,8 +121,9 @@ export function play(game: Game, action: Action): Game {
     }
     case 'turn': return finish(change(g, turn(g.board, action.id), 'place'), action);
     case 'lift': return finish(change(g, lift(g.board, action.id), 'lift', withOff(g, action.id)), action);
-    case 'place': return finish(change(g, place(g.board, action.part, action.a, action.b), 'place', without(g.aside, action.part)), action);
-    case 'swap': return finish(change(g, swap(g.board, action.id, action.part), 'place', without(withOff(g, action.id), action.part)), action);
+    case 'place': return tooMany(g, action.part) ? { ...g, say: ONE_PACK, event: 'wrong' }
+      : finish(change(g, place(g.board, numbered(g, action.part), action.a, action.b), 'place', without(g.aside, action.part)), action);
+    case 'swap': return finish(change(g, swap(g.board, action.id, numbered(g, action.part, action.id)), 'place', without(withOff(g, action.id), action.part)), action);
     case 'reset-fuse': {
       const next = change(g, resetFuse(g.board), 'press');
       return finish({ ...next, say: next.say.replace(FUSE_POPPED, FUSE_AGAIN) }, action);
@@ -153,6 +156,21 @@ export function play(game: Game, action: Action): Game {
 }
 
 const did = (g: Game, what: string): Game => ({ ...g, did: new Set(g.did).add(what) });
+
+/** On a design brief, a second pack has to take the first one's place. */
+export const tooMany = (g: Game, part: Part): boolean => !g.gadget.early && part.kind === 'pack' && g.board.placed.some(p => p.part.kind === 'pack');
+/** On a design brief, LEDs are numbered as they go on, so a card can say which one it means. One swapped in keeps the old one's number. */
+function numbered(g: Game, part: Part, swappedFor?: string): Part {
+  if (g.gadget.early || part.kind !== 'led') return part;
+  const numbers = new Map(g.board.placed.flatMap(p => (p.part.kind === 'led' ? [[p.part.id, Number(/\d+$/.exec(p.part.name)?.[0])] as const] : [])));
+  let n = numbers.get(swappedFor ?? '') ?? 1;
+  if (!swappedFor) while ([...numbers.values()].includes(n)) n++;
+  return { ...part, name: `LED ${n}` };
+}
+/** Empties a design brief's mat. What was on it can still be brought back, and what has been done isn't forgotten. */
+function cleared(g: Game): Game {
+  return { ...start(g.gadget), did: g.did, before: g.board.placed.length ? { board: g.board, aside: g.aside } : g.before };
+}
 
 /** Original parts are kept to one side when they come off. Spares just go back to the tray. */
 const withOff = (g: Game, id: string): Part[] => {
@@ -243,10 +261,11 @@ function finish(g: Game, action: Action): Game {
 
 /**
  * Until the gadget has been mended and seen working, the card follows the mat, so it may step back.
- * From "works" onwards it only moves forwards.
+ * From "works" onwards it only moves forwards. On a design brief it follows the mat all the way.
  */
 function advance(g: Game): Game {
   const { steps, early, lit, fixed } = g.gadget;
+  if (!early) return { ...g, stepId: (steps.find(s => !s.done(g)) ?? steps.at(-1)!).id };
   const works = steps.findIndex(s => s.id === 'works');
   let i = steps.findIndex(s => s.id === g.stepId);
   if (i < works) {

@@ -1,8 +1,9 @@
 // The rules every gadget shares: two free leads, testing a lifted part, bulbs that blow, and choices that add parts.
 import { expect, test } from 'vitest';
 import { lamp } from '../gadgets/lamp';
+import { rails } from '../gadgets/mats';
 import { place, post, type Board, type Part, type Placed } from '../mat/board';
-import { meterShows, play, start, type Action, type Gadget, type Game } from './game';
+import { meterShows, play, start, tooMany, type Action, type Gadget, type Game } from './game';
 
 const two = { ...lamp, meter: 'two leads' as const };
 const run = (g: Game, ...actions: Action[]) => actions.reduce(play, g);
@@ -171,4 +172,47 @@ test("Grandad's meter can only show what its needle can reach", () => {
 test('a current being read follows the trimmer too', () => {
   const g = play(start({ ...shares, start: divider(5000).placed.map(p => (p.part.kind === 'resistor' ? { ...p, part: { ...p.part, ohms: 10 } } : p)) }), { type: 'current', id: 'home' });
   expect(meterShows(g).text).toBe('1'); expect(meterShows(play(g, { type: 'set', id: 'trimmer', ohms: 100, held: true })).text).toBe('50');
+});
+
+// a design brief: a gadget with no fault, so no early step, and a mat that starts empty
+
+const brief: Gadget = {
+  ...lamp, id: 'brief', start: [], early: undefined, notice: g => (g.board.placed.length > 7 ? ['big'] : []),
+  spares: [
+    ...[1000, 2000].map(mah => ({ id: `p${mah}`, label: '', make: (): Part => ({ id: `p${mah}`, name: `${mah} pack`, kind: 'pack', volts: 4.5, mah }) })),
+    { id: 'led', label: '', make: (): Part => ({ id: `led-${made++}`, name: 'LED', kind: 'led' }) },
+  ],
+  steps: [{ id: 'first', done: (g: Game) => g.board.placed.some(p => p.part.kind === 'led' && (g.reading?.amps(p.part.id) ?? 0) > 0.0005) }, { id: 'last', done: () => true }].map(s => ({ title: s.id, body: '', hints: ['', ''], ...s })),
+};
+let made = 0;
+const new_ = (id: string) => brief.spares.find(s => s.id === id)!.make();
+const laid = (b: Board, from = start(brief)) => b.placed.reduce((g, { part, a, b }) => play(g, { type: 'place', part, a, b }), from);
+const leds = (g: Game) => g.board.placed.filter(p => p.part.kind === 'led').map(p => p.part.name);
+
+test('a design brief takes one pack at a time, which can be swapped', () => {
+  const g = play(start(brief), { type: 'place', part: new_('p1000'), a: PLUS, b: MINUS }), second = play(g, { type: 'place', part: new_('p2000'), a: A, b: B });
+  expect(second.board).toBe(g.board); expect(second.say).toBe('One set of batteries at a time. Tap the pack on the mat to swap them.');
+  expect(tooMany(g, new_('p2000'))).toBe(true); expect(tooMany(g, new_('led'))).toBe(false); expect(tooMany(start(brief), new_('p2000'))).toBe(false);
+  expect(tooMany(start(lamp), spare('pack3'))).toBe(false); // a gadget to mend takes as many as fit
+  expect(play(g, { type: 'swap', id: 'p1000', part: new_('p2000') }).board.placed[0]!.part.name).toBe('2000 pack');
+});
+test('its LEDs are numbered as they go on, and the lowest number that is free comes next', () => {
+  const g = laid(rails(1000, [100, 100, 100], false)); expect(leds(g)).toEqual(['LED 1', 'LED 2', 'LED 3']);
+  const { id } = g.board.placed.find(p => p.part.name === 'LED 2')!.part; expect(leds(play(g, { type: 'swap', id, part: new_('led') }))).toEqual(['LED 1', 'LED 2', 'LED 3']);
+  expect(leds(run(g, { type: 'lift', id }, { type: 'place', part: new_('led'), a: post(3, 0), b: post(3, 1) }))).toEqual(['LED 1', 'LED 3', 'LED 2']);
+  const dead = laid(rails(2000, [10])); expect(leds(dead)).toEqual(['Dead LED 1']);
+  expect(leds(play(dead, { type: 'swap', id: dead.board.placed.find(p => p.part.kind === 'led')!.part.id, part: new_('led') }))).toEqual(['Dead LED 1']); // the new one takes its number, and dies too
+});
+test('its card goes back as well as forwards', () => {
+  const g = laid(rails(1000, [100])), { id } = g.board.placed.find(p => p.part.kind === 'switch')!.part;
+  expect(g.stepId).toBe('last'); expect(play(g, { type: 'press', id }).stepId).toBe('first');
+});
+test('clearing its mat can be undone, even after clearing twice, and forgets nothing that has been done', () => {
+  const g = laid(rails(1000, [100, 100])), cleared = play(g, { type: 'again' });
+  expect(cleared.board.placed).toEqual([]); expect(cleared.stepId).toBe('first'); expect(cleared.did.has('big')).toBe(true);
+  for (const from of [cleared, play(cleared, { type: 'again' })]) expect(play(from, { type: 'undo' })).toMatchObject({ board: { placed: g.board.placed }, stepId: 'last' });
+  expect(play(play(start(lamp), { type: 'press', id: 'switch' }), { type: 'again' })).toMatchObject({ board: start(lamp).board, before: null, stepId: 'try', did: new Set() }); // a gadget to mend goes back to how it was found
+});
+test('opening the building page changes nothing in the game', () => {
+  const g = start({ ...brief, steps: [{ ...brief.steps[0]!, choices: [{ label: 'Build it', guide: true }] }] }); expect(play(g, { type: 'choose', index: 0 })).toBe(g);
 });
