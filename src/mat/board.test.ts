@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { canPlace, cellsIn, crossesFromA, lift, place, post, press, resetFuse, set, settle, swap, turn, withSwitches, type Board, type Part } from './board';
+import { canPlace, cellsIn, crossesFromA, isBlown, lift, place, post, press, resetFuse, set, settle, swap, turn, withSwitches, type Board, type Part } from './board';
 
 const empty: Board = { placed: [], fuse: 'ok' };
 const pack: Part = { id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 };
@@ -140,4 +140,10 @@ test('a motor takes its share, and a gauge takes almost nothing', () => {
 });
 test('a tired pack has as many cells as a fresh one', () => {
   expect([6, 4.5, 3, 4.4].map(cellsIn)).toEqual([4, 3, 2, 4]);
+});
+
+test('a dead LED keeps its number, and one that was dead when it was found still looks like any other', () => {
+  const start = (name: string, fault?: 'open'): Board => ({ placed: [{ part: { ...pack, kind: 'pack', volts: 4.5 }, a: P, b: N }, { part: { id: 'led', name, kind: 'led', ...(fault && { fault }) }, a: P, b: N }], fuse: 'ok' });
+  const after = (name: string, fault?: 'open') => { const { part } = settle(start(name, fault)).board.placed[1]!; return [part.name, isBlown(part)]; };
+  expect([after('LED'), after('LED 2'), after('LED', 'open')]).toEqual([['Dead LED', true], ['Dead LED 2', true], ['LED', false]]);
 });

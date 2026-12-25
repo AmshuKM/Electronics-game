@@ -11,7 +11,7 @@ export const post = (row: number, col: number): PostId => `r${row}c${col}`;
 
 /** open: nothing gets through. bridged: current goes straight past it. */
 export type Part = { id: string; name: string; fault?: 'open' | 'bridged' } & (
-  | { kind: 'pack'; volts: number }
+  | { kind: 'pack'; volts: number; mah?: number } // mah: how much it holds, where that matters
   | { kind: 'wire' }
   | { kind: 'switch'; on: boolean }
   | { kind: 'bulb'; ohms: number; volts: number } // volts is what it's made for
@@ -66,8 +66,8 @@ export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== 
 
 const DEAD_LED = 'Dead LED';
 /** A bulb or an LED that died on the mat, which shows. One that was already broken when it was found looks like any other. */
-export const isBlown = (part: Part): boolean => !!part.fault && ((part.kind === 'bulb' && part.name.startsWith('Blown ')) || (part.kind === 'led' && part.name === DEAD_LED));
-const blow = (part: Part): Part => ({ ...part, fault: 'open', name: part.kind === 'led' ? DEAD_LED : `Blown ${part.name[0]!.toLowerCase()}${part.name.slice(1)}` });
+export const isBlown = (part: Part): boolean => !!part.fault && ((part.kind === 'bulb' && part.name.startsWith('Blown ')) || (part.kind === 'led' && part.name.startsWith(DEAD_LED)));
+const blow = (part: Part): Part => ({ ...part, fault: 'open', name: part.kind === 'led' ? part.name.replace(/^LED/, DEAD_LED) : `Blown ${part.name[0]!.toLowerCase()}${part.name.slice(1)}` });
 
 /** Works out the readings. Too much through any pack, either way, pops the fuse. Too much for a bulb or an LED kills it, which can overload the next. */
 export function settle(board: Board, solver: typeof solve = solve): { board: Board; reading: Reading | null; popped: boolean; blown: string[] } {
@@ -83,6 +83,10 @@ export function settle(board: Board, solver: typeof solve = solve): { board: Boa
   const next = settle(over.reduce((b, id) => change(b, id, p => ({ ...p, part: blow(p.part) })), board), solver);
   return { ...next, blown: [...over, ...next.blown] };
 }
+
+/** The reading if no LED could die, with the dead ones whole again. */
+export const unharmed = (board: Board): Reading | null =>
+  solve(circuit({ ...board, placed: board.placed.map(p => (p.part.kind === 'led' && isBlown(p.part) ? { ...p, part: { ...p.part, fault: undefined } } : p)) }));
 
 function circuit(board: Board): SimPart[] {
   return board.placed.map(({ part, a, b }): SimPart => {
