@@ -1,10 +1,10 @@
 // The living room as a scene: dark until things are mended, then lit by what works. The stage draws it.
-import { AdditiveBlending, DirectionalLight, DoubleSide, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLight, Raycaster, Scene, SphereGeometry, SpotLight, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, CylinderGeometry, DirectionalLight, DoubleSide, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLight, Raycaster, Scene, SphereGeometry, SpotLight, Vector2, Vector3 } from 'three';
 import type { ThingId } from '../gadgets/house';
 import { aim, onScreen, type Look, type Rect, type View } from './camera';
 import { buildRoom, WINDOW } from './furniture';
 import { glowSprite } from './models';
-import { canvasTexture, rod } from './paint';
+import { canvasTexture } from './paint';
 
 export interface RoomState { on: ThingId[]; next: ThingId | null }
 export interface RoomView {
@@ -58,7 +58,7 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
   beam.shadow.bias = -0.002;
   beam.shadow.radius = 3;
   beam.shadow.camera.near = 0.1;
-  const haze = new Mesh(rod(Math.tan(BEAM * 0.8) * REACHES, 0.13, REACHES, 40).translate(0, REACHES / 2, 0), new MeshBasicMaterial({
+  const haze = new Mesh(new CylinderGeometry(Math.tan(BEAM * 0.8) * REACHES, 0.13, REACHES, 40, 1, true).translate(0, REACHES / 2, 0), new MeshBasicMaterial({
     color: '#cfe3ff', transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
     map: canvasTexture(4, 64, g => { const fade = g.createLinearGradient(0, 0, 0, 64); fade.addColorStop(0, '#000'); fade.addColorStop(1, '#fff'); g.fillStyle = fade; g.fillRect(0, 0, 4, 64); }),
   }));

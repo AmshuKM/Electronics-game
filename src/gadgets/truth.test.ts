@@ -66,7 +66,7 @@ test('the repair instructions fit what is on the mat', () => {
   const lifted = run(blamed, lift('old-wire'), press);
   expect(lifted.stepId).toBe('mend'); expect(body(lifted)).toContain('tap B and C');
   expect(run(lifted, { type: 'stuck' }, { type: 'stuck' }).say).toContain('tap B, then C');
-  expect(body(play(lifted, lift('bulb')))).toContain('The bulb is off the mat as well');
+  expect(body(play(lifted, lift('bulb')))).toContain('The bulb is off the mat. Put it back');
 });
 
 test('before the lamp is lit, the card follows the mat', () => {

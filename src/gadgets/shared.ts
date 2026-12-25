@@ -38,9 +38,24 @@ export function fuseWords({ board }: Game): Words | null {
     : { title, body: 'The fuse has popped, so nothing can light until you press it.', hint: 'Tap Press the fuse.' };
 }
 
+const STILL_LIGHTS = 'Something here lights even with the switch off.';
+/** Whether one part takes the push past the switch: lift it off, and the light goes out with the switch. */
+export function wayRound(board: Board, glows: (board: Board) => boolean): boolean {
+  const off = withSwitches(board, false), plain = off.placed.filter(p => p.part.kind === 'wire' || p.part.kind === 'resistor'); // a light or a battery is a loop of its own
+  const joined = ({ a, b }: Placed, by: Placed[]) => {
+    const found = new Set([a]);
+    for (let before = 0; before !== found.size;) { before = found.size; for (const p of by) if (found.has(p.a) || found.has(p.b)) found.add(p.a).add(p.b); }
+    return found.has(b);
+  };
+  return off.placed.some(s => s.part.kind === 'switch' && joined(s, plain) && plain.some(p => !joined(s, plain.filter(q => q !== p)) && !glows(lift(off, p.part.id))));
+}
+
 /** Light that the switch doesn't control. */
 export function switchWords({ board }: Game, glows: (board: Board) => boolean): Omit<Words, 'title'> | null {
   if (!glows(withSwitches(board, false))) return null;
+  if (!wayRound(board, glows) && board.placed.some(p => p.part.kind === 'switch')) {
+    return { body: `${STILL_LIGHTS} The switch has to sit in the loop, between the battery and the light.`, hint: 'Follow the push from the battery to the light, and put the switch in its way. Or press Reset.' };
+  }
   return board.placed.some(p => p.part.kind === 'switch')
     ? { body: "The push has found a way round the switch, so it can't turn everything off. Take that way round off the mat.", hint: 'Look for what joins one side of the switch to the other, and lift it off.' }
     : { body: "There's a light on, but no switch to turn it off. Put one back where it was.", hint: 'Tap New switch, then tap the two posts where it was.' };
@@ -69,8 +84,8 @@ export function putRight(g: Game, broken: string[], glows: (board: Board) => boo
   if (say.blown && anyBlown(g)) return say.blown;
   const missing = g.gadget.start.filter(s => !broken.includes(s.part.id) && !onMat(g, s.part.id) && !g.board.placed.some(p => p.part.kind === s.part.kind && between(p, s.a, s.b)));
   const hint = 'Press Reset to put everything back where it was.';
-  if (missing.length === 1) return { body: `${sentence(called(missing[0]!.part))} is off the mat as well. Put it back where it was, or press Reset.`, hint };
-  if (missing.length) return { body: `${missing.length} parts are off the mat as well. Put them back where they were, or press Reset.`, hint };
+  if (missing.length === 1) return { body: `${sentence(called(missing[0]!.part))} is off the mat. Put it back where it was, or press Reset.`, hint };
+  if (missing.length) return { body: `${missing.length} parts are off the mat. Put them back where they were, or press Reset.`, hint };
   return say.other;
 }
 
@@ -97,10 +112,10 @@ export const deadMat = (g: Game): string | null =>
 /** Remarks about light that the switch doesn't control, and about working on something while it's lit. */
 export function aboutSwitch(g: Game, action: Action, glows: (board: Board) => boolean, say: { round: string; none: string }): string | null {
   const alwaysOn = (board: Board) => glows(withSwitches(board, false));
-  if (alwaysOn(g.board)) return g.board.placed.some(p => p.part.kind === 'switch') ? say.round : say.none;
+  if (alwaysOn(g.board)) return !g.board.placed.some(p => p.part.kind === 'switch') ? say.none : wayRound(g.board, glows) && glows(g.board) ? say.round : STILL_LIGHTS;
   const was = g.before?.board;
   return ['lift', 'swap', 'turn'].includes(action.type) && was && glows(was) && !alwaysOn(was)
-    ? "That works, but switch off first next time. It's a good habit for any repair." : null;
+    ? "Next time, switch off first. It's a good habit for any repair." : null;
 }
 
 /** What two free leads read. It only explains a reading when the explanation is certain to be true, and otherwise just says the number. */

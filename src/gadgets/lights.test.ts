@@ -134,7 +134,7 @@ test('the repair instructions fit what is on the mat', () => {
   expect(back.stepId).toBe('mend'); expect(body(back)).toContain('tap bulb 6');
   expect(body(play(tested, { type: 'place', part: spare('lamp-bulb'), a, b }))).toContain('tap the lamp bulb');
   expect(body(play(tested, { type: 'place', part: spare('wire'), a, b }))).toContain('lift it off');
-  expect(body(play(tested, lift('b1')))).toContain('Bulb 1 is off the mat as well');
+  expect(body(play(tested, lift('b1')))).toContain('Bulb 1 is off the mat. Put it back');
   expect(run(tested, lift('b1'), { type: 'stuck' }, { type: 'stuck' }).say).toContain('Press Reset');
   const blown = run(tested, { type: 'place', part: spare('wire'), a, b }, bridge('b7'), press);
   expect(blown.event).toBe('blown'); expect(body(blown)).toContain('every blown bulb');
@@ -233,7 +233,7 @@ test('at the mending step, the fuse, a way round the switch and missing parts ha
   // a short that only the switch completes is still there while the switch is off
   const past = run(tested, press, put('wire', ends('switch').b, ends('pack').b), press);
   expect(past.board.fuse).toBe('popped'); expect(body(past)).toContain('Take that away, then press the fuse');
-  expect(body(run(tested, lift('w5')))).toContain('The wire is off the mat as well'); expect(body(run(tested, lift('w5'), lift('switch')))).toContain('2 parts are off the mat as well');
+  expect(body(run(tested, lift('w5')))).toContain('The wire is off the mat. Put it back'); expect(body(run(tested, lift('w5'), lift('switch')))).toContain('2 parts are off the mat. Put them back');
   for (const g of [tested, round, short, run(tested, lift('b1')), run(tested, lift('w5'))]) expect(body(g) + last(g)).not.toContain("won't do it");
 });
 

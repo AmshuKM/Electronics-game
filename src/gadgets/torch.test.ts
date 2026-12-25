@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { meterShows, play, read, readouts, start, stepOf, type Action, type Game } from '../game/game';
-import { canPlace, COLS, isBlown, post, ROWS, settle, withSwitches, type Part } from '../mat/board';
+import { between, canPlace, COLS, isBlown, lift as lift_, post, ROWS, settle, withSwitches, type Board, type Part } from '../mat/board';
 import { torch } from './torch';
 
 const run = (g: Game, ...actions: Action[]) => actions.reduce(play, g);
@@ -16,6 +16,7 @@ const swap = (id: string, by: string): Action => ({ type: 'swap', id, part: spar
 const back = (g: Game, id: string): Action => ({ type: 'place', part: g.aside.find(p => p.id === id)!, a: ends(id).a, b: ends(id).b });
 const testOld = (g: Game, id = 'resistor') => play(g, { type: 'test', part: g.aside.find(p => p.id === id)! });
 const title = (g: Game) => read(stepOf(g).title, g), body = (g: Game) => read(stepOf(g).body, g);
+const first = (g: Game) => play({ ...g, hint: 0 }, { type: 'stuck' }).say;
 const last = (g: Game) => run({ ...g, hint: 0 }, { type: 'stuck' }, { type: 'stuck' }).say;
 const ledId = (g: Game) => g.board.placed.find(p => p.part.kind === 'led')!.part.id;
 const newest = (g: Game) => g.board.placed.at(-1)!.part.id;
@@ -152,8 +153,8 @@ test('the repair card names what is still needed, and nothing else', () => {
   expect(title(good)).toBe('Fit a new LED'); expect(body(good)).toBe("There's a dead LED on the mat. Swap it for a new one from the tray.");
   const lit = run(g, swap(ledId(g), 'led')); expect(body(lit)).toContain('Fit a resistor from the tray'); expect(body(lit)).not.toContain('dead');
   // the old resistor again, or a plain wire
-  expect(body(play(lit, back(g, 'resistor')))).toContain('Nothing there is holding the current back yet. Swap the old resistor');
-  expect(body(play(lit, fill('wire', 'resistor')))).toContain('Nothing there is holding the current back yet. Lift the wire off');
+  expect(body(play(lit, back(g, 'resistor')))).toContain("The old resistor isn't holding any current back. Swap it for one from the tray.");
+  expect(body(play(lit, fill('wire', 'resistor')))).toContain("The wire where the resistor was isn't holding any current back. Lift it off");
   // a resistor that is there, but hasn't been tried
   const ten = play(lit, fill('r10', 'resistor')); expect(body(ten)).toMatch(/^Now switch on and see/); expect(last(ten)).toBe('Tap Switch: off.');
   const died = play(ten, press); expect(body(died)).toContain('Try a different resistor'); expect(body(died)).toContain('dead LED on the mat');
@@ -164,7 +165,7 @@ test('the repair card names what is still needed, and nothing else', () => {
   expect(body(run(good, lift(ledId(good))))).toContain('where the old one was'); expect(body(run(g, lift(ledId(g))))).toContain('Fit a resistor from the tray and a new LED');
   expect(body(run(good, lift(ledId(good)), { type: 'turn', id: 'pack' }))).toContain('where the old one was'); // it can be turned once it's in
   // something else off the mat, a way round the switch, and the fuse
-  expect(body(run(good, lift('w4')))).toContain('The wire is off the mat as well');
+  expect(body(run(good, lift('w4')))).toMatch(/^The wire is off the mat\. Put it back/);
   const round = run(lit, fill('r68', 'resistor'), fill('wire', 'switch')); expect(round.stepId).toBe('mend'); expect(body(round)).toContain('a way round the switch');
   expect(body(run(lit, fill('wire', 'pack')))).toContain('press the fuse');
 });
@@ -226,7 +227,7 @@ test('turning the LED round, in whatever order', () => {
   const back = run(guessed, press, { type: 'turn', id }, press); expect(body(back)).toContain('Turn it back round and it will light again'); expect(last(back)).toContain('Turn round');
   // with nothing to protect it, turning it back would kill it, so the card must not promise a light
   const bare = run(back, press, lift(back.board.placed.find(p => p.part.kind === 'resistor')!.part.id), fill('wire', 'resistor'));
-  expect(bare.stepId).toBe('answer'); expect(body(bare)).not.toContain('will light again'); expect(body(bare)).toContain('holding the current back');
+  expect(bare.stepId).toBe('answer'); expect(body(bare)).not.toContain('will light again'); expect(body(bare)).toContain("isn't holding any current back");
   const dead = run(bare, { type: 'turn', id }, press); expect(dead.event).toBe('blown'); expect(title(dead)).not.toContain('not dead');
 });
 
@@ -236,22 +237,107 @@ test('one of two LEDs turned round still gets its answer', () => {
   expect(g.stepId).toBe('answer'); expect(run(g, press, { type: 'turn', id: newest(pair) }).stepId).toBe('end');
 });
 
+// Found by the stage 3 review. Each one was a card or a hint that could be untrue, or lead nowhere.
+
+/** Has found the fault, and has a new LED in, with nothing where the resistor goes. Switched off. */
+const relit = () => { const g = found(); return run(g, swap(ledId(g), 'led')); };
+/** Whether anything glows with every switch off. */
+const shines = (board: Board) => { const s = settle(withSwitches(board, false)); return s.board.placed.some(p => p.part.kind === 'led' && Math.abs(s.reading?.amps(p.part.id) ?? 0) >= 0.0005); };
+
+test('the first hint belongs to the card it is on', () => {
+  const good = run(found(), fill('r68', 'resistor'));
+  expect(title(good)).toBe('Fit a new LED'); expect(first(good)).toBe('The tray has as many as you need.');
+  expect(first(found())).toBe("The old one's stripes said what it was meant to be.");
+  const ready = run(blamed(), swap('led', 'led')); expect(body(ready)).toContain('Now switch on'); expect(first(ready)).toBe("It can't light while the switch is off.");
+  const wrong = run(ready, { type: 'turn', id: ledId(ready) }); expect(title(wrong)).toBe('Turn the LED round'); expect(first(wrong)).toBe('An LED only lets current through one way.');
+  for (const g of [run(blamed(), swap('led', 'led'), fill('wire', 'pack')), run(good, fill('wire', 'pack'))]) { expect(title(g)).toBe('The fuse has popped'); expect(first(g)).toContain('fuse'); }
+  expect(first(run(good, lift('w4')))).toContain('Follow the push round');
+});
+
+test('the first card fits a mat with no switch, a light that is already on, or a popped fuse', () => {
+  const none = run(start(torch), lift('switch'));
+  expect(none.stepId).toBe('try'); expect(body(none)).toContain('no switch on the mat'); expect(first(none)).toBe("There's one in the tray."); expect(last(none)).toContain('New switch');
+  expect(run(none, fill('switch', 'switch')).stepId).toBe('try'); expect(last(run(none, fill('switch', 'switch')))).toBe('Tap Switch: off.');
+  const on = run(none, fill('wire', 'switch'), swap('resistor', 'r68'), swap('led', 'led'));
+  expect(torch.lit(on.board)).toBe(true); expect(title(on)).toBe("It lights, but there's no switch"); expect(body(on)).not.toContain('Press the switch');
+  expect(title(run(start(torch), fill('wire', 'pack')))).toBe('The fuse has popped');
+  const ready = run(start(torch), swap('resistor', 'r68'), swap('led', 'led')); expect(ready.stepId).toBe('try'); expect(title(ready)).toBe('Did that do it?');
+  // and doing just what the hints say gets there
+  const back = run(on, fill('switch', 'switch')); expect(body(back)).toContain('way round the switch');
+  const loose = back.board.placed.find(p => p.part.kind === 'wire' && between(p, ends('switch').a, ends('switch').b))!.part.id, sw = back.board.placed.find(p => p.part.kind === 'switch')!.part.id;
+  expect(run(back, lift(loose), { type: 'press', id: sw }).stepId).toBe('early');
+});
+
+test('nothing says a push was read across the old LED when nobody read it', () => {
+  const tested = testOld(run(start(torch), press, press, lift('resistor'))), g = run(beside(run(tested, fill('r68', 'resistor'))), press);
+  expect(torch.lit(g.board)).toBe(true); expect(title(g)).toBe("There's the beam");
+  expect(run(beside(run(tested, fill('r68', 'resistor')))).stepId).toBe('power');
+});
+
+test('an LED that is only backwards is never called dead, whatever else lies on the mat', () => {
+  const both = run(beside(run(found(), fill('r68', 'resistor'))), press); expect(torch.fixed(both.board)).toBe(true); // the dead one is still there
+  const asked = choose(choose(both, 'What if the LED goes in backwards?'), 'It dies'), g = run(asked, press, { type: 'turn', id: newest(asked) }, press);
+  expect(g.stepId).toBe('answer'); expect(title(g)).toBe('Dark, but not dead'); expect(body(g)).toContain('will light again');
+  // turned back with far too much resistance, it glows, so it isn't dark
+  const guessed = choose(choose(mended(), 'What if the LED goes in backwards?'), 'It dies'), id = ledId(guessed), r = guessed.board.placed.find(p => p.part.kind === 'resistor')!.part.id;
+  const dark = run(guessed, { type: 'turn', id }, press, swap(r, 'r1000'), press), dim = run(dark, { type: 'turn', id });
+  expect(dark.stepId).toBe('answer'); expect(title(dark)).toBe('Dark, but not dead'); expect(dim.stepId).toBe('answer'); expect(dim.say).toContain('barely'); expect(title(dim)).not.toContain('Dark');
+});
+
+test('a second LED that is backwards beside a working one is not blamed on the resistor', () => {
+  const g = mended(), r = g.board.placed.find(p => p.part.kind === 'resistor')!.part.id;
+  const asked = choose(choose(run(g, press, swap(r, 'r100'), press), 'What if the LED goes in backwards?'), 'It dies');
+  const pair = run(asked, put('wire', post(1, 3), post(1, 4)), put('wire', post(2, 3), post(2, 4)), put('led', post(2, 4), post(1, 4)));
+  expect(torch.lit(pair.board)).toBe(true); expect(pair.stepId).toBe('answer'); expect(body(pair)).toContain('Lift it off'); expect(body(pair)).not.toContain('resistor');
+  expect(play(pair, lift(newest(pair))).stepId).toBe('end');
+});
+
+test('a way round the switch is only claimed when there is one', () => {
+  // a second light of its own, fed from before the switch
+  const own = run(mended(), put('r68', post(1, 1), post(1, 2)), put('led', post(1, 2), post(2, 2)));
+  expect(shines(own.board)).toBe(true); expect(own.say).toBe('Something here lights even with the switch off.');
+  const early = run(found(), put('r68', post(1, 1), post(1, 2)), put('led', post(1, 2), post(2, 2)));
+  expect(early.stepId).toBe('mend'); expect(body(early)).toContain('lights even with the switch off'); expect(body(early) + last(early)).not.toMatch(/way round|joins one side/);
+  // the switch lying across the LED, so pressing it puts the light out
+  const g = mended(), across_ = run(g, press, lift('switch'), fill('wire', 'switch'), put('wire', post(1, 3), post(1, 4)), put('wire', post(2, 3), post(2, 4)), put('switch', post(1, 4), post(2, 4)));
+  const out = play(across_, { type: 'press', id: newest(across_) }); expect(out.board.placed.every(p => p.part.kind !== 'led' || Math.abs(out.reading!.amps(p.part.id)) < 0.0005)).toBe(true); expect(out.say).not.toContain('It lights');
+  // a wire past the switch and more besides is still a way round it
+  expect(run(mended(), put('wire', post(1, 1), post(0, 2))).say).toContain('found a way round it');
+});
+
+test('a resistor that has just killed an LED is not worth another', () => {
+  const g = run(relit(), fill('r10', 'resistor'), press);
+  expect(g.event).toBe('blown'); const again = run(g, press, swap(ledId(g), 'led'));
+  expect(body(again)).toMatch(/^An LED died with 10 ohms there\. Try a bigger number\./); expect(last(again)).toBe('Fit the 68 ohm resistor.');
+  expect(body(run(again, swap(again.board.placed.find(p => p.part.kind === 'resistor')!.part.id, 'r1000')))).toMatch(/^Now switch on and see/); // that one hasn't been tried
+});
+
+test('the old resistor is said to hold nothing back, not everything on the mat', () => {
+  const lit = relit(), g = run(lit, back(lit, 'resistor'), lift('w2'), fill('r10', 'w2'));
+  expect(g.stepId).toBe('mend'); expect(body(g)).not.toContain('Nothing there');
+});
+
+test('nothing says "that works" as the light goes out', () => {
+  const g = mended(), out = run(g, { type: 'turn', id: ledId(g) });
+  expect(out.say).toBe("Next time, switch off first. It's a good habit for any repair.");
+});
+
 test('whatever someone does, the card never says something that is not so', () => {
   let seed = 7;
   const pick = <T>(from: readonly T[]) => from[(seed = (seed * 16807) % 2147483647) % from.length]!;
   const posts = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
-  const seen = new Set<string>();
+  const seen = new Set<string>(), home = (id: string) => ends(id);
   const from = [() => start(torch), () => run(start(torch), press, ...across('led')), blamed, () => run(blamed(), swap('led', 'led')), found, () => play(mended(), press), () => run(found(), swap('w3', 'wire'), fill('r68', 'resistor')), () => choose(mended(), 'What if the LED goes in backwards?'), ended];
   for (let game = 0; game < 72; game++) {
     let g = from[game % from.length]!();
     for (let i = 0; i < 40; i++) {
       const placed = g.board.placed.length ? g.board.placed : torch.start, { part } = pick(placed), held = pick([...torch.spares.map(s => s.make()), spare('led'), spare('r68'), ...g.aside]);
-      const same = g.board.placed.filter(p => p.part.kind === held.kind), a = pick(posts), b = pick(posts), home = pick(torch.start), lead = pick(placed);
+      const same = g.board.placed.filter(p => p.part.kind === held.kind), a = pick(posts), b = pick(posts), spot = pick(torch.start), lead = pick(placed);
       const fits = (x: string, y: string) => (canPlace(g.board, held, x, y) === 'ok' ? [{ type: 'place', part: held, a: x, b: y } as const] : []);
       const actions: Action[] = [
         press, press, press, { type: 'reset-fuse' }, { type: 'measure', post: lead.a }, { type: 'measure', post: lead.b }, { type: 'current', id: part.id }, { type: 'test', part: held },
         { type: 'choose', index: pick([0, 1, 2, 3]) }, { type: 'choose', index: pick([0, 1, 2, 3]) },
-        ...(pick([0, 0, 1]) ? [lift(part.id), { type: 'turn', id: part.id } as const] : []), ...fits(a, b), ...fits(home.a, home.b), ...fits(home.a, home.b), ...fits(home.b, home.a),
+        ...(pick([0, 0, 1]) ? [lift(part.id), { type: 'turn', id: part.id } as const] : []), ...fits(a, b), ...fits(spot.a, spot.b), ...fits(spot.a, spot.b), ...fits(spot.b, spot.a),
         ...(same.length ? [{ type: 'swap', id: pick(same).part.id, part: held } as const] : []),
       ];
       const action = pick(actions);
@@ -263,7 +349,21 @@ test('whatever someone does, the card never says something that is not so', () =
       const amps = (id: string) => Math.abs(g.reading!.amps(id));
       expect(told).not.toMatch(/NaN|undefined|null|-0\b|lED/);
       if (/dead LED on the mat/.test(words)) expect(leds.some(p => isBlown(p.part)), told).toBe(true);
-      if (/is the wrong way round/.test(words)) expect(leds.length, told).toBeGreaterThan(0);
+      const good = leds.filter(p => !p.part.fault), glow = leds.filter(p => amps(p.part.id) >= 0.0005), backwards = good.filter(p => (on.reading?.volts(p.a, p.b) ?? 0) < -1);
+      const [T, B, H1, H2] = [title(g), body(g), read(step.hints[0], g), read(step.hints[1], g)];
+      if (/All that push/.test(T)) { expect(g.did.has('traced'), told).toBe(true); expect(glow.length, told).toBe(0); }
+      if (/Dark, but not dead/.test(T)) expect(backwards.length, told).toBeGreaterThan(0);
+      if (/^(It|They) lights?, but/.test(`${T}`) || /^It lights, but/.test(g.say)) expect(glow.length, told).toBeGreaterThan(0);
+      if (/won't light/.test(T)) expect(glow.length, told).toBe(0);
+      if (/way round (the switch|it\b)/.test(`${B} ${g.say}`)) expect(g.board.placed.some(p => ['wire', 'resistor'].includes(p.part.kind) && !shines(lift_(g.board, p.part.id))), told).toBe(true);
+      if (/wrong way round/.test(B)) expect(good.length + +(g.stepId === 'measure'), told).toBeGreaterThan(0);
+      if (/Tap Switch: off/.test(H2)) expect(isOff, told).toBe(true);
+      if (/stripes said/.test(H1)) expect(B, told).toMatch(/resistor/);
+      if (/as many as you need/.test(H1)) expect(B, told).toMatch(/new (LED|one) from the tray/);
+      if (/Try a different resistor/.test(B)) expect(torch.fixed(g.board), told).toBe(false);
+      if (/off the mat as well/.test(B)) throw new Error(told);
+      if (/where the old one was/.test(B)) expect(g.board.placed.some(p => p.part.kind !== 'wire' && between(p, home('led').a, home('led').b)), told).toBe(false);
+      if (/That works/.test(g.say)) throw new Error(told);
       if (/switched on, but dark/.test(words)) { expect(isOn, told).toBe(true); expect(leds.every(p => amps(p.part.id) < 0.0005), told).toBe(true); }
       if (/[Nn]ow switch on|Turn the switch back on/.test(words)) expect(isOff, told).toBe(true);
       if (/(68 ohm|old) resistor is off the mat/.test(words)) expect(g.board.placed.some(p => p.part.id === 'resistor'), told).toBe(false);
@@ -273,7 +373,7 @@ test('whatever someone does, the card never says something that is not so', () =
       if (/barely|holding back too much/.test(words + g.say)) expect(leds.some(p => amps(p.part.id) > 0 && amps(p.part.id) < 0.01), told).toBe(true);
       const flowing = /^(\d+) mA through/.exec(g.say);
       if (flowing && action.type === 'current') expect(Math.round(amps(action.id) * 1000), told).toBe(Number(flowing[1]));
-      if (/still dark/.test(g.say)) expect(isOn, told).toBe(true);
+      if (/still dark/.test(g.say)) { expect(isOn, told).toBe(true); expect(glow.length, told).toBe(0); }
     }
   }
   expect([...seen].sort()).toEqual([...torch.steps.map(s => s.id), 'early'].sort()); // the walk has to reach every card for this to mean anything
