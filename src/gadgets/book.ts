@@ -246,8 +246,8 @@ function longer(g: Game): Card {
   const sum = `This pack holds **${holds} mAh**: ${holds} mA for one hour, or 1 mA for ${holds} hours. This light takes **${whole(m.out)} mA**, so it lasts ${whole(m.hours)} hours. At 45 minutes a night, that's **${showNights(m.nights)}** nights.`;
   const wasted = (m.out > m.led + 5 ? of(board, 'bulb', 'resistor') : []).map(p => ({ p, then: lighting(lift(board, p.part.id)) })).find(({ then }) => !then.harm && then.mA >= m.led - 1 && then.out < m.out - 5);
   if (wasted) {
-    const { p, then } = wasted;
-    return { title, body: `${sum} And ${whole(m.out - then.out)} mA of it goes through ${where(p)}, which makes ${p.part.kind === 'bulb' ? 'little light' : 'none'}.`, nudge: 'Does all of the current go through an LED?', hint: `Lift off ${where(p)}.` };
+    const { p } = wasted;
+    return { title, body: `${sum} And ${whole(Math.abs(g.reading?.amps(p.part.id) ?? 0) * 1000)} mA of it goes through ${where(p)}, which makes ${p.part.kind === 'bulb' ? 'little light' : 'none'}.`, nudge: 'Does all of the current go through an LED?', hint: `Lift off ${where(p)}.` };
   }
   const help = trying(g);
   if (help) return { title, body: sum, ...help };

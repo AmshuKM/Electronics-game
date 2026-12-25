@@ -142,6 +142,10 @@ test('with several switches, the card says what happens with every one of them o
   const g = build(mat(...rails(1000, [68, 68]).placed, wire(p(0, 0), p(0, 1)), flick(p(3, 3), p(3, 4)))); expect(title(g)).toBe("The switches can't stop it"); expect(body(g)).toContain('With every switch off, **41 mA** still leaves');
 });
 
+test('current that is wasted is the current that really goes through that part', () => {
+  const g = build(mat(...rails(2000, [47, 47]).placed, wire(p(0, 2), p(0, 3)), ohms(10, p(0, 3), p(1, 3)), wire(p(1, 3), p(2, 2)))), id = of(g, '10 ohm resistor'), mA = Math.round(Math.abs(g.reading!.amps(id)) * 1000);
+  expect(title(g)).toBe('It would run out too soon'); expect(body(g)).toContain(`And ${mA} mA of it goes through the 10 ohm resistor from row 1, column 4 to row 2, column 4, which makes none.`);
+});
 test('an LED waiting on a second switch is not called loose: the switch is what to try', () => {
   const g = build(mat(...rails(1000, [68]).placed, wire(p(0, 1), p(0, 2)), flick(p(0, 2), p(0, 3), false), ohms(68, p(0, 3), p(1, 3)), led(p(1, 3), p(2, 3)), wire(p(2, 3), p(2, 1))));
   expect(title(g)).toBe('Another switch is still off'); expect(body(g)).toContain('**20 mA**'); expect(hint(g)).toBe('Tap Switch: off.'); expect(follow(g).stepId).toBe('works');
