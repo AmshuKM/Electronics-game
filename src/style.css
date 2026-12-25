@@ -129,6 +129,8 @@ h2 { margin: 0 0 8px; font: 31px/1.04 var(--letters); outline: none; }
 .part .pill { position: relative; }
 .part .pill::after { content: ''; position: absolute; inset: -10px -2px; } /* 44px to tap */
 .part.switch > .pill:first-child { background: var(--mustard); }
+/* a quiet wire's label can't be seen, so it lies underneath and never takes a tap meant for a post or another label */
+.part.wire:not(.match, .told, .spanned, :focus-within, :has(> .tools:not([hidden]))) { z-index: -1; }
 /* wires stay quiet until they matter, so three of them don't clutter the mat */
 .part.wire:not(.match, .told, .spanned, :hover, :focus-within) > .pill:first-child { opacity: 0; }
 .part.match > .pill:first-child { box-shadow: 0 0 0 4px var(--mustard); }
