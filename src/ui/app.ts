@@ -11,6 +11,7 @@ import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
 import { createPanel } from './panel';
 import type { createSound } from './sound';
 import { createTags, createThings } from './tags';
+import { createZoom } from './zoom';
 
 export interface App {
   click(x: number, y: number): void;
@@ -107,6 +108,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   }
   function move(to: 'room' | 'mat', by?: ThingId) {
     flipped = false;
+    zooming.reset();
     hands = emptyHands; // an original part that was in hand is also in the tray, so nothing is lost
     said = null;
     warning = '';
@@ -141,6 +143,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   }
   function flip() {
     flipped = !flipped;
+    zooming.reset();
     show();
   }
   function setSound(on: boolean) {
@@ -149,7 +152,12 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
     show();
   }
 
-  const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle, flip }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
+  const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle, flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
+  const zooming = createZoom({
+    box: () => (!open || stage.moving ? null : flipped ? panel.back() : stage.mat.box()),
+    free: panel.free,
+    show(zoom) { stage.mat.zoom(zoom); panel.showZoom(zoom); },
+  });
   const isOn = (id: ThingId) => !!save.gadgets[id]?.on;
   function show() {
     if (open) {
