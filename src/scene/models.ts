@@ -33,6 +33,7 @@ export function modelFor(part: Part, wire: WireShape): Model {
     case 'wire': return wireModel(wire);
     case 'resistor': return resistor(part.ohms, part.fault === 'bridged');
     case 'led': return led(isBlown(part));
+    case 'motor': case 'trimmer': case 'gauge': return resistor(10, false); // a stand-in
   }
 }
 

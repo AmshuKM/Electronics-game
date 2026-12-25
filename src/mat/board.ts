@@ -5,6 +5,7 @@ export type { PostId, Reading };
 export const ROWS = 4, COLS = 5, FUSE_AMPS = 2;
 export const BLOWS_AT = 1.5; // times the voltage a bulb is made for
 export const LED_LIMIT = 0.03; // amps
+export const TRIMMER_MOST = 5000, GAUGE_OHMS = 1e6;
 export const post = (row: number, col: number): PostId => `r${row}c${col}`;
 
 /** open: nothing gets through. bridged: current goes straight past it. */
@@ -14,7 +15,10 @@ export type Part = { id: string; name: string; fault?: 'open' | 'bridged' } & (
   | { kind: 'switch'; on: boolean }
   | { kind: 'bulb'; ohms: number; volts: number } // volts is what it's made for
   | { kind: 'resistor'; ohms: number }
-  | { kind: 'led' }); // current can only go from its a post to its b post
+  | { kind: 'led' } // current can only go from its a post to its b post
+  | { kind: 'motor'; ohms: number } // current from a to b turns it forwards
+  | { kind: 'trimmer'; ohms: number } // as it's turned now, 0 to TRIMMER_MOST
+  | { kind: 'gauge' }); // a is its plus side
 export interface Placed { part: Part; a: PostId; b: PostId }
 export interface Board { placed: Placed[]; fuse: 'ok' | 'popped' }
 export type Fit = 'ok' | 'same-post' | 'too-far' | 'taken';
@@ -43,12 +47,18 @@ export const turn = (board: Board, id: string): Board => change(board, id, p => 
 export const swap = (board: Board, id: string, part: Part): Board => change(board, id, p => ({ ...p, part }));
 export const press = (board: Board, id: string): Board =>
   change(board, id, p => (p.part.kind === 'switch' ? { ...p, part: { ...p.part, on: !p.part.on } } : p));
+/** Turns a trimmer, which stops at its ends. Nothing else can be set. */
+export const set = (board: Board, id: string, ohms: number): Board =>
+  change(board, id, p => (p.part.kind === 'trimmer' ? { ...p, part: { ...p.part, ohms: Math.min(TRIMMER_MOST, Math.max(0, ohms)) } } : p));
 export const withSwitches = (board: Board, on: boolean): Board =>
   ({ ...board, placed: board.placed.map(p => (p.part.kind === 'switch' ? { ...p, part: { ...p.part, on } } : p)) });
 export const resetFuse = (board: Board): Board => ({ ...board, fuse: 'ok' });
 
 const change = (board: Board, id: string, fn: (p: Placed) => Placed): Board =>
   ({ ...board, placed: board.placed.map(p => (p.part.id === id ? fn(p) : p)) });
+
+/** How many cells a pack holds. One that isn't a whole number of 1.5 V cells is a tired pack of four. */
+export const cellsIn = (volts: number): number => (volts % 1.5 === 0 ? volts / 1.5 : 4);
 
 /** Whether current crosses the part from its a post to its b post. Inside a pack it runs from minus to plus. */
 export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== (part.kind === 'pack');
@@ -81,7 +91,9 @@ function circuit(board: Board): SimPart[] {
       case 'pack': return board.fuse === 'ok' ? { ...at, kind: 'pack', volts: part.volts } : { ...at, kind: 'open' };
       case 'wire': return { ...at, kind: 'resistance', ohms: WIRE_OHMS };
       case 'switch': return part.on ? { ...at, kind: 'resistance', ohms: WIRE_OHMS } : { ...at, kind: 'open' };
-      case 'bulb': case 'resistor': return { ...at, kind: 'resistance', ohms: part.ohms };
+      case 'bulb': case 'resistor': case 'motor': return { ...at, kind: 'resistance', ohms: part.ohms };
+      case 'trimmer': return { ...at, kind: 'resistance', ohms: Math.max(WIRE_OHMS, part.ohms) }; // 0 ohms couldn't be solved
+      case 'gauge': return { ...at, kind: 'resistance', ohms: GAUGE_OHMS };
       case 'led': return { ...at, kind: 'led' };
     }
   });

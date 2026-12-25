@@ -29,6 +29,7 @@ function called(p: Placed): string {
     case 'bulb': return `${`Bulb ${numberOf(p)}`.trim()}${isBlown(p.part) ? ', blown' : ''}`;
     case 'resistor': return `${p.part.ohms} ohm resistor`;
     case 'led': return `LED${isBlown(p.part) ? ', dead' : ''}, plus side first`;
+    case 'motor': case 'trimmer': case 'gauge': return p.part.name;
   }
 }
 
@@ -47,6 +48,7 @@ function symbol(p: Placed, board: Board): string {
       const goesRound = gcd(Math.abs(ar - br), Math.abs(ac - bc)) > 1 || board.placed.some(q => q.part.kind !== 'wire' && [q.a, q.b].sort().join() === [p.a, p.b].sort().join());
       return path(goesRound ? line([ax, ay], to(-long / 2 + 16, beside(-30)), to(long / 2 - 16, beside(-30)), [bx, by]) : line([ax, ay], [bx, by]));
     }
+    case 'motor': case 'trimmer': case 'gauge': return legs(22);
     case 'resistor': return legs(22) + path(`${line(to(-22, -9), to(22, -9), to(22, 9), to(-22, 9))}Z`, 'box') + text(`${p.part.ohms} \u03a9`, 0, beside(upright ? 54 : 32));
     case 'led': { // an arrow the way current can go, up against a bar. Two smaller ones are the light coming out
       const light = [-8, 6].map(k => path(line(to(k, beside(20)), to(k + 10, beside(36))) + line(to(k + 9.5, beside(28)), to(k + 10, beside(36)), to(k + 3, beside(32))), 'light'));

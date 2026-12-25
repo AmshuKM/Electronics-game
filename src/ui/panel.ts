@@ -207,6 +207,7 @@ function icon(part: Part): SVGElement {
     // the longer leg is its plus side
     led: `<g ${ink}><path d="M25 32v19M37 32v11" fill="none" stroke="#9aa3a6" stroke-width="3"/><path d="M19 27V17q0-13 12-13t12 13v10z" fill="#e9f6fb"/><path d="M15 27h31v6H19q-4 0-4-6z" fill="#cfe3ea"/><path d="M27 27v-7l4 3 4-3v7" fill="none" stroke-width="1.8"/></g>`,
     switch: `<g ${ink}><path d="M7 27q0-5 5-5h38q5 0 5 5v14q0 5-5 5H12q-5 0-5-5z" fill="#f0dcb4"/><path d="M18 17l25-6q4-1 4 3v14H18z" fill="#d63f2b"/></g>`,
+    motor: '', trimmer: '', gauge: '',
   }[part.kind];
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 62 54');

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { canPlace, crossesFromA, lift, place, post, press, resetFuse, settle, swap, turn, withSwitches, type Board, type Part } from './board';
+import { canPlace, cellsIn, crossesFromA, lift, place, post, press, resetFuse, set, settle, swap, turn, withSwitches, type Board, type Part } from './board';
 
 const empty: Board = { placed: [], fuse: 'ok' };
 const pack: Part = { id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 };
@@ -113,4 +113,31 @@ test('too much current kills an LED, whatever let it through', () => {
 test('a reversed LED is dark and unharmed, even with nothing to protect it', () => {
   const s = settle(turn(torch(wire('r')), 'led'));
   expect(s.blown).toEqual([]); expect(s.reading!.amps('pack')).toBeCloseTo(0, 6);
+});
+
+/** A battery's push shared out by two resistors and a trimmer, with a gauge on the point between them. */
+const divider = (ohms: number): Board => ([
+  [{ id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 }, post(0, 0), post(1, 0)],
+  [{ id: 'upper', name: '10,000 ohm resistor', kind: 'resistor', ohms: 10_000 }, post(0, 0), post(0, 1)],
+  [{ id: 'lower', name: '6800 ohm resistor', kind: 'resistor', ohms: 6800 }, post(0, 1), post(0, 2)],
+  [{ id: 'trimmer', name: 'Trimmer', kind: 'trimmer', ohms }, post(0, 2), post(1, 2)],
+  [{ id: 'gauge', name: 'Gauge', kind: 'gauge' }, post(0, 1), post(1, 1)],
+  [wire('g'), post(1, 1), post(1, 0)], [wire('home'), post(1, 2), post(1, 1)],
+] as [Part, string, string][]).reduce((b, [part, a, z]) => place(b, part, a, z), empty);
+
+test('a trimmer works all the way from one end to the other', () => {
+  const volts = [0, 3300, 5000].map(ohms => settle(divider(ohms)).reading!.volts(post(0, 1), post(1, 1)));
+  [2.4, 3.0, 3.2].forEach((v, i) => expect(Math.abs(volts[i]! - v)).toBeLessThan(0.05));
+});
+test('a trimmer stops at its ends, and nothing else can be turned', () => {
+  const ohms = (b: Board, id = 'trimmer') => { const { part } = b.placed.find(p => p.part.id === id)!; return 'ohms' in part && part.ohms; };
+  expect([9000, -5, 1200].map(n => ohms(set(divider(0), 'trimmer', n)))).toEqual([5000, 0, 1200]);
+  expect(ohms(set(divider(0), 'upper', 5), 'upper')).toBe(10_000);
+});
+test('a motor takes its share, and a gauge takes almost nothing', () => {
+  const b = place(divider(3300), { id: 'motor', name: 'Motor', kind: 'motor', ohms: 30 }, post(1, 0), post(2, 0)), { reading } = settle(place(b, wire('up'), post(2, 0), post(0, 0)));
+  expect(Math.round(Math.abs(reading!.amps('motor')) * 1000)).toBe(199); expect(reading!.amps('gauge')).toBeLessThan(0.00001);
+});
+test('a tired pack has as many cells as a fresh one', () => {
+  expect([6, 4.5, 3, 4.4].map(cellsIn)).toEqual([4, 3, 2, 4]);
 });
