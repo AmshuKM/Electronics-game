@@ -12,6 +12,8 @@
 
 **Where this stops.** Not started here: accounts, other rooms.
 
+**Built on 26 December 2026.** Some cards, hints, bars and reasons were reworded while building, wherever a wider search found a mat they weren't true of. The words in `src/` are the final ones.
+
 **How the numbers and words were checked.** A throwaway copy outside the repository held the judging, cards, hints, bars, labels and page. That copy isn't something to look for or copy from. The test code written out in Tasks 1, 3 and 7 was taken from this page and run there, and it passed. The rules in Tasks 2 and 4 were tried there too. So were the cards: about 35,000 random states turned up one card that didn't belong, now ruled out, and nothing else untrue. From 2,400 mats, 1,444 of them one change away from a design that passes, doing what the second hint says always ended in a pass. Labels, bars and the book were looked at in Chrome at three sizes, and the page was printed to A4 and US Letter files. Not run: the tests that are only named, and anything on a real phone or a real printer.
 
 ## What the design says that doesn't quite hold
