@@ -139,3 +139,21 @@ test('a long number beside an upright part starts clear of it', () => {
   expect(starts(spareOf('r10000'))).toBeGreaterThan(10); expect(the(document.querySelector<SVGElement>('[data-id]')!.dataset.id!).textContent).toBe('10,000 \u03a9');
   expect(starts(spareOf('r680'))).toBeGreaterThan(10); expect(starts(spareOf('trimmer'))).toBeGreaterThan(18);
 });
+
+test('an LED with a number shows it, clear of its arrows, and one without shows none', () => {
+  const numbered = (name: string) => { alone({ id: 'led', name, kind: 'led' }, post(0, 0), post(1, 0)); return [the('led').querySelector('text')?.textContent, document.querySelector('desc')!.textContent]; };
+  expect(numbered('LED 2')).toEqual(['2', 'LED 2, plus side first, from row 1, column 1 to row 2, column 1, no current.']); expect(numbered('LED')[0]).toBeUndefined();
+});
+test('nothing written on the back runs off its edge, even beside a part in the last column', () => {
+  const widest = (part: Part, b = post(1, 4)) => { const svg = alone(part, post(0, 4), b), [x, , w] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number]; return [...svg.querySelectorAll('text')].every(t => Number(t.getAttribute('x')) + t.textContent!.length * 7 <= x + w); };
+  expect(widest({ id: 'r', name: '1000 ohm resistor', kind: 'resistor', ohms: 1000 })).toBe(true); expect(widest({ id: 'led', name: 'LED 4', kind: 'led' })).toBe(true); expect(widest({ id: 'p', name: 'Small pack', kind: 'pack', volts: 4.5 })).toBe(true);
+  draw(run()); expect(document.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 520 390'); // the other gadgets' backs stay as they were
+});
+test("an LED's number stays clear of a battery's volts in the column beside it", () => {
+  alone({ id: 'pack', name: 'Small pack', kind: 'pack', volts: 4.5 }, post(1, 0), post(2, 0), { part: { id: 'led', name: 'LED 1', kind: 'led' }, a: post(1, 1), b: post(2, 1) });
+  const x = (id: string, words: string) => Number([...the(id).querySelectorAll('text')].find(t => t.textContent === words)!.getAttribute('x')); expect(Math.abs(x('led', '1') - x('pack', '4.5 V'))).toBeGreaterThan(40);
+});
+test('two drawings on one page can have names of their own', () => {
+  document.body.innerHTML = schematic({ placed: [], fuse: 'ok' }, null) + schematic({ placed: [], fuse: 'ok' }, null, 'build');
+  const ids = [...document.querySelectorAll('[id]')].map(e => e.id); expect(new Set(ids).size).toBe(4); expect(document.querySelectorAll('svg')[1]!.getAttribute('aria-labelledby')).toBe('build-title build-words');
+});

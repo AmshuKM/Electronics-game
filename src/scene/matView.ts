@@ -120,7 +120,7 @@ export function createMatView(calm: boolean): MatView & View {
       const crowded = part.kind === 'wire' && game.board.placed.some(p => p.part.kind !== 'wire' && [p.a, p.b].sort().join() === [a, b].sort().join());
       const snapped = part.kind === 'wire' && !!part.fault && game.did.has('blamed'), blown = isBlown(part);
       const cracked = part.kind === 'resistor' && part.fault === 'open' && game.did.has(`tested:${id}`); // it looks like any other until then
-      const key = JSON.stringify([part.kind, part.kind === 'pack' ? part.volts : part.kind === 'resistor' ? part.ohms : 0, part.kind === 'resistor' && !!part.fault, a, b, crowded, snapped, blown, cracked]);
+      const key = JSON.stringify([part.kind, part.kind === 'pack' ? [part.volts, part.mah] : part.kind === 'resistor' ? part.ohms : 0, part.kind === 'resistor' && !!part.fault, a, b, crowded, snapped, blown, cracked]);
       seen.add(id);
       let s = shown.get(id);
       if (s?.key !== key) {

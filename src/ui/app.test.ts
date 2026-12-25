@@ -460,3 +460,33 @@ test('the book light is never called broken, or mended', () => {
   expect(nameOf(find('Book light')!)).toBe('Book light, not made yet'); three(); hit('Switch: off', 'Back to the room');
   expect(nameOf(find('Book light')!)).toBe('Book light, made and on'); expect(nameOf(find('Reading lamp')!)).toBe('Reading lamp, broken, best to mend next'); hit('Book light', 'Turn it off'); expect(nameOf(find('Book light')!)).toBe('Book light, made and off');
 });
+
+const bar = (id: string) => $('bars').querySelector<HTMLButtonElement>(`[data-bar="${id}"]`)!;
+
+test('the bars are on the book light and nowhere else, and pressing one says it in full', () => {
+  hit('Torch', 'Open it'); expect($('bars').hidden).toBe(true); hit('Back to the room'); expect($('bars').hidden).toBe(true);
+  three(); expect($('bars').hidden).toBe(false); expect(bar('light').textContent).toContain('off');
+  hit('Switch: off'); expect(bar('light').className).toContain('pass'); expect(bar('light').textContent).toContain('43');
+  bar('light').click(); expect(message()).toBe('Light on the page: 43 milliamps. It needs 40.'); expect(nameOf(bar('light'))).toBe('Light on the page: 43 milliamps. It needs 40.');
+});
+test('bars that change are read out, and ones that stay as they were are not', () => {
+  three(); expect($('told').textContent).toBe(''); // the last part changed none of them
+  hit('Switch: off'); expect($('told').textContent).toBe('Light on the page: 43 milliamps. It needs 40. Nights it lasts: 31. It needs 30. Nothing cooking: the hottest LED gets 14 milliamps, and 30 is the most.');
+  hit('Zoom in'); hit('Back to the room', 'Book light', 'Open it again'); expect($('told').textContent).toBe(''); // opening it isn't a change
+});
+test('"Clear" empties the mat, and "Undo" brings every part back', () => {
+  hit('Open the reading lamp'); expect($('again').textContent).toBe('Reset'); hit('Back to the room');
+  three(); const parts = () => document.querySelectorAll('#tags .part').length, was = parts(); expect($('again').textContent).toBe('Clear'); expect(find('Undo')).toBeUndefined();
+  hit('Clear'); expect(parts()).toBe(0); expect(title()).toBe('An empty mat'); expect(saved().gadgets.book!.placed).toEqual([]);
+  hit('Undo'); expect(parts()).toBe(was); expect(title()).toBe('Switch it on and see'); expect(find('Undo')).toBeUndefined(); expect(document.activeElement).toBe($('title')); expect(saved().gadgets.book!.placed).toHaveLength(was);
+});
+test('lifting the only part off offers no Undo, since it is still in hand', () => {
+  hit('Book light', 'Open it'); lay('led', [0, 0], [0, 1]); hit('LED 1', 'Lift off LED 1'); expect(find('Undo')).toBeUndefined(); expect($('held').textContent).toContain('LED 1');
+});
+test('the banner says how to put down what is in hand', () => {
+  hit('Book light', 'Open it'); const held = (id: string) => { tile(id).click(); return $('held').textContent; };
+  expect(held('small')).toBe('Small pack: tap two posts next to each other, plus side first'); expect(held('switch')).toBe('Switch: tap two posts next to each other'); expect(held('wire')).toBe('Wire: tap any two posts');
+  lay('led', [0, 0], [0, 1]); expect(held('led')).toBe('LED: tap two posts next to each other, plus side first, or tap a part to swap');
+  lay('small', [1, 0], [2, 0]); expect(held('big')).toBe('Bigger pack: tap the pack on the mat to swap them'); hit('Post, row 1, column 4'); expect(message()).toContain('One set of batteries at a time'); expect($('holding').hidden).toBe(false);
+  hit('Small pack, from'); expect(find('Bigger pack, from')).toBeDefined();
+});

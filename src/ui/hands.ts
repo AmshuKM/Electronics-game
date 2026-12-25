@@ -1,5 +1,5 @@
 // What a tap means, given what's in hand. Labels and the 3D mat both go through here.
-import type { Action, Game } from '../game/game';
+import { ONE_PACK, tooMany, type Action, type Game } from '../game/game';
 import { canPlace, type Part, type PostId } from '../mat/board';
 
 export interface Hands { holding: Part | null; first: PostId | null; selected: string | null }
@@ -14,6 +14,7 @@ const act = (action: Action): Tap => ({ hands: emptyHands, action, say: null });
 export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
   const { holding, first } = hands;
   if (!holding) return act({ type: 'measure', post: at });
+  if (tooMany(game, holding)) return only({ ...hands, first: null }, ONE_PACK);
   if (first === null) return only({ ...hands, first: at });
   switch (canPlace(game.board, holding, first, at)) {
     case 'ok': return act({ type: 'place', part: holding, a: first, b: at });

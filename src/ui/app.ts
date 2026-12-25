@@ -7,6 +7,7 @@ import type { openStore } from '../save/store';
 import type { Rect } from '../scene/camera';
 import type { Spot } from '../scene/matView';
 import type { Stage } from '../scene/stage';
+import { createBars } from './bars';
 import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
 import { createPanel } from './panel';
 import type { createSound } from './sound';
@@ -154,7 +155,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   }
 
   const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle, flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
-  const zooming = createZoom({
+  const bars = createBars(tell), zooming = createZoom({
     box: () => (!open || stage.moving ? null : flipped ? panel.back() : stage.mat.box()),
     free: panel.free,
     show(zoom) { stage.mat.zoom(zoom); panel.showZoom(zoom); },
@@ -174,6 +175,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
       panel.showMat(open.game, hands, [said ?? open.game.say, warning].filter(Boolean).join(' '), flipped);
       showCircuit(open.game);
     } else panel.showRoom(roomCard(save, picked), warning);
+    bars.show(open?.game ?? null);
     const next = suggested(save), ids = THINGS.map(t => t.id);
     stage.room.show({ on: ids.filter(isOn), next, ...(save.gadgets.book?.fixed && { made: true as const }) });
     things.show(save, next, picked);

@@ -74,7 +74,7 @@ const FUSE_AGAIN = "It popped again. Whatever lets the push straight round is st
 const BLEW = 'That was too much push for a bulb, and it blew. Find out what let so much through, then take a new one from the tray.';
 const DIED = (many: number) => (many > 1 ? `${many} LEDs died in a flash. Each can take 30 mA, and more than that went through them.` : 'The LED died in a flash. It can take 30 mA, and more than that went through it.');
 const NO_ROOM = "There isn't room for that yet. Clear the posts it needs first.";
-const ONE_PACK = 'One set of batteries at a time. Tap the pack on the mat to swap them.';
+export const ONE_PACK = 'One set of batteries at a time. Tap the pack on the mat to swap them.';
 const HANGING = "That's already on the mat.";
 const NOT_OHMS = 'Measure a battery in volts, not ohms.';
 const UNSOLVED = "The mat can't work this circuit out, so it's gone quiet. Undo your last change and try another way.";

@@ -10,14 +10,15 @@ const round = (n: number) => Math.round(n * 10) / 10;
 const path = (d: string, className = '') => `<path${className && ` class="${className}"`} d="${d}"/>`;
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
-/** Built only from numbers, fixed words and part ids, which the saved record checks. */
-export function schematic(board: Board, reading: Reading | null): string {
+/** Built only from numbers, fixed words and part ids, which the saved record checks. id keeps two drawings on one page apart. */
+export function schematic(board: Board, reading: Reading | null, id = 'schematic'): string {
   const amps = (p: Placed) => Math.abs(reading?.amps(p.part.id) ?? 0), live = (p: Placed) => amps(p) >= TRICKLE;
   const parts = board.placed.map(p => `<g data-id="${p.part.id}" class="${[live(p) && 'live', isBlown(p.part) && 'blown'].filter(Boolean).join(' ')}">${symbol(p, board)}</g>`);
   const dots = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS))
     .filter(p => board.placed.filter(({ a, b }) => a === p || b === p).length >= 3).map(p => { const [x, y] = at(p); return `<circle class="dot" cx="${x}" cy="${y}" r="6"/>`; });
   const words = board.placed.map(p => `${called(p)}, from ${place(p.a)} to ${place(p.b)}, ${!live(p) ? 'no current' : amps(p) < FLOWING ? 'a trickle of current' : 'current flowing'}.`);
-  return `<svg viewBox="0 0 520 390" role="img" aria-labelledby="schematic-title schematic-words"><title id="schematic-title">The same circuit in symbols</title><desc id="schematic-words">${words.join(' ')}</desc>${parts.join('')}${dots.join('')}</svg>`;
+  const edge = board.placed.some(p => ['resistor', 'pack', 'trimmer'].includes(p.part.kind) && [p.a, p.b].every(at => rowCol(at)[1] === COLS - 1)); // what's written beside one of these would run off
+  return `<svg viewBox="${edge ? '0 -22 580 435' : '0 0 520 390'}" role="img" aria-labelledby="${id}-title ${id}-words"><title id="${id}-title">The same circuit in symbols</title><desc id="${id}-words">${words.join(' ')}</desc>${parts.join('')}${dots.join('')}</svg>`;
 }
 
 const place = (p: PostId) => { const [r, c] = rowCol(p); return `row ${r + 1}, column ${c + 1}`; };
@@ -29,7 +30,7 @@ function called(p: Placed): string {
     case 'switch': return `Switch, ${p.part.on ? 'closed' : 'open'}`;
     case 'bulb': return `${`Bulb ${numberOf(p)}`.trim()}${isBlown(p.part) ? ', blown' : ''}`;
     case 'resistor': return `${showOhms(p.part.ohms)} ohm resistor`;
-    case 'led': return `LED${isBlown(p.part) ? ', dead' : ''}, plus side first`;
+    case 'led': return `${`LED ${numberOf(p)}`.trim()}${isBlown(p.part) ? ', dead' : ''}, plus side first`;
     case 'motor': return 'Motor';
     case 'trimmer': return `Trimmer, 0 to ${TRIMMER_MOST} ohms`;
     case 'gauge': return 'Gauge, plus side first';
@@ -65,7 +66,7 @@ function symbol(p: Placed, board: Board): string {
     case 'led': { // an arrow the way current can go, up against a bar. Two smaller ones are the light coming out
       const light = [-8, 6].map(k => path(line(to(k, beside(20)), to(k + 10, beside(36))) + line(to(k + 9.5, beside(28)), to(k + 10, beside(36)), to(k + 3, beside(32))), 'light'));
       const out = line(to(isBlown(p.part) ? 27 : 14), [bx, by]); // a dead one has a gap
-      return path(line([ax, ay], to(-14)) + out) + path(`${line(to(-14, -15), to(14), to(-14, 15))}Z`, 'arrow') + path(line(to(14, -15), to(14, 15)), 'bar') + light.join('');
+      return path(line([ax, ay], to(-14)) + out) + path(`${line(to(-14, -15), to(14), to(-14, 15))}Z`, 'arrow') + path(line(to(14, -15), to(14, 15)), 'bar') + light.join('') + text(numberOf(p), 0, beside(50));
     }
     case 'pack': return legs(6) + path(line(to(-6, -20), to(-6, 20)), 'plus') + path(line(to(6, -10), to(6, 10)), 'minus') + text('+', -22, beside(-16)) + text(`${p.part.volts} V`, 0, beside(upright ? 54 : 38));
     case 'switch': {

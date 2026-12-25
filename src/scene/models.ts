@@ -4,7 +4,7 @@ import {
   type CanvasTexture, type Curve, type Vector3,
 } from 'three';
 import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
-import { cellsIn, isBlown, type Part } from '../mat/board';
+import { cellsIn, isBlown, isSmallPack, type Part } from '../mat/board';
 import { add, ball, brass, canvasTexture, copper, darkWire, glowTexture, paint, random, redWire, rod, softBox, steel, strokes, through, tube, turned } from './paint';
 
 export const REACH = 1.05; // the distance between neighbouring posts
@@ -35,7 +35,7 @@ const charcoal = () => paint('#26363a', { contrast: 0.03 });
 /** cracked: a resistor that nothing gets through, once the meter has shown it. */
 export function modelFor(part: Part, wire: WireShape, cracked: boolean): Model {
   switch (part.kind) {
-    case 'pack': return pack(part.volts);
+    case 'pack': return pack(part.volts, isSmallPack(part) ? 0.76 : 1);
     case 'switch': return rocker();
     case 'bulb': return bulb(part.volts < 3, isBlown(part));
     case 'wire': return wireModel(wire);
@@ -54,10 +54,12 @@ function lead(group: Group, side: 1 | -1, inner: number, height: number, materia
 }
 const straight = (height: number) => through([-REACH / 2, POST_TOP, 0], [-0.2, height, 0], [0.2, height, 0], [REACH / 2, POST_TOP, 0]);
 
-function pack(volts: number): Model {
-  const group = new Group(), cells = cellsIn(volts), tired = volts !== cells * 1.5;
+function pack(volts: number, size: number): Model {
+  const group = new Group(), body = new Group(), cells = cellsIn(volts), tired = volts !== cells * 1.5;
   const label = tired ? paint('#a08d5c', { contrast: 0.03 }, 0.7) : mustard(), top = tired ? paint('#8f5f50', { contrast: 0.03 }, 0.7) : enamel();
-  add(group, softBox(0.8, 0.2, 1.04, 0.05), charcoal(), 0, 0.1, 0);
+  body.scale.setScalar(size);
+  group.add(body);
+  add(body, softBox(0.8, 0.2, 1.04, 0.05), charcoal(), 0, 0.1, 0);
   for (let i = 0; i < cells; i++) {
     const cell = new Group();
     cell.position.set(0, 0.22, 0.09 + (i - (cells - 1) / 2) * 0.2);
@@ -65,13 +67,13 @@ function pack(volts: number): Model {
     add(cell, rod(0.095, 0.095, 0.62), label);
     add(cell, rod(0.097, 0.097, 0.17), top, 0, 0.225, 0);
     add(cell, rod(0.035, 0.035, 0.06), steel, 0, 0.335, 0);
-    group.add(cell);
+    body.add(cell);
   }
   // plus and minus marks, so colour isn't the only clue
-  for (const flat of [new BoxGeometry(0.13, 0.03, 0.035), new BoxGeometry(0.035, 0.03, 0.13)]) add(group, flat, cream(), -0.28, 0.21, -0.42);
-  add(group, new BoxGeometry(0.035, 0.03, 0.13), cream(), 0.28, 0.21, -0.42);
-  lead(group, -1, 0.38, 0.14);
-  lead(group, 1, 0.38, 0.14, darkWire);
+  for (const flat of [new BoxGeometry(0.13, 0.03, 0.035), new BoxGeometry(0.035, 0.03, 0.13)]) add(body, flat, cream(), -0.28, 0.21, -0.42);
+  add(body, new BoxGeometry(0.035, 0.03, 0.13), cream(), 0.28, 0.21, -0.42);
+  lead(group, -1, 0.38 * size, 0.14);
+  lead(group, 1, 0.38 * size, 0.14, darkWire);
   return { group, path: straight(0.14) };
 }
 

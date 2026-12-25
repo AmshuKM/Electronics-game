@@ -61,6 +61,9 @@ const change = (board: Board, id: string, fn: (p: Placed) => Placed): Board =>
 /** How many cells a pack holds. One that isn't a whole number of 1.5 V cells is a tired pack of four. */
 export const cellsIn = (volts: number): number => (volts % 1.5 === 0 ? volts / 1.5 : 4);
 
+/** The smaller of two packs with as many cells: AAA, not AA. Packs that don't say how much they hold are full size. */
+export const isSmallPack = (part: Part & { kind: 'pack' }): boolean => (part.mah ?? 2000) < 2000;
+
 /** Whether current crosses the part from its a post to its b post. Inside a pack it runs from minus to plus. */
 export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== (part.kind === 'pack');
 

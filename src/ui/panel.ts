@@ -3,8 +3,8 @@ import { gaugeSays } from '../gadgets/gauge';
 import type { RoomCard, ThingId } from '../gadgets/house';
 import { lower } from '../gadgets/shared';
 import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
-import { meterShows, read, readouts, showOhms, stepOf, type Action, type Game } from '../game/game';
-import { cellsIn, TRIMMER_MOST, type Part, type Placed } from '../mat/board';
+import { meterShows, read, readouts, showOhms, stepOf, tooMany, type Action, type Game } from '../game/game';
+import { cellsIn, isSmallPack, TRIMMER_MOST, type Part, type Placed } from '../mat/board';
 import type { Rect } from '../scene/camera';
 import { MOST, type Zoom } from '../scene/zoom';
 import type { Hands } from './hands';
@@ -176,7 +176,9 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       const step = stepOf(g);
       showCard(`${g.gadget.id} ${step.id}`, { heading: read(step.title, g), words: read(step.body, g) }, (step.choices ?? []).map((c, index) => [c.label, () => send({ type: 'choose', index })]));
       tell(say);
-      const wanted = !g.reading ? 'undo' : g.board.fuse === 'popped' ? 'fuse' : '';
+      $('again').textContent = g.gadget.early ? 'Reset' : 'Clear';
+      const emptied = !g.board.placed.length && (g.before?.board.placed.length ?? 0) > 1; // the mat has just been cleared, so let it be brought back
+      const wanted = !g.reading || emptied ? 'undo' : g.board.fuse === 'popped' ? 'fuse' : '';
       if (fixes.dataset.for !== wanted) {
         const hadFocus = fixes.contains(document.activeElement);
         fixes.dataset.for = wanted;
@@ -191,7 +193,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       const from = inHand && tileOf(inHand);
       for (const b of tray.children) if ((b as HTMLElement).dataset.id !== 'meter') b.setAttribute('aria-pressed', String(b === from));
       holding.hidden = !h.holding;
-      if (h.holding) held.textContent = h.first ? `${h.holding.name}: now tap the second post` : `${h.holding.name}: tap two posts, or tap a part to swap`;
+      if (h.holding) held.textContent = `${h.holding.name}: ${h.first ? 'now tap the second post' : placing(g, h.holding)}`;
 
       if (putDown) tileOf(putDown)?.focus();
       $('test').hidden = g.gadget.meter !== 'two leads';
@@ -234,12 +236,20 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   };
 }
 
+/** How to put down what's in hand. The first post gets the plus side of anything that has one. */
+function placing(g: Game, part: Part): string {
+  const { kind } = part;
+  if (tooMany(g, part)) return 'tap the pack on the mat to swap them';
+  const posts = kind === 'wire' ? 'tap any two posts' : `tap two posts next to each other${['pack', 'led', 'gauge'].includes(kind) ? ', plus side first' : ''}`;
+  return posts + (g.board.placed.some(p => p.part.kind === kind) ? ', or tap a part to swap' : '');
+}
+
 const ink = 'stroke="#17302f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
 function icon(part: Part): SVGElement {
   const volts = part.kind === 'pack' ? part.volts : 0, cells = cellsIn(volts), [body, top] = volts === cells * 1.5 ? ['#e9b02e', '#d63f2b'] : ['#a08d5c', '#8f5f50']; // a tired one is duller
   const drawing = {
     wire: `<g fill="none" stroke-linecap="round"><path d="M9 45q-4-34 22-34t20 20-20 14-12-14 14-8" stroke="#17302f" stroke-width="10"/><path d="M9 45q-4-34 22-34t20 20-20 14-12-14 14-8" stroke="#d63f2b" stroke-width="5.4"/></g>`,
-    pack: `<g ${ink}>${Array.from({ length: cells }, (_, i) => {
+    pack: `<g ${ink}${part.kind === 'pack' && isSmallPack(part) ? ' transform="translate(7.75 10.5) scale(.75)"' : ''}>${Array.from({ length: cells }, (_, i) => {
       const x = 31 - cells * 6.5 + i * 13;
       return `<path d="M${x + 4} 4h5v5h-5z" fill="#c9ced0"/><path d="M${x} 9h13v36H${x}z" fill="${body}"/><path d="M${x} 9h13v11H${x}z" fill="${top}"/>`;
     }).join('')}<path d="M${27 - cells * 6.5} 42h${cells * 13 + 8}v8H${27 - cells * 6.5}z" fill="#26363a"/></g>`,
