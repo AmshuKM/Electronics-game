@@ -6,7 +6,7 @@ import { buildRoom, STATION, WINDOW } from './furniture';
 import { glowSprite } from './models';
 import { canvasTexture } from './paint';
 
-export interface RoomState { on: ThingId[]; next: ThingId | null }
+export interface RoomState { on: ThingId[]; next: ThingId | null; made?: true } // next: null once the room is finished. made: the book light has been designed, so it's there to see
 export interface RoomView {
   show(state: RoomState): void;
   /** Where a thing's label goes, in window pixels. */
@@ -23,12 +23,12 @@ const BEAM = 0.62, REACHES = 2.6; // how wide the torch's beam opens, as an angl
 
 // where each label sits, how far a tap reaches, and how big its glow is
 const THINGS: Record<ThingId, { up: number; beside?: [x: number, z: number]; reach: number; glow: number }> = {
-  lamp: { up: 0.22, reach: 0.95, glow: 3.4 }, lights: { up: 1.6, reach: 1.3, glow: 4.6 }, torch: { up: 0.42, reach: 0.42, glow: 1.6 }, train: { up: -0.35, beside: [0.8, -1.4], reach: 0.55, glow: 2 }, // beside the track, clear of the cat
+  lamp: { up: 0.22, reach: 0.95, glow: 3.4 }, lights: { up: 1.6, reach: 1.3, glow: 4.6 }, torch: { up: 0.42, reach: 0.42, glow: 1.6 }, book: { up: -0.8, reach: 0.5, glow: 1.7 }, train: { up: -0.35, beside: [0.8, -1.4], reach: 0.55, glow: 2 }, // beside the track, clear of the cat
 };
 const IDS = Object.keys(THINGS) as ThingId[];
 
 export function createRoomView(calm: boolean): RoomView & View & { towards(thing: ThingId): void; approach(near: number): void } {
-  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), room = buildRoom(), { cat, strand, anchors, train } = room;
+  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), room = buildRoom(), { cat, strand, anchors, train, book, door } = room;
   scene.add(room.group);
 
   const sky = new HemisphereLight('#8fc0d6', '#2b3a3a', 0), fill = new DirectionalLight('#8fb8d8', 0);
@@ -84,8 +84,8 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
     return { id, ball, home: ball.position.clone() };
   });
 
-  let state: RoomState = { on: [], next: null }, near = 0, by: ThingId = 'lamp', time = 0, saved = 0, first = true, changing = true;
-  let lamp = 0, lights = 0, torch = 0, awake = 0, beckon = 0, rolling = 0, lap = STATION, gaze = 0;
+  let state: RoomState = { on: [], next: 'lamp' }, near = 0, by: ThingId = 'lamp', time = 0, saved = 0, first = true, changing = true;
+  let lamp = 0, lights = 0, torch = 0, awake = 0, beckon = 0, rolling = 0, lap = STATION, gaze = 0, reading = 0, ajar = 0;
   const onTrain = targets.find(t => t.id === 'train')!.ball; // a tap can land on the train wherever it is
 
   function tick(dt: number): ReturnType<View['tick']> {
@@ -94,14 +94,16 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
     if (calm ? !changing : !changing && saved < FRAME) return 'still';
     const passed = saved, ease = (speed: number) => (calm || first ? 1 : 1 - Math.exp(-passed * speed)), towards = (now: number, goal: number, speed: number) => (Math.abs(goal - now) < 0.002 ? goal : now + (goal - now) * ease(speed));
     saved = 0;
-    const lampOn = +state.on.includes('lamp'), lightsOn = +state.on.includes('lights'), torchOn = +state.on.includes('torch'), trainOn = +state.on.includes('train'), up = lampOn || trainOn;
+    const lampOn = +state.on.includes('lamp'), lightsOn = +state.on.includes('lights'), torchOn = +state.on.includes('torch'), trainOn = +state.on.includes('train'), bookOn = +state.on.includes('book'), finished = +(state.next === null), up = lampOn || trainOn;
     lamp = towards(lamp, lampOn, lamp < lampOn ? 4 : 9);
     lights = towards(lights, lightsOn, 4);
     torch = towards(torch, torchOn, 12);
     awake = towards(awake, up, 3);
     rolling = towards(rolling, trainOn, rolling < trainOn ? 3 : 12);
     beckon = towards(beckon, state.next ? 1 : 0, 4);
-    const settled = lamp === lampOn && lights === lightsOn && torch === torchOn && awake === up && rolling === trainOn && beckon === +!!state.next;
+    reading = towards(reading, bookOn, 6);
+    ajar = towards(ajar, finished, 2.5);
+    const settled = lamp === lampOn && lights === lightsOn && torch === torchOn && awake === up && rolling === trainOn && beckon === +!!state.next && reading === bookOn && ajar === finished;
     changing = !settled;
     first = false;
 
@@ -124,6 +126,10 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
       halo.material.opacity = shine * 0.75;
       halo.scale.setScalar(0.45 + shine * 0.35);
     });
+
+    book.clip.visible = !!state.made;
+    book.shine(reading);
+    door.open(ajar);
 
     if (calm && trainOn) lap = BY_CAT; else lap = (lap + (calm ? 0 : (rolling * passed) / LAP)) % 1;
     train.place(lap);

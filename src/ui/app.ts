@@ -175,7 +175,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
       showCircuit(open.game);
     } else panel.showRoom(roomCard(save, picked), warning);
     const next = suggested(save), ids = THINGS.map(t => t.id);
-    stage.room.show({ on: ids.filter(isOn), next });
+    stage.room.show({ on: ids.filter(isOn), next, ...(save.gadgets.book?.fixed && { made: true as const }) });
     things.show(save, next, picked);
     panel.showSound(sound.on);
     const warmth = open ? open.game.gadget.warmth(open.game) : Math.min(1, +isOn('lamp') + +isOn('lights') * 0.3);

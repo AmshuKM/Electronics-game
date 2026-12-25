@@ -1,7 +1,7 @@
 // Everything in the living room, built once. What changes later comes back by name; the rest just stands there.
 import {
   BoxGeometry, CircleGeometry, ConeGeometry, DoubleSide, ExtrudeGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Object3D, Path, PlaneGeometry, Shape, TorusGeometry, Vector3, type Sprite,
+  Object3D, Path, PlaneGeometry, Shape, SpotLight, TorusGeometry, Vector3, type Sprite,
 } from 'three';
 import { glowSprite } from './models';
 import { add, ball, brass, canvasTexture, darkWire, paint, random, rod, softBox, steel, strokes, through, tube, turned } from './paint';
@@ -17,9 +17,13 @@ export interface FairyLight { glass: MeshStandardMaterial; halo: Sprite }
 export interface Cat { body: Group; head: Group; tail: Group; open: Group; shut: Group }
 /** Where the torch's light comes from, which way it points, and its glass, which glows. */
 export interface Torch { at: Vector3; from: Vector3; towards: Vector3; glass: MeshStandardMaterial }
+/** The open book on the armchair, and the light that gets clipped to it once it has been made. shine lights both, from 0 to 1. */
+export interface Book { at: Vector3; clip: Group; shine(power: number): void }
+/** The hallway door. open turns it, from 0 for shut to 1 for ajar. */
+export interface Door { open(by: number): void }
 /** place puts the engine this far round the track, from 0 to 1, with its truck behind it. */
 export interface Train { place(lap: number): void; engine: Group; lamp: FairyLight }
-export interface Room { group: Group; shade: MeshStandardMaterial; lampBulb: Vector3; torch: Torch; strand: FairyLight[]; cat: Cat; train: Train; anchors: Record<'lamp' | 'lights' | 'torch' | 'train', Vector3> }
+export interface Room { group: Group; shade: MeshStandardMaterial; lampBulb: Vector3; torch: Torch; strand: FairyLight[]; cat: Cat; train: Train; book: Book; door: Door; anchors: Record<'lamp' | 'lights' | 'torch' | 'train' | 'book', Vector3> }
 
 /** Puts a group somewhere, turned to face a way. */
 function set(parent: Object3D, x: number, y: number, z: number, turn = 0): Group {
@@ -35,16 +39,14 @@ export function buildRoom(): Room {
   shell(group);
   outside(group);
   curtains(group);
-  door(group);
   rug(group);
-  armchair(group);
-  const shade = lamp(group), torch = cabinet(group), cat = sleepingCat(group), train = railway(group);
+  const shade = lamp(group), torch = cabinet(group), cat = sleepingCat(group), train = railway(group), hall = door(group), book = armchair(group);
   shelf(group);
   pictures(group);
   plant(group);
   return {
-    group, shade, torch, cat, train, strand: fairyLights(group), lampBulb: TABLE.clone().add(new Vector3(0.08, 1.15, 0)),
-    anchors: { lamp: TABLE.clone().add(new Vector3(0.08, 1.95, 0)), lights: new Vector3(WINDOW.x, WINDOW.y - 1.05, BACK + 0.4), torch: torch.at, train: train.engine.position.clone().setY(0.4) },
+    group, shade, torch, cat, train, book, door: hall, strand: fairyLights(group), lampBulb: TABLE.clone().add(new Vector3(0.08, 1.15, 0)),
+    anchors: { lamp: TABLE.clone().add(new Vector3(0.08, 1.95, 0)), lights: new Vector3(WINDOW.x, WINDOW.y - 1.05, BACK + 0.4), torch: torch.at, train: train.engine.position.clone().setY(0.4), book: book.at },
   };
 }
 
@@ -165,13 +167,24 @@ function fairyLights(room: Group): FairyLight[] {
   });
 }
 
-function door(room: Group) {
-  const g = set(room, 3.14, 0, BACK + 0.04), paintwork = teal();
-  add(g, softBox(1.24, 3.3, 0.1, 0.03), paintwork, 0, 1.65, 0);
-  for (const [x, y, w, h] of [[-0.28, 2.5, 0.4, 1.1], [0.28, 2.5, 0.4, 1.1], [-0.28, 0.95, 0.4, 1.1], [0.28, 0.95, 0.4, 1.1]] as const) add(g, softBox(w, h, 0.05, 0.02), paint('#195a58', { contrast: 0.05 }), x, y, 0.05);
-  add(g, ball(0.07), brass, 0.48, 1.62, 0.13);
+/** It hangs from its left edge, with the lit hallway behind it. */
+function door(room: Group): Door {
+  const g = set(room, 3.14, 0, BACK + 0.04), leaf = set(g, -0.62, 0, 0), paintwork = teal();
+  const hall = add(g, new PlaneGeometry(1.24, 3.3), new MeshBasicMaterial({ toneMapped: false, map: canvasTexture(64, 128, c => {
+    const glow = c.createLinearGradient(0, 0, 0, 128);
+    glow.addColorStop(0, '#8a4a22');
+    glow.addColorStop(0.45, '#ffd88f');
+    glow.addColorStop(1, '#b5692f');
+    c.fillStyle = glow;
+    c.fillRect(0, 0, 64, 128);
+  }) }), 0, 1.65, -0.012);
+  hall.castShadow = hall.receiveShadow = false;
+  add(leaf, softBox(1.24, 3.3, 0.1, 0.03), paintwork, 0.62, 1.65, 0);
+  for (const [x, y, w, h] of [[-0.28, 2.5, 0.4, 1.1], [0.28, 2.5, 0.4, 1.1], [-0.28, 0.95, 0.4, 1.1], [0.28, 0.95, 0.4, 1.1]] as const) add(leaf, softBox(w, h, 0.05, 0.02), paint('#195a58', { contrast: 0.05 }), 0.62 + x, y, 0.05);
+  add(leaf, ball(0.07), brass, 1.1, 1.62, 0.13);
   for (const x of [-0.7, 0.7]) add(g, softBox(0.17, 3.46, 0.16, 0.03), white(), x, 1.73, 0);
   add(g, softBox(1.62, 0.19, 0.2, 0.03), white(), 0, 3.46, 0);
+  return { open: by => { leaf.rotation.y = -0.3 * by; } };
 }
 
 function rug(room: Group) {
@@ -184,7 +197,7 @@ function rug(room: Group) {
   add(room, rod(1, 1, 0.05, 56), [paint('#c9402d'), woven, woven], RUG.x, 0.03, RUG.z).scale.set(1.95, 1, 1.24);
 }
 
-function armchair(room: Group) {
+function armchair(room: Group): Book {
   const c = set(room, -0.05, 0, -1.6, 0.22), cloth = teal(), arm = paint('#195a58', { contrast: 0.05 }), legs = dark();
   add(c, softBox(1.75, 0.5, 1.4, 0.14), cloth, 0, 0.62, 0);
   add(c, softBox(1.35, 0.3, 1.2, 0.13), paint('#2a807b', { contrast: 0.05 }), 0, 0.95, 0.12);
@@ -194,6 +207,45 @@ function armchair(room: Group) {
     for (const z of [-0.5, 0.55]) add(c, rod(0.07, 0.045, 0.4), legs, x * 0.86, 0.2, z);
   }
   add(c, softBox(0.75, 0.7, 0.24, 0.11), paint('#e0a52c'), -0.25, 1.4, -0.2).rotation.set(-0.25, 0.1, 0.28);
+
+  // the book lies open on the seat, in front of the cushion
+  const book = set(c, 0.24, 1.115, 0.34, -0.35), page = new MeshStandardMaterial({ color: '#f7eedb', roughness: 0.95, emissive: '#fff3d6', emissiveIntensity: 0, map: canvasTexture(128, 160, g => {
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 128, 160);
+    g.fillStyle = '#8d8478';
+    for (let i = 0; i < 13; i++) g.fillRect(16, 18 + i * 10, i % 5 === 4 ? 58 : 96, 3); // lines of print
+  }) });
+  add(book, softBox(0.78, 0.03, 0.52, 0.012), paint('#c9402d'));
+  for (const side of [-1, 1]) {
+    const half = set(book, side * 0.18, 0.045, 0);
+    half.rotation.z = side * 0.1; // the pages dip towards the middle
+    add(half, softBox(0.35, 0.05, 0.47, 0.015), white());
+    add(half, new PlaneGeometry(0.33, 0.45), page, 0, 0.0265, 0).rotation.x = -Math.PI / 2;
+  }
+  const clip = set(book, 0, 0.05, -0.25), glass = new MeshStandardMaterial({ color: '#e9f1f4', roughness: 0.2, emissive: '#eaf4ff', emissiveIntensity: 0 }), halo = glowSprite(), light = new SpotLight('#eaf2ff', 0, 0.8, 0.75, 0.6, 1); // it casts no shadow, so it stops before it would shine through the chair
+  add(clip, softBox(0.15, 0.09, 0.09, 0.02), tomato(), 0, 0, 0);
+  add(clip, tube(through([0, 0.03, 0], [-0.03, 0.24, -0.06], [0, 0.42, 0.02], [0, 0.44, 0.12]), 0.016), steel);
+  const head = set(clip, 0, 0.42, 0.17);
+  head.rotation.x = 0.5;
+  add(head, softBox(0.26, 0.06, 0.12, 0.025), mustard());
+  add(head, softBox(0.21, 0.02, 0.08, 0.008), glass, 0, -0.035, 0).castShadow = false;
+  halo.position.set(0, -0.05, 0.02);
+  halo.material.color.set('#dcebff');
+  head.add(halo);
+  light.position.set(0, 0.44, 0.17);
+  light.target.position.set(0, 0, 0.3);
+  clip.add(light, light.target);
+  c.updateWorldMatrix(true, true);
+  return {
+    at: book.getWorldPosition(new Vector3()), clip,
+    shine(power) {
+      glass.emissiveIntensity = power * 4;
+      page.emissiveIntensity = power * 0.35;
+      halo.material.opacity = power * 0.8;
+      halo.scale.setScalar(0.6 * power);
+      light.intensity = power * 7;
+    },
+  };
 }
 
 /** The side table, two books and the reading lamp. Returns the shade, which glows. */

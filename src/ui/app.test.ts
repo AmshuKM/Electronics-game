@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test } from 'vitest';
 import page from '../../index.html?raw';
-import { emptySave, type Save } from '../save/record';
+import { lamp } from '../gadgets/lamp';
+import { start } from '../game/game';
+import { emptySave, pack, type Save } from '../save/record';
 import { openStore } from '../save/store';
 import type { RoomState } from '../scene/roomView';
 import type { Zoom } from '../scene/zoom';
@@ -431,4 +433,30 @@ test('Reset or Back with a finger still on the slider neither spoils the fresh m
   nearlyMended(); slideTo(5000); find('Reset')!.click(); letGo(); // a tapped button takes no focus on an iPhone, so nothing else says it's over
   expect(ohms()).toBe(1000);
   hit('Trimmer'); slideTo(2500); find('Back to the room')!.click(); letGo(); expect(ohms()).toBe(2500);
+});
+
+// the book light: a mat that starts empty
+
+const at_ = ([row, col]: number[]) => `Post, row ${row! + 1}, column ${col! + 1}`;
+/** Takes a part from the tray and taps two posts, as anyone would. */
+const lay = (id: string, a: number[], b: number[]) => { tile(id).click(); hit(at_(a), at_(b)); };
+/** Three LEDs with 100 ohms each on the small pack, switched off. */
+const three = () => {
+  hit('Book light', 'Open it');
+  lay('small', [1, 0], [2, 0]); lay('wire', [1, 0], [0, 0]); lay('switch', [0, 0], [0, 1]); lay('wire', [2, 1], [2, 0]);
+  for (const c of [1, 2, 3]) { if (c > 1) { lay('wire', [0, c - 1], [0, c]); lay('wire', [2, c], [2, c - 1]); } lay('r100', [0, c], [1, c]); lay('led', [1, c], [2, c]); }
+};
+
+test('making the book light puts it in the room, where it can be switched off and on', () => {
+  three(); expect(title()).toBe('Switch it on and see'); expect(saved().gadgets.book!.fixed).toBe(false);
+  hit('Switch: off'); expect(title()).toBe('Good night, and good light'); expect(saved().gadgets.book!.fixed).toBe(true);
+  hit('Back to the room'); expect(room).toEqual({ on: ['book'], made: true, next: 'lamp' }); expect(title()).toBe('The book light works');
+  hit('Book light'); hit('Turn it off'); expect(room).toEqual({ on: [], made: true, next: 'lamp' }); hit('Turn it on'); expect(room.on).toEqual(['book']);
+});
+test('the book light is never called broken, or mended', () => {
+  const mended = { ...pack(start(lamp), 1), fixed: true, on: true };
+  stored = JSON.stringify({ ...emptySave, gadgets: { lamp: mended, lights: mended, torch: mended, train: mended } }); load();
+  expect(nameOf(find('Book light')!)).toBe('Book light, not made yet, best to make next'); stored = null; load();
+  expect(nameOf(find('Book light')!)).toBe('Book light, not made yet'); three(); hit('Switch: off', 'Back to the room');
+  expect(nameOf(find('Book light')!)).toBe('Book light, made and on'); expect(nameOf(find('Reading lamp')!)).toBe('Reading lamp, broken, best to mend next'); hit('Book light', 'Turn it off'); expect(nameOf(find('Book light')!)).toBe('Book light, made and off');
 });

@@ -163,18 +163,18 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
 /** Labels on the things in the room. */
 export function createThings(stage: Stage, pick: (thing: ThingId) => void) {
   const layer = document.getElementById('things')!;
-  const tags = THINGS.map(({ id, name }) => {
+  const tags = THINGS.map(({ id, name, brief }) => {
     const main = button(name[0]!.toUpperCase() + name.slice(1), 'pill', () => pick(id));
     layer.append(main);
-    return { id, main };
+    return { id, brief, main };
   });
   const follow = () => { if (!layer.hidden) for (const { id, main } of tags) setPlace(main, stage.room.where(id)); };
   stage.onFrame(follow);
   return {
     show(save: Save, next: ThingId | null, picked: ThingId | null) {
-      for (const { id, main } of tags) {
-        const g = save.gadgets[id];
-        main.setAttribute('aria-label', `${main.textContent}, ${!g?.fixed ? 'broken' : g.on ? 'mended and on' : 'mended and off'}${id === next ? ', best to mend next' : ''}`);
+      for (const { id, brief, main } of tags) {
+        const [not, is] = brief ? ['not made yet', 'made'] : ['broken', 'mended'], g = save.gadgets[id];
+        main.setAttribute('aria-label', `${main.textContent}, ${!g?.fixed ? not : `${is} and ${g.on ? 'on' : 'off'}`}${id === next ? `, best to ${brief ? 'make' : 'mend'} next` : ''}`);
         main.setAttribute('aria-pressed', String(id === picked));
         main.classList.toggle('next', id === next);
       }
