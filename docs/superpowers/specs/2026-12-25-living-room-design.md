@@ -2,7 +2,7 @@
 
 Status: approved by the owner on 25 December 2026. Stages 1 and 2 of the order of work are built; the rest isn't started.
 
-Companions: the [course map](../../course-map.md) for where this fits, and the [mockup](../../../mockups/living-house.html) for the agreed look and feel. Build plan so far: [stage 1](../plans/2026-12-25-stage-1-reading-lamp.md) and [stage 2](../plans/2026-12-25-stage-2-living-room.md), both built.
+Companions: the [course map](../../course-map.md) for where this fits, and the [mockup](../../../mockups/living-house.html) for the agreed look and feel. Build plan so far: [stage 1](../plans/2026-12-25-stage-1-reading-lamp.md) and [stage 2](../plans/2026-12-25-stage-2-living-room.md), both built, and [stage 3](../plans/2026-12-25-stage-3-torch.md).
 
 ## What this is and why
 
