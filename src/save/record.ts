@@ -8,19 +8,20 @@ export interface SavedGadget {
   on: boolean; // switched on in the room
   placed: Placed[]; fuse: 'ok' | 'popped'; aside: Part[]; did: string[]; step: string;
 }
-export interface Save { version: 1; run: number; sound: boolean; gadgets: Record<string, SavedGadget> } // run: when "Start over" was last pressed
+/** Version 2 added resistors and LEDs. The number went up so that an older game, which would throw those parts away, leaves the record alone. */
+export interface Save { version: 2; run: number; sound: boolean; gadgets: Record<string, SavedGadget> } // run: when "Start over" was last pressed
 
-export const emptySave: Save = { version: 1, run: 0, sound: true, gadgets: {} };
+export const emptySave: Save = { version: 2, run: 0, sound: true, gadgets: {} };
 
 /** Reads stored text, which could hold anything. Never throws: a gadget with anything wrong is left out, and the rest are kept. */
 export function parse(text: string | null): Save | 'newer' {
   let raw: unknown;
   try { raw = JSON.parse(text ?? ''); } catch { return emptySave; }
   if (!isRecord(raw)) return emptySave;
-  if (typeof raw.version === 'number' && raw.version > 1) return 'newer';
-  if (raw.version !== 1) return emptySave;
+  if (typeof raw.version === 'number' && raw.version > 2) return 'newer';
+  if (raw.version !== 1 && raw.version !== 2) return emptySave;
   const gadgets = Object.entries(isRecord(raw.gadgets) ? raw.gadgets : {}).flatMap(([id, g]) => { const read = readGadget(g); return read ? [[id, read] as const] : []; });
-  return { version: 1, run: isCount(raw.run) ? inTime(raw.run) : 0, sound: raw.sound !== false, gadgets: Object.fromEntries(gadgets) };
+  return { version: 2, run: isCount(raw.run) ? inTime(raw.run) : 0, sound: raw.sound !== false, gadgets: Object.fromEntries(gadgets) };
 }
 
 /** Starting over beats anything from before it. Otherwise mended anywhere is mended, and each mat comes from whichever changed last. */
@@ -74,13 +75,17 @@ function readGadget(raw: unknown): SavedGadget | null {
 }
 
 function readPart(raw: unknown): Part | null {
-  if (!isRecord(raw) || !isWords(raw.id) || !/^[\w+-]+$/.test(raw.id) || !isWords(raw.name) || (raw.fault !== undefined && raw.fault !== 'open')) return null;
-  const base = { id: raw.id, name: raw.name, ...(raw.fault === 'open' && { fault: 'open' as const }) };
+  if (!isRecord(raw) || !isWords(raw.id) || !/^[\w+-]+$/.test(raw.id) || !isWords(raw.name)) return null;
+  const fault: Part['fault'] = raw.fault === 'open' ? 'open' : raw.fault === 'bridged' && raw.kind === 'resistor' ? 'bridged' : undefined;
+  if (raw.fault !== fault) return null;
+  const base = { id: raw.id, name: raw.name, ...(fault && { fault }) };
   switch (raw.kind) {
     case 'pack': return isAmount(raw.volts) ? { ...base, kind: 'pack', volts: raw.volts } : null;
     case 'wire': return { ...base, kind: 'wire' };
     case 'switch': return typeof raw.on === 'boolean' ? { ...base, kind: 'switch', on: raw.on } : null;
     case 'bulb': return isAmount(raw.ohms) && isAmount(raw.volts) ? { ...base, kind: 'bulb', ohms: raw.ohms, volts: raw.volts } : null;
+    case 'resistor': return isAmount(raw.ohms) ? { ...base, kind: 'resistor', ohms: raw.ohms } : null;
+    case 'led': return { ...base, kind: 'led' };
     default: return null;
   }
 }

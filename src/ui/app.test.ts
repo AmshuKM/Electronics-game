@@ -243,11 +243,11 @@ test('lifting a wire from beside a bulb leaves focus somewhere that can be seen'
 const confirmStartOver = () => { hit('Start over'); $('start-over').querySelectorAll('button')[1]!.click(); };
 
 test('progress from a newer version of the game is explained, and never said to be cleared', () => {
-  stored = '{"version":2}'; load();
+  stored = '{"version":3}'; load();
   expect(message()).toContain('newer version of the game');
   hit('Open the reading lamp', 'Switch: off'); expect(message()).not.toContain("browser won't save");
   hit('Back to the room'); confirmStartOver();
-  expect(message()).toContain("couldn't be cleared"); expect(stored).toBe('{"version":2}');
+  expect(message()).toContain("couldn't be cleared"); expect(stored).toBe('{"version":3}');
 });
 
 test('if the browser will not clear saved progress, "Start over" says so', () => {
