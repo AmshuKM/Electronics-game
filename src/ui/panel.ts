@@ -181,6 +181,7 @@ function icon(part: Part): SVGElement {
       return `<path d="M${x + 4} 4h5v5h-5z" fill="#c9ced0"/><path d="M${x} 9h13v36H${x}z" fill="#e9b02e"/><path d="M${x} 9h13v11H${x}z" fill="#d63f2b"/>`;
     }).join('')}<path d="M${27 - cells * 6.5} 42h${cells * 13 + 8}v8H${27 - cells * 6.5}z" fill="#26363a"/></g>`,
     bulb: `<g ${ink}><path d="M31 4c-10 0-16 7-16 15 0 7 5 10 7 17h18c2-7 7-10 7-17 0-8-6-15-16-15z" fill="#fff3cf"/><path d="M26 34l-3-13 4 4 4-5 4 5 4-4-3 13" fill="none"/><path d="M22 36h18v7H22zM25 43h12v7H25z" fill="#e9b02e"/></g>`,
+    resistor: '', led: '', // stand-ins
     switch: `<g ${ink}><path d="M7 27q0-5 5-5h38q5 0 5 5v14q0 5-5 5H12q-5 0-5-5z" fill="#f0dcb4"/><path d="M18 17l25-6q4-1 4 3v14H18z" fill="#d63f2b"/></g>`,
   }[part.kind];
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

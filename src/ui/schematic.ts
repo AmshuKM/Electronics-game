@@ -27,6 +27,8 @@ function called(p: Placed): string {
     case 'wire': return 'Wire';
     case 'switch': return `Switch, ${p.part.on ? 'closed' : 'open'}`;
     case 'bulb': return `${`Bulb ${numberOf(p)}`.trim()}${isBlown(p.part) ? ', blown' : ''}`;
+    case 'resistor': return `${p.part.ohms} ohm resistor`;
+    case 'led': return 'LED';
   }
 }
 
@@ -45,6 +47,7 @@ function symbol(p: Placed, board: Board): string {
       const goesRound = gcd(Math.abs(ar - br), Math.abs(ac - bc)) > 1 || board.placed.some(q => q.part.kind !== 'wire' && [q.a, q.b].sort().join() === [p.a, p.b].sort().join());
       return path(goesRound ? line([ax, ay], to(-long / 2 + 16, beside(-30)), to(long / 2 - 16, beside(-30)), [bx, by]) : line([ax, ay], [bx, by]));
     }
+    case 'resistor': case 'led': return legs(0); // a stand-in
     case 'pack': return legs(6) + path(line(to(-6, -20), to(-6, 20)), 'plus') + path(line(to(6, -10), to(6, 10)), 'minus') + text('+', -22, beside(-16)) + text(`${p.part.volts} V`, 0, beside(38));
     case 'switch': {
       const [l, r] = [to(-20), to(20)];

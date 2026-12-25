@@ -89,3 +89,28 @@ test('bulbs blow above one and a half times their normal voltage', () => {
   expect(two.reading!.amps('pack')).toBeCloseTo(0, 6);
   expect(settle(two.board).blown).toEqual([]);                                                    // already blown: nothing new
 });
+
+const led = (id = 'led'): Part => ({ id, name: 'LED', kind: 'led' });
+const resistor = (ohms: number, fault?: 'bridged'): Part => ({ id: 'r', name: `${ohms} ohm resistor`, kind: 'resistor', ohms, ...(fault && { fault }) });
+const pack45: Part = { id: 'pack', name: '4.5 V pack', kind: 'pack', volts: 4.5 };
+// pack, resistor, LED and a wire home, round four neighbouring posts
+const torch = (r: Part, light: Part = led()) => place(place(place(place(empty, pack45, post(1, 0), post(0, 0)), r, post(1, 0), post(1, 1)), light, post(1, 1), post(0, 1)), wire('home'), post(0, 1), post(0, 0));
+const mA = (b: Board, id = 'pack') => Math.round(settle(b).reading!.amps(id) * 1000);
+
+test('a resistor sets the current through an LED', () => {
+  expect([68, 100, 1000].map(ohms => mA(torch(resistor(ohms))))).toEqual([20, 15, 2]);
+  expect(settle(torch(resistor(68))).blown).toEqual([]);
+});
+
+test('too much current kills an LED, whatever let it through', () => {
+  for (const r of [resistor(10), resistor(68, 'bridged'), wire('r')]) {
+    const s = settle(torch(r));
+    expect(s.blown).toEqual(['led']); expect(s.reading!.amps('pack')).toBeCloseTo(0, 6);
+    expect(s.board.placed.find(p => p.part.id === 'led')!.part).toMatchObject({ name: 'Dead LED', fault: 'open' });
+  }
+});
+
+test('a reversed LED is dark and unharmed, even with nothing to protect it', () => {
+  const s = settle(turn(torch(wire('r')), 'led'));
+  expect(s.blown).toEqual([]); expect(s.reading!.amps('pack')).toBeCloseTo(0, 6);
+});

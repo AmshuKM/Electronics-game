@@ -1,16 +1,20 @@
-// What sits where on the mat, what fits, the fuse, and bulbs that blow. Every function returns a new board.
+// What sits where on the mat, what fits, the fuse, and bulbs and LEDs that die. Every function returns a new board.
 import { solve, WIRE_OHMS, type PostId, type Reading, type SimPart } from '../sim/solve';
 
 export type { PostId, Reading };
 export const ROWS = 4, COLS = 5, FUSE_AMPS = 2;
 export const BLOWS_AT = 1.5; // times the voltage a bulb is made for
+export const LED_LIMIT = 0.03; // amps
 export const post = (row: number, col: number): PostId => `r${row}c${col}`;
 
-export type Part = { id: string; name: string; fault?: 'open' } & (
+/** open: nothing gets through. bridged: current goes straight past it. */
+export type Part = { id: string; name: string; fault?: 'open' | 'bridged' } & (
   | { kind: 'pack'; volts: number }
   | { kind: 'wire' }
   | { kind: 'switch'; on: boolean }
-  | { kind: 'bulb'; ohms: number; volts: number }); // volts is what it's made for
+  | { kind: 'bulb'; ohms: number; volts: number } // volts is what it's made for
+  | { kind: 'resistor'; ohms: number }
+  | { kind: 'led' }); // current can only go from its a post to its b post
 export interface Placed { part: Part; a: PostId; b: PostId }
 export interface Board { placed: Placed[]; fuse: 'ok' | 'popped' }
 export type Fit = 'ok' | 'same-post' | 'too-far' | 'taken';
@@ -49,11 +53,12 @@ const change = (board: Board, id: string, fn: (p: Placed) => Placed): Board =>
 /** Whether current crosses the part from its a post to its b post. Inside a pack it runs from minus to plus. */
 export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== (part.kind === 'pack');
 
-/** A bulb that blew on the mat, which shows. A bulb that was already broken when it was found looks like any other. */
-export const isBlown = (part: Part): boolean => part.kind === 'bulb' && !!part.fault && part.name.startsWith('Blown ');
-const blow = (part: Part): Part => ({ ...part, fault: 'open', name: `Blown ${part.name[0]!.toLowerCase()}${part.name.slice(1)}` });
+const DEAD_LED = 'Dead LED';
+/** A bulb or an LED that died on the mat, which shows. One that was already broken when it was found looks like any other. */
+export const isBlown = (part: Part): boolean => !!part.fault && ((part.kind === 'bulb' && part.name.startsWith('Blown ')) || (part.kind === 'led' && part.name === DEAD_LED));
+const blow = (part: Part): Part => ({ ...part, fault: 'open', name: part.kind === 'led' ? DEAD_LED : `Blown ${part.name[0]!.toLowerCase()}${part.name.slice(1)}` });
 
-/** Works out the readings. Too much through any pack, either way, pops the fuse. Too much across a bulb blows it, which can overload the next. */
+/** Works out the readings. Too much through any pack, either way, pops the fuse. Too much for a bulb or an LED kills it, which can overload the next. */
 export function settle(board: Board, solver: typeof solve = solve): { board: Board; reading: Reading | null; popped: boolean; blown: string[] } {
   const reading = solver(circuit(board));
   const amps = (p: Placed) => Math.abs(reading?.amps(p.part.id) ?? 0);
@@ -61,7 +66,8 @@ export function settle(board: Board, solver: typeof solve = solve): { board: Boa
     const popped: Board = { ...board, fuse: 'popped' };
     return { board: popped, reading: solver(circuit(popped)), popped: true, blown: [] };
   }
-  const over = board.placed.filter(p => p.part.kind === 'bulb' && amps(p) * p.part.ohms > BLOWS_AT * p.part.volts).map(p => p.part.id);
+  const tooMuch = (p: Placed) => (p.part.kind === 'bulb' ? amps(p) * p.part.ohms > BLOWS_AT * p.part.volts : p.part.kind === 'led' && amps(p) > LED_LIMIT);
+  const over = board.placed.filter(tooMuch).map(p => p.part.id);
   if (!over.length) return { board, reading, popped: false, blown: [] };
   const next = settle(over.reduce((b, id) => change(b, id, p => ({ ...p, part: blow(p.part) })), board), solver);
   return { ...next, blown: [...over, ...next.blown] };
@@ -70,12 +76,13 @@ export function settle(board: Board, solver: typeof solve = solve): { board: Boa
 function circuit(board: Board): SimPart[] {
   return board.placed.map(({ part, a, b }): SimPart => {
     const at = { id: part.id, a, b };
-    if (part.fault) return { ...at, kind: 'open' };
+    if (part.fault) return part.fault === 'bridged' ? { ...at, kind: 'resistance', ohms: WIRE_OHMS } : { ...at, kind: 'open' };
     switch (part.kind) {
       case 'pack': return board.fuse === 'ok' ? { ...at, kind: 'pack', volts: part.volts } : { ...at, kind: 'open' };
       case 'wire': return { ...at, kind: 'resistance', ohms: WIRE_OHMS };
       case 'switch': return part.on ? { ...at, kind: 'resistance', ohms: WIRE_OHMS } : { ...at, kind: 'open' };
-      case 'bulb': return { ...at, kind: 'resistance', ohms: part.ohms };
+      case 'bulb': case 'resistor': return { ...at, kind: 'resistance', ohms: part.ohms };
+      case 'led': return { ...at, kind: 'led' };
     }
   });
 }

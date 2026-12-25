@@ -30,6 +30,7 @@ export function modelFor(part: Part, wire: WireShape): Model {
     case 'switch': return rocker();
     case 'bulb': return bulb(part.volts < 3, isBlown(part));
     case 'wire': return wireModel(wire);
+    case 'resistor': case 'led': return bulb(true, isBlown(part)); // a stand-in
   }
 }
 
