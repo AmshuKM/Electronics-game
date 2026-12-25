@@ -28,7 +28,9 @@ function open() {
   const fit = () => {
     // on a phone the tray sits on top of the card, whatever height the card is
     document.documentElement.style.setProperty('--card', `${document.getElementById('dock')!.offsetHeight}px`);
-    stage.frame(app.free());
+    const free = app.free();
+    for (const [name, size] of Object.entries(free)) document.documentElement.style.setProperty(`--free-${name}`, `${size}px`); // the back of the mat goes here too
+    stage.frame(free);
   };
   addEventListener('resize', fit);
   fit();

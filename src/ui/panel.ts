@@ -4,6 +4,7 @@ import { read, readouts, stepOf, type Action, type Game } from '../game/game';
 import type { Part } from '../mat/board';
 import type { Rect } from '../scene/camera';
 import type { Hands } from './hands';
+import { schematic } from './schematic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -28,15 +29,16 @@ function rich(text: string): Node[] {
 
 interface Does {
   send(a: Action): void; hold(p: Part | null): void; test(): void; leave(): void;
-  open(thing: ThingId): void; toggle(thing: ThingId): void; startOver(): void; setSound(on: boolean): void;
+  open(thing: ThingId): void; toggle(thing: ThingId): void; startOver(): void; setSound(on: boolean): void; flip(): void;
 }
 
-export function createPanel({ send, hold, test, leave, open, toggle, startOver, setSound }: Does) {
+export function createPanel({ send, hold, test, leave, open, toggle, startOver, setSound, flip }: Does) {
   const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), fixes = $('fixes');
   const tray = $('tray'), holding = $('holding'), held = $('held');
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
   $('again').addEventListener('click', () => send({ type: 'again' }));
   $('back').addEventListener('click', leave);
+  $('flip').addEventListener('click', flip);
   $('test').addEventListener('click', test);
   $('sound').addEventListener('click', () => setSound($('sound').classList.contains('off')));
   for (const id of ['start-over', 'about']) {
@@ -78,6 +80,19 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   function showPlace(where: 'room' | 'mat') {
     for (const el of document.querySelectorAll<HTMLElement>('[data-in]')) el.hidden = el.dataset.in !== where;
   }
+  /** The back is for looking, so nothing that changes the mat can be reached while it's up. */
+  function showBack(g: Game | null, flipped: boolean) {
+    const back = $('back-of-mat'), button = $('flip');
+    if (g) button.hidden = !g.gadget.flips;
+    if (flipped) $('tags').hidden = true;
+    $('shelf').inert = flipped;
+    if (g && flipped) back.innerHTML = schematic(g.board, g.reading); // numbers and fixed words only
+    if (back.hidden === !flipped) return;
+    back.hidden = !flipped;
+    document.body.classList.toggle('flipped', flipped);
+    button.textContent = flipped ? 'Flip back' : 'Flip';
+    if (g) $('announce').textContent = flipped ? "This is the back of the mat: the same circuit in symbols, just for looking at." : 'This is the front of the mat.';
+  }
   const tell = (text: string) => { if (message.textContent !== text) message.textContent = text; };
 
   function showTray(g: Game) {
@@ -103,14 +118,16 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   return {
     showRoom({ title: heading, body: words, note, buttons }: RoomCard, say: string) {
       showPlace('room');
+      showBack(null, false);
       showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => (b.does === 'open' ? open : toggle)(b.thing), b.does === 'open']));
       fixes.replaceChildren();
       fixes.dataset.for = '';
       tell(say);
     },
 
-    showMat(g: Game, h: Hands, say: string) {
+    showMat(g: Game, h: Hands, say: string, flipped: boolean) {
       showPlace('mat');
+      showBack(g, flipped);
       const step = stepOf(g);
       showCard(`${g.gadget.id} ${step.id}`, { heading: read(step.title, g), words: read(step.body, g) }, (step.choices ?? []).map((c, index) => [c.label, () => send({ type: 'choose', index })]));
       tell(say);

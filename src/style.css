@@ -36,6 +36,27 @@ h1 { margin: 0; padding: 8px 16px 9px; border-radius: 6px 14px 7px 13px; backgro
 #sound:not(.off) .muted, #sound.off .waves { display: none; }
 .chip:hover, .choice:hover, .tile:hover, .pill:hover { background: #fff1c9; }
 
+/* the back of the mat, which turns over where the mat was */
+#mat, #back-of-mat { transition: transform 0.25s, visibility 0.25s; }
+#mat { transform-origin: calc(var(--free-x) + var(--free-width) / 2) calc(var(--free-y) + var(--free-height) / 2); }
+.flipped #mat { transform: perspective(1600px) rotateY(90deg); visibility: hidden; transition-timing-function: ease-in; }
+#back-of-mat {
+  --wide: min(var(--free-width) - 24px, (var(--free-height) - 20px) * 1.3, 860px);
+  position: fixed; left: calc(var(--free-x) + (var(--free-width) - var(--wide)) / 2); top: calc(var(--free-y) + (var(--free-height) - var(--wide) / 1.3) / 2);
+  width: var(--wide); aspect-ratio: 1.3; padding: 8px; border: 10px solid #c98d52; border-radius: 22px; box-shadow: 0 5px 0 #0004, 0 18px 40px #0006;
+  background: var(--paper) repeating-linear-gradient(#1d6a681c 0 1px, #0000 1px 26px); background-blend-mode: multiply;
+  animation: turn-up 0.25s 0.25s ease-out backwards;
+}
+@keyframes turn-up { from { transform: perspective(1600px) rotateY(-90deg); visibility: hidden; } }
+#back-of-mat svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#back-of-mat text { fill: var(--ink); stroke: none; font: 700 23px 'Atkinson Hyperlegible', system-ui, sans-serif; text-anchor: middle; }
+#back-of-mat .minus { stroke-width: 7; stroke-linecap: butt; }
+#back-of-mat .dot { fill: var(--ink); stroke: none; }
+#back-of-mat .contact { fill: var(--paper); }
+#back-of-mat .live { stroke: var(--tomato); stroke-width: 5; }
+#back-of-mat .blown { opacity: 0.75; }
+#shelf[inert] { opacity: 0.35; }
+
 /* the card */
 #dock { position: fixed; right: 18px; bottom: 18px; width: 356px; }
 #card { max-height: calc(100vh - 110px); overflow: auto; padding: 20px 22px 20px; border-radius: 22px 18px 24px 17px; background: var(--paper); box-shadow: 0 5px 0 #0003, 0 18px 40px #0004; }
@@ -154,4 +175,4 @@ dialog p { margin: 0 0 14px; }
   #card { max-height: calc(100vh - 72px); }
   #shelf { left: 0; right: calc(36vw + 16px); bottom: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { :root, .labels { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :root, .labels, #mat { transition: none !important; } #back-of-mat { animation: none; } }

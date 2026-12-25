@@ -185,3 +185,22 @@ test('both can be mended in either order', () => {
   hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
   expect(room.next).toBeNull(); expect(title()).toBe('Two things work again');
 });
+
+test('the mat flips over to look at, and only on gadgets that flip', () => {
+  hit('Open the reading lamp'); expect(find('Flip')).toBeUndefined();
+  hit('Back to the room', 'Fairy lights', 'Open them', 'Flip');
+  expect(focused()).toBe('Flip back'); expect($('back-of-mat').hidden).toBe(false);
+  expect($('back-of-mat').querySelectorAll('[data-id]')).toHaveLength(16);
+  expect(find('Bulb 5')).toBeUndefined(); expect(find('Post')).toBeUndefined(); expect($('shelf').inert).toBe(true);
+  hit('Flip back');
+  expect($('back-of-mat').hidden).toBe(true); expect(find('Bulb 5')).toBeDefined(); expect($('shelf').inert).toBe(false);
+});
+
+test('the back keeps up when the circuit changes, and taps on the mat do nothing while it is up', () => {
+  const app = load();
+  hit('Fairy lights', 'Open them', 'New bulb', 'Bulb 6', 'Switch: off', 'Carry on', 'What about', "They'd get dimmer", 'Flip', 'Hang the third string');
+  expect($('back-of-mat').querySelectorAll('[data-id]')).toHaveLength(22); expect(title()).toBe("They don't change");
+  app.click(0, 0); expect(message()).toBe('');
+  hit('Back to the room', 'Fairy lights', 'Open them again');
+  expect($('back-of-mat').hidden).toBe(true); expect(find('Flip')!.textContent).toBe('Flip');
+});

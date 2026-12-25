@@ -1,0 +1,61 @@
+// The back of the mat: the same circuit, in the same places, in the symbols engineers use.
+import { COLS, isBlown, post, ROWS, type Board, type Placed, type PostId, type Reading } from '../mat/board';
+
+type Point = [x: number, y: number];
+const rowCol = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number) as [number, number];
+const at = (p: PostId): Point => { const [r, c] = rowCol(p); return [60 + 100 * c, 60 + 90 * r]; };
+const line = (...points: Point[]) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${round(x)} ${round(y)}`).join('');
+const round = (n: number) => Math.round(n * 10) / 10;
+const path = (d: string, className = '') => `<path${className && ` class="${className}"`} d="${d}"/>`;
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+
+/** Built only from numbers, fixed words and part ids, which the saved record checks. */
+export function schematic(board: Board, reading: Reading | null): string {
+  const live = (p: Placed) => Math.abs(reading?.amps(p.part.id) ?? 0) >= 0.0005;
+  const parts = board.placed.map(p => `<g data-id="${p.part.id}" class="${[live(p) && 'live', isBlown(p.part) && 'blown'].filter(Boolean).join(' ')}">${symbol(p, board)}</g>`);
+  const dots = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS))
+    .filter(p => board.placed.filter(({ a, b }) => a === p || b === p).length >= 3).map(p => { const [x, y] = at(p); return `<circle class="dot" cx="${x}" cy="${y}" r="6"/>`; });
+  const words = board.placed.map(p => `${called(p)}, from ${place(p.a)} to ${place(p.b)}, ${live(p) ? 'current flowing' : 'no current'}.`);
+  return `<svg viewBox="0 0 520 390" role="img" aria-labelledby="schematic-title schematic-words"><title id="schematic-title">The same circuit in symbols</title><desc id="schematic-words">${words.join(' ')}</desc>${parts.join('')}${dots.join('')}</svg>`;
+}
+
+const place = (p: PostId) => { const [r, c] = rowCol(p); return `row ${r + 1}, column ${c + 1}`; };
+const numberOf = ({ part }: Placed) => /\d+$/.exec(part.name)?.[0] ?? '';
+function called(p: Placed): string {
+  switch (p.part.kind) {
+    case 'pack': return `${p.part.volts} V battery, plus side first`;
+    case 'wire': return 'Wire';
+    case 'switch': return `Switch, ${p.part.on ? 'closed' : 'open'}`;
+    case 'bulb': return `${`Bulb ${numberOf(p)}`.trim()}${isBlown(p.part) ? ', blown' : ''}`;
+  }
+}
+
+function symbol(p: Placed, board: Board): string {
+  const [ax, ay] = at(p.a), [bx, by] = at(p.b), long = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / long, uy = (by - ay) / long;
+  /** A point this far along from the middle towards b, and this far off to one side. */
+  const to = (along: number, off = 0): Point => [(ax + bx) / 2 + ux * along - uy * off, (ay + by) / 2 + uy * along + ux * off];
+  const legs = (reach: number) => path(line([ax, ay], to(-reach)) + line(to(reach), [bx, by]));
+  const text = (words: string, along: number, off: number) => { const [x, y] = to(along, off); return words && `<text x="${round(x)}" y="${round(y + 8)}">${words}</text>`; };
+  const upright = Math.abs(uy) > Math.abs(ux), beside = (off: number) => (upright ? -off : off) * (ux < 0 || uy < 0 ? -1 : 1); // the same side whichever way round it is
+
+  switch (p.part.kind) {
+    case 'wire': {
+      // a straight line would look joined to any post it crosses, and would hide along a part, so then it goes round
+      const [ar, ac] = rowCol(p.a), [br, bc] = rowCol(p.b);
+      const goesRound = gcd(Math.abs(ar - br), Math.abs(ac - bc)) > 1 || board.placed.some(q => q.part.kind !== 'wire' && [q.a, q.b].sort().join() === [p.a, p.b].sort().join());
+      return path(goesRound ? line([ax, ay], to(-long / 2 + 16, beside(-30)), to(long / 2 - 16, beside(-30)), [bx, by]) : line([ax, ay], [bx, by]));
+    }
+    case 'pack': return legs(6) + path(line(to(-6, -20), to(-6, 20)), 'plus') + path(line(to(6, -10), to(6, 10)), 'minus') + text('+', -22, beside(-16)) + text(`${p.part.volts} V`, 0, beside(38));
+    case 'switch': {
+      const [l, r] = [to(-20), to(20)];
+      return legs(20) + path(line(l, p.part.on ? r : to(14, beside(-20))), 'lever') + [l, r].map(([x, y]) => `<circle class="contact" cx="${round(x)}" cy="${round(y)}" r="6"/>`).join('');
+    }
+    case 'bulb': {
+      const [x, y] = to(0), d = 12;
+      const cross = isBlown(p.part) // the thread inside has a gap in it
+        ? [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => line([x + i! * d, y + j! * d], [x + i! * 6, y + j! * 6])).join('')
+        : line([x - d, y - d], [x + d, y + d]) + line([x - d, y + d], [x + d, y - d]);
+      return `${legs(17)}<circle cx="${round(x)}" cy="${round(y)}" r="17"/>${path(cross)}${text(numberOf(p), 0, beside(34))}`;
+    }
+  }
+}

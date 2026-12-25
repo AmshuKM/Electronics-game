@@ -27,7 +27,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   const stored = store.load();
   let save: Save = stored === 'newer' ? emptySave : stored;
   let open: { id: ThingId; game: Game } | null = null; // what's on the mat, or null in the room
-  let picked: ThingId | null = null, hands = emptyHands, said: string | null = null, warning = '', warned = false;
+  let picked: ThingId | null = null, hands = emptyHands, said: string | null = null, warning = '', warned = false, flipped = false;
   sound.on = save.sound;
 
   /** Stores the record, picking up anything another tab has done meanwhile. */
@@ -53,7 +53,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   };
   const tell = (what: string) => { said = what; show(); };
   const tap = (spot: Spot) => {
-    if (!open) return;
+    if (!open || flipped) return;
     const { game } = open;
     if ('fuse' in spot) {
       if (game.board.fuse === 'popped') send({ type: 'reset-fuse' });
@@ -93,6 +93,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
     move('room', id);
   }
   function move(to: 'room' | 'mat', by?: ThingId) {
+    flipped = false;
     hands = emptyHands; // an original part that was in hand is also in the tray, so nothing is lost
     said = null;
     warning = '';
@@ -122,18 +123,22 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
     show();
     panel.focus();
   }
+  function flip() {
+    flipped = !flipped;
+    show();
+  }
   function setSound(on: boolean) {
     sound.on = on;
     keep({ ...save, sound: on });
     show();
   }
 
-  const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
+  const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle, flip }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
   const isOn = (id: ThingId) => !!save.gadgets[id]?.on;
   function show() {
     if (open) {
       stage.mat.show(open.game);
-      panel.showMat(open.game, hands, [said ?? open.game.say, warning].filter(Boolean).join(' '));
+      panel.showMat(open.game, hands, [said ?? open.game.say, warning].filter(Boolean).join(' '), flipped);
       tags.show(open.game, hands);
     } else panel.showRoom(roomCard(save, picked), warning);
     const next = suggested(save), ids = THINGS.map(t => t.id);
@@ -152,7 +157,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
       const id = stage.room.pick(x, y);
       if (id) pick(id);
     },
-    over: (x, y) => !stage.moving && !!(open ? stage.mat.pick(x, y) : stage.room.pick(x, y)),
+    over: (x, y) => !stage.moving && !flipped && !!(open ? stage.mat.pick(x, y) : stage.room.pick(x, y)),
     escape: () => { if (open) hold(null); },
     free: panel.free,
   };
