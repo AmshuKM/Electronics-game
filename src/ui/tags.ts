@@ -97,6 +97,7 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
       const above = stands(g, row - 1, col), both = above && stands(g, row, col);
       main.classList.toggle('below', above && !both);
       main.classList.toggle('left', both);
+      main.classList.remove('right');
       main.setAttribute('aria-label', `${nameOf(g, p)}${reading ? `, ${reading}` : ''}${lead ? `, ${lead} lead` : ''}${h.first === p ? ', chosen' : ''}`);
     }
 
@@ -147,7 +148,8 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
     const wide = across.x - first.x, tall = down.y - first.y;
     layer.style.setProperty('--post', `${Math.max(32, Math.min(44, wide * 0.8, tall * 0.9))}px`);
     for (const { p, main } of posts) setPlace(main, view.where({ post: p }));
-    if (brief && Math.abs(wide - scale) > 0.5) { choose(wide, tall); scale = wide; }
+    const fresh = Math.abs(wide - scale) > 0.5;
+    if (fresh && brief) choose(wide, tall);
     for (const { root, tools, placed, side: beside } of parts.values()) {
       const at = view.where({ part: placed.part.id });
       if (!at) continue;
@@ -173,14 +175,25 @@ export function createTags(stage: Stage, tap: (spot: Spot) => void, send: (a: Ac
         tools.style.left = `calc(50% + ${Math.max(half, Math.min(innerWidth - half, middle)) - middle}px)`;
       }
     }
+    if (fresh) { placeLeads(); scale = wide; }
+  }
+  const boxOf = (el: HTMLElement): Box => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; };
+  const toSide = (post: HTMLElement, side: string) => { post.classList.remove('below', 'left', 'right'); if (side) post.classList.add(side); };
+  /** Puts each lead's mark on a side of its post where it covers no label, or as little as it can. */
+  function placeLeads() {
+    const leads = posts.filter(({ main }) => main.classList.contains('red') || main.classList.contains('black'));
+    if (!leads.length) return;
+    const labels = [...parts.values()].filter(t => t.placed.part.kind !== 'wire' || t.root.classList.contains('spanned')).flatMap(t => (t.move.hidden ? [t.main] : [t.main, t.move])).map(boxOf);
+    const sides = leads.map(({ main }) => { const usual = ['below', 'left'].find(side => main.classList.contains(side)) ?? ''; return [usual, ...['', 'below', 'left', 'right'].filter(side => side !== usual)]; });
+    const could = leads.map(({ main, pill }, i) => sides[i]!.map(side => { toSide(main, side); return boxOf(pill); }));
+    arrange(could, labels).forEach((side, i) => toSide(leads[i]!.main, sides[i]![side]!));
   }
   /** Gives every label on a design brief a spot of its own. The switch chooses first, since it's used most, then upright parts, which have fewer places to go. */
   function choose(wide: number, tall: number) {
     const seen = [...parts.values()].filter(t => t.placed.part.kind !== 'wire' || t.root.classList.contains('spanned')), upright = (t: PartTag) => place(t.placed.a)[1] === place(t.placed.b)[1], order = (t: PartTag) => (t.placed.part.kind === 'switch' ? 0 : t.placed.part.kind === 'wire' ? 3 : upright(t) ? 1 : 2);
     seen.sort((a, b) => order(a) - order(b));
-    const leads = posts.filter(p => p.main.classList.contains('red') || p.main.classList.contains('black')).map(({ pill }): Box => { const r = pill.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; });
     const could = seen.map(({ root, placed }) => { const at = view.where({ part: placed.part.id }) ?? { x: 0, y: 0 }, w = root.offsetWidth, h = root.offsetHeight; return spots(placed, w, wide, tall).map(([x, y]) => ({ x: at.x + x, y: at.y + y, w, h, step: [x, y] as [number, number] })); });
-    const picked = arrange(could, leads);
+    const picked = arrange(could);
     chosen = new Map(seen.map((t, i) => [t.placed.part.id, could[i]![picked[i]!]!.step]));
   }
   stage.onFrame(follow);
