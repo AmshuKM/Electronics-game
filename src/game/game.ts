@@ -85,7 +85,17 @@ export function resume(gadget: Gadget, saved: SavedGadget): Game {
   return { ...fresh, board, reading, aside: saved.aside, did: new Set(saved.did), stepId: saved.step };
 }
 
-export const stepOf = (g: Game): Step => g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early;
+/** Mended things can still be taken apart, and then a card saying they work would be untrue. */
+const CHANGED: Step = {
+  id: 'changed',
+  title: "It isn't working properly now",
+  body: "Something on the mat has changed since you mended it. It's still mended in the room, so experiment as much as you like. Make it work again, or press Reset to go back to how you first found it.",
+  hints: ['Follow the push round from the battery, and look for what changed.', 'Press Reset to put everything back as you first found it.'],
+  choices: [{ label: 'Back to the room', leave: true }],
+  done: () => false,
+};
+export const stepOf = (g: Game): Step =>
+  (g.stepId === 'works' || g.stepId === 'end') && !g.gadget.fixed(g.board) ? CHANGED : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early;
 
 export function play(game: Game, action: Action): Game {
   const choice = action.type === 'choose' ? stepOf(game).choices?.[action.index] : undefined;

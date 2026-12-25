@@ -56,7 +56,7 @@ test('a choice that adds parts adds them all, or none', () => {
   const wire = (id: string): Part => ({ id, name: 'Wire', kind: 'wire' });
   const adds: Placed[] = [{ part: wire('x'), a: post(3, 0), b: post(3, 1) }, { part: wire('y'), a: post(3, 1), b: post(3, 2) }];
   const step = { id: 'works', title: '', body: '', hints: ['', ''] as [string, string], choices: [{ label: 'Add them', adds }], done: () => false };
-  const gadget: Gadget = { ...lamp, steps: [step], remark: () => null };
+  const gadget: Gadget = { ...lamp, steps: [step], fixed: () => true, remark: () => null }; // a gadget only reaches "works" once it's mended
   const add: Action = { type: 'choose', index: 0 };
   const g = play(start(gadget), add);
   expect(g.board.placed.slice(-2)).toEqual(adds); expect(g.event).toBe('place');

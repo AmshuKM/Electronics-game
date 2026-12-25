@@ -77,23 +77,23 @@ test('focus goes to the card once the fuse is mended', () => {
 // the room, and moving between the two
 
 test('mending the lamp and going back shows it working in the room', () => {
-  expect(room).toEqual({ fixed: [], on: [], next: 'lamp' });
+  expect(room).toEqual({ on: [], next: 'lamp' });
   hit('Open the reading lamp'); expect(at).toBe('mat');
   hit('New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
   expect(at).toBe('room'); expect(title()).toBe('One thing works again');
-  expect(room).toEqual({ fixed: ['lamp'], on: ['lamp'], next: 'lights' });
+  expect(room).toEqual({ on: ['lamp'], next: 'lights' }); expect(saved().gadgets.lamp!.fixed).toBe(true);
 });
 
 test('a mended lamp can be switched off and on from the room, and that is kept', () => {
   hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room', 'Reading lamp');
   expect(title()).toBe('The reading lamp works');
   hit('Turn it off'); expect(room.on).toEqual([]); expect(focused()).toBe('Turn it on');
-  load(); expect(room).toEqual({ fixed: ['lamp'], on: [], next: 'lights' });
+  load(); expect(room).toEqual({ on: [], next: 'lights' });
 });
 
 test('taking a mended lamp apart again leaves it mended in the room', () => {
   hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Bulb', 'Lift off', 'Back to the room');
-  expect(room).toMatchObject({ fixed: ['lamp'], on: ['lamp'] });
+  expect(room).toEqual({ on: ['lamp'], next: 'lights' });
 });
 
 test('a half-finished lamp opens as it was, and a part that was in hand is in the tray', () => {
@@ -113,11 +113,11 @@ test('"Reset" on one gadget leaves the other alone', () => {
 
 test('"Start over" asks first, then clears the whole house but not the sound setting', () => {
   hit('Sound on', 'Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room', 'Start over');
-  hit('Keep my progress'); expect(saved().gadgets.lamp!.fixed).toBe(true); expect(room.fixed).toEqual(['lamp']);
+  hit('Keep my progress'); expect(saved().gadgets.lamp!.fixed).toBe(true); expect(room.on).toEqual(['lamp']);
   hit('Start over'); expect(saved().gadgets.lamp!.fixed).toBe(true); // nothing until it's confirmed
   $('start-over').querySelectorAll('button')[1]!.click();
   expect(saved()).toEqual({ ...emptySave, sound: false, run: expect.any(Number) }); expect(saved().run).toBeGreaterThan(0);
-  expect(room).toEqual({ fixed: [], on: [], next: 'lamp' }); expect(title()).toBe("The reading lamp won't turn on");
+  expect(room).toEqual({ on: [], next: 'lamp' }); expect(title()).toBe("The reading lamp won't turn on");
 });
 
 test('a browser that will not save says so once', () => {
@@ -126,7 +126,7 @@ test('a browser that will not save says so once', () => {
   expect(message()).toContain("This browser won't save your progress");
   hit('Switch: on'); expect(message()).not.toContain("won't save");
   hit('New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
-  expect(room.fixed).toEqual(['lamp']); expect(message()).toBe(''); // and the game carries on
+  expect(room.on).toEqual(['lamp']); expect(message()).toBe(''); // and the game carries on
 });
 
 test('"Test it" puts a lifted part on the meter, but only where the meter does that', () => {
@@ -181,7 +181,7 @@ test('nothing from the mat can be reached from the room, or the other way round'
 
 test('both can be mended in either order', () => {
   hit('Fairy lights', 'Open them', 'New bulb', 'Bulb 6', 'Switch: off', 'Back to the room');
-  expect(room).toEqual({ fixed: ['lights'], on: ['lights'], next: 'lamp' });
+  expect(room).toEqual({ on: ['lights'], next: 'lamp' });
   hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
   expect(room.next).toBeNull(); expect(title()).toBe('Two things work again');
 });
@@ -236,4 +236,36 @@ test('lifting a wire from beside a bulb leaves focus somewhere that can be seen'
   hit('Fairy lights', 'Open them', 'New wire', 'Post, row 3, column 3', 'Post, row 3, column 4');
   hit('Wire, from Post, row 3, column 3', 'Lift off');
   expect(focused()).toBe('Post, row 3, column 3'); // bulb 7's own label is hidden while a wire is in hand
+});
+
+// small faults left from the stage 2 review
+
+const confirmStartOver = () => { hit('Start over'); $('start-over').querySelectorAll('button')[1]!.click(); };
+
+test('progress from a newer version of the game is explained, and never said to be cleared', () => {
+  stored = '{"version":2}'; load();
+  expect(message()).toContain('newer version of the game');
+  hit('Open the reading lamp', 'Switch: off'); expect(message()).not.toContain("browser won't save");
+  hit('Back to the room'); confirmStartOver();
+  expect(message()).toContain("couldn't be cleared"); expect(stored).toBe('{"version":2}');
+});
+
+test('if the browser will not clear saved progress, "Start over" says so', () => {
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
+  refuse = true; confirmStartOver();
+  expect(message()).toContain("couldn't be cleared");
+  refuse = false; confirmStartOver();
+  expect(message()).toBe(''); expect(saved().gadgets).toEqual({});
+});
+
+test('a saved time that is impossibly late does not lose the gadget on the next save', () => {
+  hit('Open the reading lamp', 'New wire', 'Wire, from Post B', 'Switch: off', 'Back to the room');
+  stored = JSON.stringify({ ...saved(), run: Number.MAX_SAFE_INTEGER, gadgets: { lamp: { ...saved().gadgets.lamp!, changed: Number.MAX_SAFE_INTEGER } } });
+  load(); hit('Reading lamp', 'Turn it off');
+  expect(saved().gadgets.lamp).toMatchObject({ fixed: true, on: false });
+});
+
+test('pressing the fuse turns the mat back over, since the fuse is on the front', () => {
+  hit('Fairy lights', 'Open them', 'New wire', 'Post, row 1, column 2', 'Post, row 1, column 3', 'Flip', 'Press the fuse');
+  expect($('back-of-mat').hidden).toBe(true); expect(message()).toContain('It popped again');
 });

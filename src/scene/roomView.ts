@@ -5,7 +5,7 @@ import { aim, onScreen, type Look, type Rect, type View } from './camera';
 import { buildRoom, WINDOW } from './furniture';
 import { glowSprite } from './models';
 
-export interface RoomState { fixed: ThingId[]; on: ThingId[]; next: ThingId | null }
+export interface RoomState { on: ThingId[]; next: ThingId | null }
 export interface RoomView {
   show(state: RoomState): void;
   /** Where a thing's label goes, in window pixels. */
@@ -61,7 +61,7 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
     return { id, ball };
   });
 
-  let state: RoomState = { fixed: [], on: [], next: null }, near = 0, by: ThingId = 'lamp', time = 0, saved = 0, first = true, changing = true;
+  let state: RoomState = { on: [], next: null }, near = 0, by: ThingId = 'lamp', time = 0, saved = 0, first = true, changing = true;
   let lamp = 0, lights = 0, awake = 0, beckon = 0;
 
   function tick(dt: number): ReturnType<View['tick']> {

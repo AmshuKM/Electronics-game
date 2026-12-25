@@ -20,7 +20,7 @@ export function parse(text: string | null): Save | 'newer' {
   if (typeof raw.version === 'number' && raw.version > 1) return 'newer';
   if (raw.version !== 1) return emptySave;
   const gadgets = Object.entries(isRecord(raw.gadgets) ? raw.gadgets : {}).flatMap(([id, g]) => { const read = readGadget(g); return read ? [[id, read] as const] : []; });
-  return { version: 1, run: isCount(raw.run) ? raw.run : 0, sound: raw.sound !== false, gadgets: Object.fromEntries(gadgets) };
+  return { version: 1, run: isCount(raw.run) ? inTime(raw.run) : 0, sound: raw.sound !== false, gadgets: Object.fromEntries(gadgets) };
 }
 
 /** Starting over beats anything from before it. Otherwise mended anywhere is mended, and each mat comes from whichever changed last. */
@@ -48,6 +48,7 @@ export function pack({ gadget, board, aside, did, stepId }: Game, now: number, w
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isCount = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
+const inTime = (t: number) => (t <= 8.64e15 ? t : 0); // past the last date there is, adding 1 would overflow and spoil the next save
 const isWords = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 60;
 const isAmount = (x: unknown): x is number => typeof x === 'number' && x > 0 && x <= 1e7;
 const POSTS: unknown[] = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
@@ -69,7 +70,7 @@ function readGadget(raw: unknown): SavedGadget | null {
     board = place(board, part, p.a, p.b);
   }
   const aside = raw.aside.map(readNew);
-  return aside.every(p => p !== null) ? { changed, fixed, on, placed: board.placed, fuse, aside, did, step } : null;
+  return aside.every(p => p !== null) ? { changed: inTime(changed), fixed, on, placed: board.placed, fuse, aside, did, step } : null;
 }
 
 function readPart(raw: unknown): Part | null {

@@ -128,3 +128,14 @@ test('the lamp asks for one wire whenever one would do, and names the right plac
   const round = run(choose(run(start(lamp), press, ...all), 'Wire from B to C'), press, put('wire', A, B), newWire());
   expect(body(round)).toContain('a way round the switch');
 });
+
+test('once mended, the card stops saying it works if it no longer does', () => {
+  let g = choose(run(start(lamp), newWire(), press), 'Carry on');
+  expect(title(g)).toBe('Let there be lamp');
+  const off = play(g, lift('bulb'));
+  expect(title(off)).toBe("It isn't working properly now"); expect(body(off)).toContain('press Reset');
+  expect(title(play(off, { type: 'place', part: off.aside.find(p => p.id === 'bulb')!, a: C, b: D }))).toBe('Let there be lamp');
+  g = choose(run(choose(choose(g, 'What if I change the battery?'), 'Half as bright'), { type: 'swap', id: 'pack', part: spare('pack3') }), 'Finish');
+  expect(title(g)).toBe('The lamp works again');
+  expect(title(play(g, put('wire', A, C)))).toBe("It isn't working properly now"); // lit, but the switch no longer works it
+});

@@ -3,10 +3,11 @@ import '@fontsource/atkinson-hyperlegible/latin-700.css';
 import '@fontsource/londrina-solid/latin-400.css';
 import './style.css';
 import { openStore } from './save/store';
-import { createStage } from './scene/stage';
+import { createStage, type Stage } from './scene/stage';
 import { createApp } from './ui/app';
 import { createSound } from './ui/sound';
 
+const BROKEN = 'Something went wrong while opening the game. Reload the page to try again.';
 const NO_3D = "This needs 3D graphics, which this browser can't show. Try a current version of Chrome, Edge, Firefox or Safari.";
 
 const canvas = document.querySelector<HTMLCanvasElement>('#mat')!;
@@ -16,8 +17,7 @@ function storage(): Storage | null {
   try { return localStorage; } catch { return null; }
 }
 
-function open() {
-  const stage = createStage(canvas, matchMedia('(prefers-reduced-motion: reduce)').matches);
+function open(stage: Stage) {
   const app = createApp(stage, createSound(), openStore(storage()));
 
   canvas.addEventListener('click', e => app.click(e.clientX, e.clientY));
@@ -38,10 +38,13 @@ function open() {
   for (const id of ['top', 'dock', 'shelf']) watch.observe(document.getElementById(id)!);
 }
 
+let trouble = NO_3D;
 try {
-  open();
+  const stage = createStage(canvas, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  trouble = BROKEN;
+  open(stage);
 } catch (error) {
   console.error(error);
-  document.body.innerHTML = '<p id="no-3d"></p>';
-  document.querySelector('#no-3d')!.textContent = NO_3D;
+  document.body.innerHTML = '<p id="trouble"></p>';
+  document.querySelector('#trouble')!.textContent = trouble;
 }

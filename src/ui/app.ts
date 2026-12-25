@@ -21,6 +21,8 @@ export interface App {
 }
 
 const WONT_SAVE = "This browser won't save your progress, so it will be gone when you close the page.";
+const NEWER = 'Your progress was saved by a newer version of the game. Reload this page to get it back. Until then, nothing you do here is saved.';
+const NOT_CLEARED = "Your saved progress couldn't be cleared, so it will be back when you reload this page.";
 const STARTED_OVER = 'The house was started over in another tab, so this is back to how you first found it.';
 const NOTHING_TO_TEST = 'Lift a part off the mat to test it here.';
 
@@ -28,7 +30,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   const stored = store.load();
   let save: Save = stored === 'newer' ? emptySave : stored;
   let open: { id: ThingId; game: Game } | null = null; // what's on the mat, or null in the room
-  let picked: ThingId | null = null, hands = emptyHands, said: string | null = null, warning = '', warned = false, flipped = false;
+  let picked: ThingId | null = null, hands = emptyHands, said: string | null = null, warned = stored === 'newer', warning = warned ? NEWER : '', flipped = false;
   sound.on = save.sound;
 
   /** Stores the record, picking up anything another tab has done meanwhile. */
@@ -53,6 +55,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
     if (!open) return;
     const was = open.game;
     if (action.type === 'choose' && stepOf(was).choices?.[action.index]?.leave) return leave();
+    if (action.type === 'reset-fuse' || action.type === 'undo') flipped = false; // both happen on the front
     const game = play(was, action);
     open = { ...open, game };
     hands = handsAfter(hands, action, game);
@@ -130,6 +133,8 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   function startOver() {
     warning = '';
     keep({ ...emptySave, sound: save.sound, run: Math.max(now(), save.run + 1) });
+    const left = store.load();
+    if (left === 'newer' || Object.keys(left.gadgets).length) warning = NOT_CLEARED;
     picked = null;
     show();
     panel.focus();
@@ -153,7 +158,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
       tags.show(open.game, hands);
     } else panel.showRoom(roomCard(save, picked), warning);
     const next = suggested(save), ids = THINGS.map(t => t.id);
-    stage.room.show({ fixed: ids.filter(id => save.gadgets[id]?.fixed), on: ids.filter(isOn), next });
+    stage.room.show({ on: ids.filter(isOn), next });
     things.show(save, next, picked);
     panel.showSound(sound.on);
     const warmth = open ? open.game.gadget.warmth(open.game) : Math.min(1, +isOn('lamp') + +isOn('lights') * 0.3);
