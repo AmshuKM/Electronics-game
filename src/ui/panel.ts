@@ -64,6 +64,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   slide.addEventListener('change', () => { if (!key) letGo(); });
   slide.addEventListener('keydown', () => { key = true; });
   for (const [on, type] of [[slide, 'keyup'], [slide, 'blur'], [slide, 'pointercancel'], [window, 'blur']] as const) on.addEventListener(type, () => { key = false; letGo(); });
+  addEventListener('click', letGo, true); // another finger has pressed something, and on some phones nothing else says so
   $('lift-trimmer').addEventListener('click', () => { if (knob) send({ type: 'lift', id: knob.part.id }); });
   $('done').addEventListener('click', () => hold(null));
 
@@ -139,15 +140,15 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     if (wasOnMeter) swap.focus();
   }
 
-  /** The slider for a trimmer, in the tray's place, with what the gauge and the meter say. True if focus was in it and it has just closed. */
-  function showTurning(g: Game, placed: Placed | null): boolean {
+  /** The slider for a trimmer, in the tray's place, with what the gauge and the meter say. True if focus was in it and it has just closed. In the room there's no game, and nothing to turn. */
+  function showTurning(g: Game | null, placed: Placed | null): boolean {
     const opening = !!placed && placed.part.id !== knob?.part.id, left = !placed && turning.contains(document.activeElement);
     knob = placed;
     turning.hidden = !placed;
     tray.style.visibility = placed ? 'hidden' : ''; // it keeps its place, so nothing on the mat moves
     if (opening) card.style.minHeight = `${card.offsetHeight}px`; // on a phone the slider sits on the card, so a shorter card would move it from under a thumb
     if (!placed) card.style.minHeight = '';
-    if (placed?.part.kind !== 'trimmer') return left;
+    if (!g || placed?.part.kind !== 'trimmer') return left;
     const { ohms } = placed.part, gauges = g.board.placed.filter(p => p.part.kind === 'gauge').map(p => gaugeSays(g.reading?.volts(p.a, p.b) ?? 0)), { text, unit } = meterShows(g);
     const says = [gauges.length ? `Gauge: ${gauges.join(', ')}.` : '', g.leads.red && g.leads.black ? `Meter: ${text}${unit && ` ${unit}`}.` : ''].filter(Boolean), words = says.join(' ');
     $('turned').replaceChildren(...(says.length ? says : ['Trimmer']).flatMap((text, i) => { const whole = document.createElement('span'); whole.textContent = text; return i ? [' ', whole] : [whole]; })); // each stays on one line
@@ -162,6 +163,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     showRoom({ title: heading, body: words, note, buttons }: RoomCard, say: string) {
       showPlace('room');
       showBack(null, false);
+      showTurning(null, null);
       showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => (b.does === 'open' ? open : toggle)(b.thing), b.does === 'open']));
       fixes.replaceChildren();
       fixes.dataset.for = '';

@@ -5,8 +5,8 @@ export type { PostId, Reading };
 export const ROWS = 4, COLS = 5, FUSE_AMPS = 2;
 export const BLOWS_AT = 1.5; // times the voltage a bulb is made for
 export const LED_LIMIT = 0.03; // amps
-export const TRIMMER_MOST = 5000, GAUGE_OHMS = 1e6;
-export const TRICKLE = 1e-6, FLOWING = 0.0005; // amps. Under the first it's only rounding, and under the second the meter would say 0 mA
+export const TRIMMER_MOST = 5000, TRIMMER_STEP = 100, GAUGE_OHMS = 1e6; // the slider in index.html has the same end and steps
+export const TRICKLE = 3e-7, FLOWING = 0.0005; // amps. Under the first it's only the simulator's leaks, and too little to move a gauge. Under the second the meter would say 0 mA
 export const post = (row: number, col: number): PostId => `r${row}c${col}`;
 
 /** open: nothing gets through. bridged: current goes straight past it. */

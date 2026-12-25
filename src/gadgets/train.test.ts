@@ -135,7 +135,9 @@ test('whatever someone does, the card never says something that is not so', () =
       is(/gets about half|splits about in half/, () => packs.length === 1);
       is(/says so: /, () => all.includes(`says so: ${gaugeSays(gauges[0]!)}`));
       is(/can't be set to 3 V/, () => !settable()); is(/can follow the battery now/, settable);
-      is(/can't rise|wrong way round/, () => !train.fixed(g.board), words); is(/its needle stays at empty/, () => gauges.some(v => v <= -0.05));
+      is(/can't rise/, () => { const best = withSwitches(g.board, true), r = settle(best).reading!; return !train.fixed(g.board) && best.placed.some(p => p.part.kind === 'gauge' && r.volts(p.a, p.b) <= -0.05); }, words);
+      const wrong = /^The (.+) is the wrong way round$/.exec(T)?.[1]; if (wrong) expect(g.board.placed.some(p => p.part.name.toLowerCase() === wrong.toLowerCase() && !train.start.some(s => s.part.kind === p.part.kind && s.a === p.a && s.b === p.b)), told).toBe(true);
+      is(/Nothing is flowing/, () => gauges.every(v => gaugeSays(v) === 'empty')); is(/its needle stays at empty/, () => gauges.some(v => v <= -0.05));
       is(/Tap Switch: off|[Tt]urn the switch (back )?on/, isOff);
       is(/swap the 6 V pack back in|The tired pack is in|This pack is tired/, () => packs.some(v => v < 6));
       const off = /(?:^|[.] )The (?:old )?([^.]+?) is off the mat/.exec(B)?.[1];
@@ -160,3 +162,85 @@ test('before the switch is pressed the gauge is at empty, so the first card does
   const g = start(train), { a, b } = ends('gauge'); expect(gaugeSays(g.reading!.volts(a, b))).toBe('empty');
   expect(title(g)).toBe('It says full whenever it runs'); expect(title(play(g, lift('switch')))).toBe('The switch is gone');
 });
+
+// Found by the stage 4 review. Each one was a card, a hint or a remark that could be untrue, or lead nowhere.
+
+test('a second battery that pops the fuse is named, and lifting it off ends the trouble', () => {
+  const g = play(on(), put('pack', post(1, 0), post(0, 0))); expect(title(g)).toBe('The fuse has popped');
+  expect(body(g)).toBe('The extra 6 V pack lets too much current through. Lift it off, then press the fuse.'); expect(last(g)).toBe('Tap the extra 6 V pack, then Lift off. Then tap Press the fuse.');
+  expect(title(run(g, lift(newest(g)), { type: 'reset-fuse' }))).toBe('Full. But is it?');
+  expect(body(play(on(), put('trimmer', post(2, 0), post(2, 1))))).toContain('The extra trimmer lets too much'); // a new one starts at 0 ohms
+  expect(body(play(on(), fill('wire', 'motor')))).toBe('The extra wire, across the motor, lets too much current through. Lift it off, then press the fuse.');
+});
+test('a battery where a wire was has to come off before the wire goes back', () => {
+  const g = run(on(), lift('w1'), put('pack', post(0, 0), post(1, 0))); expect(g.board.fuse).toBe('ok');
+  expect(body(g)).toBe('A 6 V pack is where the wire was. Lift it off and put the wire back, or press Reset.'); expect(last(g)).toMatch(/^Lift it off\. Then tap Old wire/);
+});
+test('only something that has been moved is called the wrong way round, and only while the needle is held down', () => {
+  const pack = run(on(), turn('pack'), ...across('gauge')); expect(title(pack)).toContain('6 V pack is the wrong way round');
+  expect(pack.say).toContain('5.9 V, but the wrong way round for the gauge, so its needle stays at empty.');
+  for (const flip of [false, true]) { // a battery fitted in the gap, by picking the first tile in the tray
+    const { a, b } = ends('lower'), g = play(found(), flip ? put('pack', b, a) : put('pack', a, b));
+    expect(title(g)).toBe('Fit a new resistor'); expect(body(g)).toBe("There's a 6 V pack where a resistor should be. Lift it off, then fit a resistor from the tray.");
+  }
+});
+test('nobody is asked to press a switch that is not there, or to set a gauge that no position of the slider can set', () => {
+  const none = run(on(), lift('switch'), put('pack', post(2, 1), post(2, 2))); expect(last(none)).not.toContain('Switch: off');
+  const odd = run(on(), put('r680', post(2, 1), post(2, 2)), lift('lower')), g = run(testOld(odd), fill('r6800', 'lower'));
+  expect(title(g)).toBe('One part too many'); expect(body(g)).toContain('extra 680 ohm resistor');
+});
+test('a current that moves the needle is never called nothing', () => {
+  const g = run(on(), swap('lower', 'r680'), { type: 'current', id: 'w7' }), { a, b } = ends('gauge');
+  expect(gaugeSays(g.reading!.volts(a, b))).toBe('a quarter'); expect(g.say).toBe('Less than 1 mA through this wire.');
+});
+
+/** Does what the second hint says, as someone who is stuck would. Null when it sends them to Reset, or the story is over. */
+function follow(g: Game): Game | null {
+  const hint = read(stepOf(g).hints[1], g), of = (kind: string) => g.board.placed.filter(p => p.part.kind === kind), low = (s: string) => s.toLowerCase(), can = (next: Game) => { expect(next, `can't be done: ${hint}`).not.toBe(g); return next; };
+  const named = (name: string) => { const found = g.board.placed.filter(p => low(p.part.name) === low(name)); return (found.find(p => !train.start.some(s => s.part.kind === p.part.kind && between(p, s.a, s.b))) ?? found[0])!.part.id; };
+  const tile = (label: string) => train.spares.find(s => low(s.label) === low(label))!.make(), old = (name: string) => g.aside.find(p => low(p.name) === low(name))!, fit = (on: Game, part: Part, at: string) => can(play(on, { type: 'place', part, a: ends(at).a, b: ends(at).b }));
+  const gauge = of('gauge')[0], readIt = (on: Game) => run(on, { type: 'measure', post: gauge!.a }, { type: 'measure', post: gauge!.b }), off = of('switch').find(p => p.part.kind === 'switch' && !p.part.on)?.part.id;
+  let m: RegExpExecArray | null;
+  if (/^(Look for|Follow|Press Reset)/.test(hint) || g.stepId === 'end') return null; // no one thing to do
+  if (/answer below|Pick any/.test(hint)) return can(play(g, { type: 'choose', index: stepOf(g).choices!.length > 2 ? 2 : 0 }));
+  if (hint.startsWith('Nothing gets through below')) return can(play(g, { type: 'choose', index: 3 }));
+  if (hint === 'Tap Switch: off.') return can(play(g, { type: 'press', id: off! }));
+  if (hint.startsWith('Tap New switch')) return fit(g, tile('New switch'), 'switch');
+  if (hint === 'Tap Press the fuse.') return can(play(g, { type: 'reset-fuse' }));
+  if ((m = /^Tap the extra (.+), then Lift off\.( Then tap Press the fuse\.)?$/.exec(hint))) return can(run(g, lift(named(m[1]!)), ...(m[2] ? [{ type: 'reset-fuse' } as const] : [])));
+  if ((m = /^Tap the (.+), then Turn round/.exec(hint))) return can(play(g, turn(named(m[1]!))));
+  if ((m = /^Tap the (.+) in the gap, then Lift off/.exec(hint))) return fit(play(g, lift(g.board.placed.find(p => between(p, ends('lower').a, ends('lower').b))!.part.id)), tile('6800 ohm resistor'), 'lower');
+  if ((m = /tap Old (.+?) in the tray(.*)$/i.exec(hint))) {
+    const part = old(m[1]!); if (m[2]!.includes('Test it')) return can(play(g, { type: 'test', part }));
+    const at = g.board.placed.find(p => between(p, ends(part.id).a, ends(part.id).b)); return fit(hint.startsWith('Lift it off') ? play(g, lift(at!.part.id)) : g, part, part.id);
+  }
+  if (hint.startsWith('Tap 6800 ohm resistor, then tap the post')) return fit(g, tile('6800 ohm resistor'), 'lower');
+  if ((m = /^Tap (.+ ohm resistor), then tap the (.+)\.$/.exec(hint))) return can(play(g, { type: 'swap', id: m[2] === 'old one' ? 'lower' : named(m[2]!), part: tile(m[1]!) }));
+  if (hint.startsWith('Tap 6 V pack, then')) return can(play(g, { type: 'swap', id: of('pack').find(p => p.part.name === 'Tired pack')!.part.id, part: tile('6 V pack') }));
+  if (hint.startsWith('Tap Tired pack')) return can(run(g, { type: 'swap', id: of('pack')[0]!.part.id, part: tile('Tired pack') }, ...(hint.includes('switch on') ? [{ type: 'press', id: off! } as const] : [])));
+  if (hint.startsWith('Tap the 6800 ohm resistor, then Lift off')) return testOld(play(g, lift('lower')));
+  if (/until the meter says 3\.0 V/.test(hint)) {
+    const at = readIt(hint.startsWith('Tap Modern') ? play(g, { type: 'meter' }) : g), id = of('trimmer')[0]!.part.id;
+    const ohms = Array.from({ length: 51 }, (_, i) => i * 100).find(n => says(play(at, { type: 'set', id, ohms: n, held: true })) === '3.0'); expect(ohms, `never says 3.0 V: ${hint}`).toBeDefined(); return play(at, { type: 'set', id, ohms: ohms! });
+  }
+  if (hint.startsWith("Tap Grandad's meter")) return readIt(can(play(g, { type: 'meter' })));
+  if (hint.startsWith('Tap the post at each end')) return readIt(hint.includes('switch on') && off ? play(g, { type: 'press', id: off }) : g);
+  throw new Error(`nobody could follow this: ${hint}`);
+}
+test('from one change anywhere, doing what the hints say never goes in circles', () => {
+  const posts = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS)), ended: Record<string, number> = { end: 0, reset: 0 };
+  let n = 0;
+  for (const from of [on, () => play(on(), swap('pack', 'tired')), found, () => run(found(), fill('r6800', 'lower')), withOld]) {
+    const g = from(), changes: Action[] = g.board.placed.flatMap(({ part }) => [lift(part.id), turn(part.id)]);
+    for (const s of train.spares) for (const a of posts) for (const b of posts) if (canPlace(g.board, s.make(), a, b) === 'ok' && (s.id !== 'wire' || a < b) && n++ % 7 === 0) changes.push({ type: 'place', part: s.make(), a, b });
+    for (const change of changes) {
+      const seen = new Set<string>(), said: string[] = [];
+      for (let now: Game | null = play(g, change); now;) {
+        const key = JSON.stringify([now.stepId, title(now), body(now), now.board.fuse, now.meter, now.leads, now.board.placed.map(p => [p.part.kind, p.part.name, 'ohms' in p.part && p.part.ohms, 'on' in p.part && p.part.on, p.a, p.b]).sort()]);
+        said.push(`${title(now)}: ${read(stepOf(now).hints[1], now)}`); expect(seen.has(key), `${JSON.stringify(change)} goes in circles:\n${said.slice(-5).join('\n')}`).toBe(false);
+        seen.add(key); const next = follow(now); if (!next) ended[now.stepId === 'end' ? 'end' : 'reset']!++; now = next;
+      }
+    }
+  }
+  expect(ended.end).toBeGreaterThan(ended.reset!); // most of the time the hints get there by themselves
+}, 30_000);

@@ -159,3 +159,10 @@ test('a card is worked out once for each state of the game, however often it is 
   const card = once(g => { times++; return { title: g.stepId }; }), g = start(lamp), next = play(g, press);
   expect([card(g).title, card(g).title, card(next).title, card(g).title]).toEqual(['try', 'try', 'measure', 'try']); expect(times).toBe(2);
 });
+
+test('with the fuse popped, no first card asks for the switch', () => {
+  for (const gadget of [lamp, lights, torch, train]) {
+    const { a, b } = gadget.start.find(p => p.part.kind === 'pack')!, g = play(start(gadget), { type: 'place', part: gadget.spares.find(s => s.id === 'wire')!.make(), a, b });
+    expect(g.stepId).toBe('try'); expect(title(g), gadget.id).toBe('The fuse has popped'); expect(body(g)).toContain('press the fuse'); expect(read(stepOf(g).hints[0], g)).toContain('fuse');
+  }
+});

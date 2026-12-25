@@ -365,6 +365,7 @@ test('while the slider is held, the gauge and the meter follow, and nothing else
   slideTo(3300); expect($('turned').textContent).toBe('Gauge: full. Meter: 3.0 V.'); expect(slider().getAttribute('aria-valuetext')).toBe('66 percent round. Gauge: full. Meter: 3.0 V.');
   slideTo(5000); expect($('turned').textContent).toBe('Gauge: full. Meter: 3.2 V.'); expect(slider().getAttribute('aria-valuetext')).toMatch(/^100 percent round/);
   expect([title(), $('body').textContent, message(), stored, $('choices').innerHTML]).toEqual(before);
+  letGo();
 });
 
 test('sliding through full does not mend the train, and letting go there does', () => {
@@ -417,4 +418,17 @@ test('mending the train turns it on in the room, where it can be switched off an
   hit('Back to the room'); expect(room).toEqual({ on: ['train'], next: 'lamp' });
   hit('Toy train'); expect(title()).toBe('The toy train works');
   hit('Turn it off'); expect(room.on).toEqual([]); hit('Turn it on'); expect(room.on).toEqual(['train']);
+});
+
+test('going back to the room with the slider still open closes it, and the room\'s card is its own size', () => {
+  Object.defineProperty($('card'), 'offsetHeight', { value: 300 });
+  nearlyMended(); turnTo(3300); expect($('turning').hidden).toBe(false);
+  hit('Back to the room'); expect($('card').style.minHeight).toBe(''); expect($('turning').hidden).toBe(true); expect($('tray').style.visibility).toBe('');
+});
+
+test('Reset or Back with a finger still on the slider neither spoils the fresh mat nor loses the place', () => {
+  const ohms = () => { const p = saved().gadgets.train!.placed.find(p => p.part.kind === 'trimmer')!.part; return 'ohms' in p && p.ohms; };
+  nearlyMended(); slideTo(5000); find('Reset')!.click(); letGo(); // a tapped button takes no focus on an iPhone, so nothing else says it's over
+  expect(ohms()).toBe(1000);
+  hit('Trimmer'); slideTo(2500); find('Back to the room')!.click(); letGo(); expect(ohms()).toBe(2500);
 });

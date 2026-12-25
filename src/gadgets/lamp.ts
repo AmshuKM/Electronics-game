@@ -1,7 +1,7 @@
 // The reading lamp: its parts, its hidden fault and its story.
 import { bulbWatts, showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { post, settle, withSwitches, type Board } from '../mat/board';
-import { aboutSwitch, anyBlown, asFound, deadMat, fuseWords, mending, onMat, PICK, spare, switchless, switchOn, switchWords, type Words } from './shared';
+import { aboutSwitch, anyBlown, asFound, deadMat, fuseWords, mending, onMat, PICK, spare, switchOn, switchWords, unready, type Words } from './shared';
 
 const A = post(0, 1), B = post(0, 2), C = post(1, 4), D = post(2, 4);
 const PLUS = post(1, 0), MINUS = post(2, 0);
@@ -84,9 +84,9 @@ export const lamp: Gadget = {
   steps: [
     {
       id: 'try',
-      title: 'Three parts and some wire',
-      body: g => switchless(g)?.body ?? "That's all this lamp is. The battery pushes, the switch lets the push through, and the bulb glows. Press the switch and see what happens.",
-      hints: [g => switchless(g)?.nudge ?? 'The switch is the red rocker at the top.', g => switchless(g)?.hint ?? 'Tap the label that says Switch: off.'],
+      title: g => unready(g)?.title ?? 'Three parts and some wire',
+      body: g => unready(g)?.body ?? "That's all this lamp is. The battery pushes, the switch lets the push through, and the bulb glows. Press the switch and see what happens.",
+      hints: [g => unready(g)?.nudge ?? 'The switch is the red rocker at the top.', g => unready(g)?.hint ?? 'Tap the label that says Switch: off.'],
       done: g => g.did.has('switched-on'),
     },
     {

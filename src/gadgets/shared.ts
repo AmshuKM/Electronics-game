@@ -1,6 +1,6 @@
 // What more than one gadget's story needs to know about the mat, and remarks that are true of any of them.
 import { showMilliamps, showOhms, showVolts, type Action, type Gadget, type Game, type Spare } from '../game/game';
-import { between, canPlace, isBlown, lift, place, resetFuse, settle, swap, TRIMMER_MOST, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
+import { between, canPlace, isBlown, lift, place, resetFuse, settle, swap, TRICKLE, TRIMMER_MOST, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
 
 export const PICK = "Pick an answer below when you're ready.";
 
@@ -40,16 +40,37 @@ export function once<T extends object>(work: (g: Game) => T): (g: Game) => T {
   };
 }
 
+/** Whether a part isn't one of a kind that lay there at the start. */
+export const isExtra = (p: Placed, start: Placed[]): boolean => !start.some(s => s.part.kind === p.part.kind && between(p, s.a, s.b));
+/** "extra wire, across the trimmer", so it can be told from the others. */
+export function extraName(board: Board, p: Placed): { name: string; where: string } {
+  const over = board.placed.find(q => q !== p && q.part.kind !== 'wire' && between(q, p.a, p.b));
+  return { name: `extra ${lower(p.part.name)}`, where: over ? `, across ${called(over.part)}` : '' };
+}
+/** "bulb 6", "an LED" or "a 6 V pack". */
+export const aName = (part: Part): string => (/\d$/.test(part.name) ? lower(part.name) : `${/^(LED|[aeiou])/i.test(part.name) ? 'an' : 'a'} ${lower(part.name)}`);
+
+/** The first card's words when pressing the switch can't work yet: the fuse has popped, or there's no switch. */
+export function unready(g: Game): Partial<Card> | null {
+  const fuse = fuseWords(g);
+  return fuse ? { ...fuse, nudge: 'Nothing can work until the fuse is pressed.' } : switchless(g);
+}
 /** The first card's words when there's no switch to press. */
 export const switchless = ({ board }: Game): Omit<Card, 'title'> | null => (board.placed.some(p => p.part.kind === 'switch') ? null
   : { body: "There's no switch on the mat. Put one back where it was, then press it.", nudge: "There's one in the tray.", hint: 'Tap New switch, then tap the two posts where it was.' });
 
 /** A popped fuse comes before anything else, since nothing can work until it's reset. */
-export function fuseWords({ board }: Game): Words | null {
+export function fuseWords(g: Game): Words | null {
+  const { board } = g;
   if (board.fuse === 'ok') return null;
   const title = 'The fuse has popped';
-  const ready = resetFuse(board);
-  return settle(ready).popped || settle(withSwitches(ready, true)).popped
+  const ready = resetFuse(board), pops = (b: Board) => settle(b).popped || settle(withSwitches(b, true)).popped;
+  const extra = pops(ready) ? [...board.placed].reverse().find(p => isExtra(p, g.gadget.start) && !pops(lift(ready, p.part.id))) : undefined;
+  if (extra) {
+    const { name, where } = extraName(board, extra);
+    return { title, body: `The ${name}${where && `${where},`} lets too much current through. Lift it off, then press the fuse.`, hint: `Tap the ${name}, then Lift off. Then tap Press the fuse.` };
+  }
+  return pops(ready)
     ? { title, body: "Something lets the battery's push straight round. Take that away, then press the fuse.", hint: 'Look for a way round with nothing in it to slow the push down. Lift a wire out of it, then tap Press the fuse.' }
     : { title, body: 'The fuse has popped, so nothing can work until you press it.', hint: 'Tap Press the fuse.' };
 }
@@ -106,11 +127,10 @@ export function putRight(g: Game, broken: string[], glows: (board: Board) => boo
   if (say.blown && anyBlown(g)) return say.blown;
   const missing = gone(g, broken);
   if (missing.length === 1) {
-    const { part } = missing[0]!;
-    return {
-      body: `${sentence(called(part))} is off the mat. Put it back where it was, or press Reset.`,
-      hint: `If it isn't in your hand, tap Old ${lower(part.name)} in the tray. Then tap the post on each side of the gap. Or press Reset.`,
-    };
+    const { part, a, b } = missing[0]!, it = called(part), there = g.board.placed.find(p => between(p, a, b)), GAP = 'tap the post on each side of the gap. Or press Reset.';
+    if (g.aside.some(p => p.id === part.id && isBlown(p))) return { body: `${sentence(it)} is off the mat, and it has blown. Fit a new one from the tray where it was, or press Reset.`, hint: `Take a new one from the tray, then ${GAP}` };
+    if (there) return { body: `${sentence(aName(there.part))} is where ${it} was. Lift it off and put ${it} back, or press Reset.`, hint: `Lift it off. Then tap Old ${lower(part.name)} in the tray, and ${GAP}` };
+    return { body: `${sentence(it)} is off the mat. Put it back where it was, or press Reset.`, hint: `If it isn't in your hand, tap Old ${lower(part.name)} in the tray. Then ${GAP}` };
   }
   if (missing.length) return { body: `${missing.length} parts are off the mat. Put them back where they were, or press Reset.`, hint: 'Press Reset to put everything back where it was.' };
   return say.other;
@@ -160,8 +180,8 @@ export function aboutLeads(g: Game, known: (volts: string, red: PostId, black: P
 /** What the meter reads in a wire's place. It only says it's the same everywhere when it is. */
 export function aboutCurrent(g: Game): string | null {
   if (!g.through) return null;
-  const { amps } = g.through, flowing = g.board.placed.map(p => Math.abs(g.reading?.amps(p.part.id) ?? 0)).filter(a => a > 1e-6), shown = showMilliamps(amps);
-  if (amps <= 1e-6) return `0 mA. Nothing is flowing${flowing.length ? ' through this wire' : ''}.`;
+  const { amps } = g.through, flowing = g.board.placed.map(p => Math.abs(g.reading?.amps(p.part.id) ?? 0)).filter(a => a > TRICKLE), shown = showMilliamps(amps);
+  if (amps <= TRICKLE) return `0 mA. Nothing is flowing${flowing.length ? ' through this wire' : ''}.`;
   if (shown === '0') return 'Less than 1 mA through this wire.';
   return `${shown} mA through this wire.${flowing.every(a => Math.abs(a - amps) < amps * 0.01) ? " It's the same all the way round the loop." : ''}`;
 }

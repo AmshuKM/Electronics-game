@@ -383,3 +383,7 @@ test('with one part off the mat, the second hint says how to put it back', () =>
   const good = run(found(), fill('r68', 'resistor'), lift('w4')); expect(last(good)).toBe("If it isn't in your hand, tap Old wire in the tray. Then tap the post on each side of the gap. Or press Reset.");
   expect(last(run(good, lift('w3')))).toBe('Press Reset to put everything back where it was.'); // two of them, so there's no one gap to name
 });
+
+test('a second battery on the torch is named too, and never sends anyone in circles', () => {
+  const g = play(found(), put('pack', post(1, 1), post(0, 1))); expect(g.board.fuse).toBe('popped'); expect(body(g)).toBe('The extra 4.5 V pack lets too much current through. Lift it off, then press the fuse.');
+});

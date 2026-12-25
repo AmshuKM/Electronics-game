@@ -1,7 +1,7 @@
 // The fairy lights: two strings side by side, one blown bulb that looks like the rest, and a story.
 import { showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { between, isBlown, post, settle, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
-import { aboutLeads, aboutSwitch, aboutTest, asFound, called, fuseWords, lifted, lower, mending, onMat, PICK, sentence, spare, switchless, switchOn, switchWords, type Words } from './shared';
+import { aboutLeads, aboutSwitch, aboutTest, asFound, called, fuseWords, lifted, lower, mending, onMat, PICK, sentence, spare, switchOn, switchWords, unready, type Words } from './shared';
 
 const OHMS = 15, VOLTS = 1.5; // one fairy light
 const bulb = (n: number, row: number, col: number, broken = false): Placed =>
@@ -135,9 +135,9 @@ export const lights: Gadget = {
   steps: [
     {
       id: 'try',
-      title: 'Half the string is dark',
-      body: g => switchless(g)?.body ?? 'Two strings of bulbs share one battery. Press the switch and see which ones light.',
-      hints: [g => switchless(g)?.nudge ?? "It's at the top left.", g => switchless(g)?.hint ?? 'Tap Switch: off.'],
+      title: g => unready(g)?.title ?? 'Half the string is dark',
+      body: g => unready(g)?.body ?? 'Two strings of bulbs share one battery. Press the switch and see which ones light.',
+      hints: [g => unready(g)?.nudge ?? "It's at the top left.", g => unready(g)?.hint ?? 'Tap Switch: off.'],
       done: g => g.did.has('switched-on'),
     },
     {

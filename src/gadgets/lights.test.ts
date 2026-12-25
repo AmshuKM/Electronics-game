@@ -227,12 +227,12 @@ test('at the mending step, the fuse, a way round the switch and missing parts ha
   const round = run(tested, put('wire', a, b), put('bulb', ends('b6').a, ends('b6').b));
   expect(round.stepId).toBe('mend'); expect(body(round)).toContain('a way round the switch');
   const short = run(tested, put('wire', ends('pack').a, ends('pack').b));
-  expect(body(short)).toContain('Take that away, then press the fuse');
+  expect(body(short)).toContain('Lift it off, then press the fuse');
   const shorting = short.board.placed.at(-1)!.part.id;
   expect(body(play(short, lift(shorting)))).toContain('until you press it');
   // a short that only the switch completes is still there while the switch is off
   const past = run(tested, press, put('wire', ends('switch').b, ends('pack').b), press);
-  expect(past.board.fuse).toBe('popped'); expect(body(past)).toContain('Take that away, then press the fuse');
+  expect(past.board.fuse).toBe('popped'); expect(body(past)).toContain('Lift it off, then press the fuse');
   expect(body(run(tested, lift('w5')))).toContain('The wire is off the mat. Put it back'); expect(body(run(tested, lift('w5'), lift('switch')))).toContain('2 parts are off the mat. Put them back');
   for (const g of [tested, round, short, run(tested, lift('b1')), run(tested, lift('w5'))]) expect(body(g) + last(g)).not.toContain("won't do it");
 });
@@ -291,4 +291,11 @@ test('hints and offers fit: the switch when they are mended, and no testing of a
   const ready = run(start(lights), press, press, newBulb());
   expect(title(ready)).toBe('Did that do it?'); expect(last(ready)).toBe('Tap Switch: off.');
   expect(body(run(start(lights), press, lift('pack')))).toMatch(/^The 6 V pack is off the mat\. Put it back, and read/);
+});
+
+test('a bulb that has blown is never asked to go back', () => {
+  const tested = testOld(run(start(lights), press, press, lift('b6')), 'b6'), wire = spare('wire'), { a } = ends('b1'), { b } = ends('b2');
+  const blown = run(tested, { type: 'place', part: wire, a, b }, press); expect(blown.event).toBe('blown');
+  const g = run(blown, lift(wire.id), newBulb('b3'), lift('b4')); expect(g.aside.map(p => p.name)).toContain('Blown bulb 4');
+  expect(body(g)).toBe('Bulb 4 is off the mat, and it has blown. Fit a new one from the tray where it was, or press Reset.'); expect(read(stepOf(g).hints[1], g)).toMatch(/^Take a new one from the tray/);
 });

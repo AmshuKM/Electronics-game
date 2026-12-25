@@ -1,8 +1,8 @@
 // The toy train: a battery gauge that always says full, the cracked resistor that feeds it, and a meter that changes what it measures.
 import { meterShows, showOhms, showVolts, type Action, type Gadget, type Game, type Step } from '../game/game';
-import { between, canPlace, lift, place, post, set, settle, swap, TRIMMER_MOST, turn, withSwitches, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
+import { between, canPlace, lift, place, post, set, settle, swap, TRIMMER_MOST, TRIMMER_STEP, turn, withSwitches, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 import { gaugeSays } from './gauge';
-import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, called, fuseWords, gone, lower, once, oneNewPart, onMat, PICK, putRight, sentence, spare, switchless, switchOn, switchWords, wayRound, type Card } from './shared';
+import { aboutCurrent, aboutLeads, aboutSwitch, aboutTest, aName, called, extraName, fuseWords, gone, isExtra, lower, once, oneNewPart, onMat, PICK, putRight, sentence, spare, switchless, switchOn, switchWords, wayRound, type Card } from './shared';
 
 const VOLTS = 6, TIRED = 4.4;
 const wire = (n: number, a: PostId, b: PostId): Placed => ({ part: { id: `w${n}`, name: 'Wire', kind: 'wire' }, a, b });
@@ -39,22 +39,18 @@ const lit = (board: Board) => { const { motors, gauges } = state(board); return 
 const atItsBest = (board: Board): Board => withSwitches({ ...board, placed: board.placed.map(p => (p.part.kind === 'pack' ? { ...p, part: { ...p.part, volts: VOLTS } } : p)) }, true);
 /** Mended means it runs, the gauge is right on a fresh battery, and the switch is what runs it. */
 const fixed = (board: Board) => lit(atItsBest(board)) && !runs(withSwitches(board, false));
-/** Whether turning a trimmer is all it would take. */
-const cured = (board: Board) => fixed(board) || (!runs(withSwitches(board, false)) && of(board, 'trimmer').some(p => passesFull(atItsBest(board), p.part.id)));
-/** As one resistance changes, every push and every current moves in step. So what happens at a trimmer's two ends says what happens in between. */
-function passesFull(board: Board, trimmer: string): boolean {
-  const [a, b] = [0, TRIMMER_MOST].map(ohms => settle(set(board, trimmer, ohms))) as [ReturnType<typeof settle>, ReturnType<typeof settle>];
-  if (a.popped || b.popped) return false;
-  const low = state(a.board, a.reading), high = state(b.board, b.reading);
-  let from = 0, to = 1; // how far along all the gauges are right
-  for (const [i, start] of low.gauges.entries()) {
-    const change = high.gauges[i]! - start;
-    if (Math.abs(change) < 1e-6) { if (!isRight(start)) return false; continue; }
-    const inside = [(2.9 - start) / change, (3.1 - start) / change];
-    from = Math.max(from, Math.min(...inside));
-    to = Math.min(to, Math.max(...inside));
+/** Whether turning a trimmer is all it would take, to one of the places its slider can stop. */
+const cured = (board: Board) => fixed(board) || of(board, 'trimmer').some(p => canBeSet(board, p.part.id));
+function canBeSet(board: Board, trimmer: string): boolean {
+  const best = atItsBest(board), push = (step: number) => state(set(best, trimmer, step * TRIMMER_STEP)).gauges[0] ?? 0;
+  let low = 0, high = TRIMMER_MOST / TRIMMER_STEP;
+  const first = push(low), last = push(high);
+  if (Math.max(first, last) < 2.9 || Math.min(first, last) > 3.1) return false;
+  while (low < high) { // the push only ever rises or only falls on the way round, so close in on where it passes 3 V
+    const middle = (low + high) >> 1;
+    if (push(middle) < 3 === first < last) low = middle + 1; else high = middle;
   }
-  return low.gauges.length > 0 && from <= to && low.motors.some((m, i) => [from, to].some(at => turns(m + (high.motors[i]! - m) * at)));
+  return [low, low - 1].some(step => step >= 0 && fixed(set(board, trimmer, step * TRIMMER_STEP)));
 }
 
 /** The old resistor is on the mat, and changing it would cure the train. Only then does a reading prove anything. */
@@ -94,10 +90,11 @@ function before(g: Game): Card | null {
   return has ? null : { title: GONE, body: 'The switch is off the mat. Put one back where it was.', nudge: "There's one in the tray.", hint: 'Tap New switch, then tap the two posts where it was.' };
 }
 
-/** The battery or the gauge, if turning it is all it would take. Often either would do, so it's the one that isn't lying as it was. */
+/** The battery or the gauge, if turning it is all it would take. Often either would do, but only one that has been moved is lying the wrong way round. */
 function backwards(board: Board, good: (board: Board) => boolean): Card | null {
+  if (good(board) || !state(atItsBest(board)).gauges.some(v => v <= -0.05)) return null;
   const moved = (p: Placed) => !START.some(s => s.part.kind === p.part.kind && s.a === p.a && s.b === p.b);
-  const found = good(board) ? undefined : [...of(board, 'pack'), ...of(board, 'gauge')].sort((p, q) => +moved(q) - +moved(p)).find(p => good(turn(board, p.part.id)));
+  const found = [of(board, 'pack'), of(board, 'gauge')].flatMap(all => (all.length === 1 && moved(all[0]!) ? all : [])).find(p => good(turn(board, p.part.id)));
   if (!found) return null;
   const it = called(found.part);
   return {
@@ -177,12 +174,12 @@ function mend(g: Game): Card {
 }
 
 function oneTooMany(board: Board): Card | null {
-  const extra = board.placed.find(p => !START.some(s => s.part.kind === p.part.kind && between(p, s.a, s.b)) && cured(lift(board, p.part.id)));
+  const extra = board.placed.find(p => isExtra(p, START) && cured(lift(board, p.part.id)));
   if (!extra) return null;
-  const name = `extra ${lower(extra.part.name)}`, over = board.placed.find(p => p !== extra && p.part.kind !== 'wire' && between(p, extra.a, extra.b)), pushes = (b: Board) => state(atItsBest(b)).gauges;
+  const { name, where } = extraName(board, extra), pushes = (b: Board) => state(atItsBest(b)).gauges;
   const without = pushes(lift(board, extra.part.id)), why = extra.part.kind === 'gauge' ? "it isn't given the right push"
     : pushes(board).some((v, i) => Math.abs(v - without[i]!) >= 0.05) ? 'it changes what the gauge gets' : "the train can't work properly with it there";
-  return { title: 'One part too many', body: `There's an ${name} on the mat${over ? `, across ${called(over.part)}` : ''}, and ${why}. Lift it off.`, nudge: "What's there now that wasn't at the start?", hint: `Tap the ${name}, then Lift off.` };
+  return { title: 'One part too many', body: `There's an ${name} on the mat${where}, and ${why}. Lift it off.`, nudge: "What's there now that wasn't at the start?", hint: `Tap the ${name}, then Lift off.` };
 }
 
 /** The place where the old resistor was, on the mat as it is, and with the battery or the gauge turned round. */
@@ -192,7 +189,8 @@ function fitting(board: Board): Card | null {
   for (const now of [board, ...[...of(board, 'pack'), ...of(board, 'gauge')].map(p => turn(board, p.part.id))]) {
     const fit = oneNewPart(now, { start: [LOWER], fixed: cured }, there?.part.id ?? '', GOOD);
     if (fit?.how === 'join') return { title, body: 'Take a resistor from the tray, then tap the two posts in the gap. The old one was 6800 ohms.', nudge: STRIPES, hint: join };
-    if (fit?.how === 'unbridge') return { title, body: "There's a wire where a resistor should be. Lift it off, then fit a resistor from the tray.", nudge: STRIPES, hint: `Tap the wire in the gap, then Lift off. Then: ${lower(join)}` };
+    const wrong = now.placed.find(p => p.part.kind !== 'resistor' && between(p, LOWER.a, LOWER.b)), clear = wrong && lift(now, wrong.part.id);
+    if (clear && canPlace(clear, GOOD, LOWER.a, LOWER.b) === 'ok' && cured(place(clear, GOOD, LOWER.a, LOWER.b))) return { title, body: `There's ${aName(wrong.part)} where a resistor should be. Lift it off, then fit a resistor from the tray.`, nudge: STRIPES, hint: `Tap the ${lower(wrong.part.name)} in the gap, then Lift off. Then: ${lower(join)}` };
     if (fit?.how !== 'swap' || fit.part.id !== there?.part.id) continue;
     return fit.part.fault ? { title, body: 'Nothing gets through the old resistor. Its stripes say 6800 ohms, so swap it for a new one from the tray.', nudge: STRIPES, hint: 'Tap 6800 ohm resistor, then tap the old one.' }
       : anotherSize(board, fit.part, 6800);
@@ -211,7 +209,7 @@ function anotherSize(board: Board, part: Part, meant: number): Card {
 function setting(g: Game): Card {
   const title = 'Set it to full', follows = 'The gauge can follow the battery now.', slide = { nudge: 'Turn it one way, then the other, and watch the meter.', hint: `${ENDS}. Then tap the trimmer, and slide it until the meter says 3.0 V.` };
   if (packs(g.board).some(v => v < VOLTS)) return { title: 'Put a fresh pack in', body: `${follows} Full should mean a fresh battery, so swap the 6 V pack back in before you set it.`, nudge: 'What should a fresh battery read?', hint: 'Tap 6 V pack, then tap the tired pack.' };
-  if (!runs(g.board)) return { title, body: `${follows} Turn the switch on, and you can set it.`, nudge: FIRST_TIME, hint: PRESS };
+  if (!runs(g.board) && of(g.board, 'switch').some(p => p.part.kind === 'switch' && !p.part.on)) return { title, body: `${follows} Turn the switch on, and you can set it.`, nudge: FIRST_TIME, hint: PRESS };
   if (g.meter === 'old') {
     return {
       title, body: "Grandad's meter changes what the gauge gets, so swap back to the modern one first. Then put that across the gauge, and turn the trimmer until it says 3.0 V.",
@@ -381,7 +379,7 @@ function aboutReading(g: Game): string | null {
     if (nearlyAll(g.board, Math.abs(g.across.lower ?? 0)) && g.board.placed.some(p => p.part.id === 'lower' && between(p, red, black)) && crack(g.board)) return `${volts} V across the 6800 ohm resistor. Nearly the whole push is stuck here.`;
     const own = atGauge(g);
     if (own === null) return undefined;
-    return own <= -0.05 ? `${volts} V, but the gauge is the wrong way round, so its needle stays at empty.`
+    return own <= -0.05 ? `${volts} V, but the wrong way round for the gauge, so its needle stays at empty.`
       : own > 3.1 ? `${volts} V. The gauge says full at 3, so its needle is hard against the stop.` : `${volts} V, so the gauge says ${gaugeSays(own)}.`;
   });
 }
