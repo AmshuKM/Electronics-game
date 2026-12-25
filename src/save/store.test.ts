@@ -30,7 +30,7 @@ test('storage that refuses is reported, not thrown', () => {
 });
 
 test('a record from a newer version is left alone', () => {
-  const { held, storage } = memory('{"version":4,"rooms":7}');
+  const { held, storage } = memory('{"version":5,"rooms":7}');
   expect(openStore(storage).load()).toBe('newer');
-  expect(openStore(storage).write(emptySave)).toBe('failed'); expect(held.text).toBe('{"version":4,"rooms":7}');
+  expect(openStore(storage).write(emptySave)).toBe('failed'); expect(held.text).toBe('{"version":5,"rooms":7}');
 });
