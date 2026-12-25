@@ -32,6 +32,8 @@ export const now = (board: Board): Measured => { const settled = settle(board); 
 export const meets = (m: Measured): boolean => m.light >= LIGHT && m.nights >= NIGHTS && !m.dead && m.hottest <= HOT && stops(m);
 export const stops = (m: Measured): boolean => m.switches > 0 && m.leak < TRICKLE * 1000;
 
+/** Nights that pass are rounded down, so nobody is promised one that isn't there. */
+export const showNights = (nights: number): string => (nights >= NIGHTS ? String(Math.floor(nights)) : shown(nights, NIGHTS));
 /** A whole number, or one decimal place where rounding would carry it over the line. */
 export function shown(value: number, limit: number, kind: 'least' | 'most' = 'least'): string {
   const whole = Math.round(value), fails = kind === 'least' ? value < limit : value > limit, looksFine = kind === 'least' ? whole >= limit : whole <= limit;

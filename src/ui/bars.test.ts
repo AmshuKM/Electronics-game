@@ -29,7 +29,7 @@ test('lit: each number, against its line', () => {
   for (const x of bars(rails(2000, [1000]))) expect(x.fill).toBeLessThanOrEqual(1); // over 1600 nights
 });
 test('lit only by the bulb, or by nothing', () => {
-  expect(read(mat(pack(2000), flick(p(1, 0), p(1, 1)), bulb(p(1, 1), p(2, 1)), wire(p(2, 1), p(2, 0))))).toEqual(['fail 7', 'pass 36', 'waiting –', 'pass works']);
+  expect(read(mat(pack(2000), flick(p(1, 0), p(1, 1)), bulb(p(1, 1), p(2, 1)), wire(p(2, 1), p(2, 0))))).toEqual(['fail 7', 'pass 35', 'waiting –', 'pass works']);
   const heater = mat(pack(2000), ohms(10, p(1, 0), p(1, 1)), wire(p(1, 1), p(2, 0))); expect(read(heater)).toEqual(['fail 0', 'fail 6', 'waiting –', 'waiting none yet']); expect(said(heater)[2]).toBe('Nothing cooking: no LED is lit. 30 milliamps is the most one can take.');
 });
 test('a dead LED shows whatever else is so, even switched off or with the fuse popped', () => {
@@ -37,6 +37,11 @@ test('a dead LED shows whatever else is so, even switched off or with the fuse p
   const popped = play(g, { type: 'place', part: { id: 'short', name: 'Wire', kind: 'wire' }, a: p(1, 0), b: p(2, 0) }); expect(popped.board.fuse).toBe('popped');
   expect(barsFor(popped).map(x => x.is)).toEqual(['waiting', 'waiting', 'fail', 'waiting']); expect(barsFor(popped)[0]!.full).toContain('nothing to judge until the fuse is pressed');
 });
+test('with several switches, it says what is so of all of them together', () => {
+  const beside = mat(...rails(1000, [68, 68]).placed, wire(p(0, 0), p(3, 0)), flick(p(3, 0), p(3, 1)), wire(p(3, 1), p(0, 1))); expect(said(beside)[3]).toBe('Switch: with every switch off, nothing leaves the battery.');
+  expect(said(mat(...rails(1000, [68, 68]).placed, wire(p(0, 0), p(0, 1)), flick(p(3, 3), p(3, 4))))[3]).toBe('Switch: with every switch off, 41 milliamps still leaves the battery.');
+});
+test('nights are rounded down once they pass, as the card and the printed page say them', () => { expect(read(rails(1000, [68, 68]))[1]).toBe('pass 32'); expect(read(rails(1000, [100, 100, 100]))[1]).toBe('pass 30'); });
 test('current that gets past the switch', () => {
   const b = mat(...rails(1000, [68, 68]).placed, wire(p(0, 0), p(0, 1))); expect(read(b)[3]).toBe('fail leaks'); expect(said(b)[3]).toBe('Switch: 41 milliamps still leaves the battery with it off.');
 });

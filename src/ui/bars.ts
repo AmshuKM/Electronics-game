@@ -1,6 +1,6 @@
 // The bars along the top of the book light's mat. They describe the mat as it is now, never what it would do.
 import type { Game } from '../game/game';
-import { HOT, LIGHT, measure, NIGHTS, now, shown, stops } from '../gadgets/measure';
+import { HOT, LIGHT, measure, NIGHTS, now, showNights, shown, stops } from '../gadgets/measure';
 import { withSwitches } from '../mat/board';
 import { button } from './panel';
 
@@ -14,8 +14,9 @@ export function barsFor({ board, reading }: Game): Bar[] {
   const why = board.fuse === 'popped' ? 'until the fuse is pressed' : !of('pack').length ? 'without a battery' : !reading ? "until the mat can be worked out" : off ? "while it's switched off" : 'until current flows';
   const bar = (id: Bar['id'], is: Bar['is'], says: string, words: string, fill = 0): Bar => ({ id, is, says, fill: Math.min(1, fill), full: `${NAMES[id]}: ${words}` });
   const wait = (id: Bar['id'], needs: string) => bar(id, 'waiting', board.fuse === 'ok' && of('pack').length && reading && off ? 'off' : '\u2013', `nothing to judge ${why}. ${needs}`);
-  const judged = (ok: boolean) => (ok ? 'pass' : 'fail'), light = shown(m.light, LIGHT), nights = shown(m.nights, NIGHTS), hottest = shown(m.hottest, HOT, 'most');
+  const judged = (ok: boolean) => (ok ? 'pass' : 'fail'), light = shown(m.light, LIGHT), nights = showNights(m.nights), several = m.switches > 1, hottest = shown(m.hottest, HOT, 'most');
   const works = stops(m) && (m.flows || now(withSwitches(board, true)).flows); // on a loop that isn't finished, there's nothing for it to turn off
+  const leak = `${Math.round(m.leak) || 'under 1'} ${Math.round(m.leak) <= 1 ? 'milliamp' : 'milliamps'}`;
   return [
     m.flows ? bar('light', judged(m.light >= LIGHT), light, `${light} milliamps. It needs ${LIGHT}.`, m.light / LIGHT / 2) : wait('light', `It needs ${LIGHT} milliamps.`),
     m.flows ? bar('nights', judged(m.nights >= NIGHTS), nights, `${nights}. It needs ${NIGHTS}.`, m.nights / NIGHTS / 2) : wait('nights', `It needs ${NIGHTS}.`),
@@ -23,9 +24,9 @@ export function barsFor({ board, reading }: Game): Bar[] {
       : !m.flows ? wait('cool', `${HOT} milliamps is the most an LED can take.`)
         : m.hottest < 0.5 ? bar('cool', 'waiting', '\u2013', `no LED is lit. ${HOT} milliamps is the most one can take.`)
           : bar('cool', judged(m.hottest <= HOT), hottest, `the hottest LED gets ${hottest} milliamps, and ${HOT} is the most.`, m.hottest / HOT / 2),
-    !m.switches ? bar('switch', 'waiting', 'none yet', "there isn't one yet.") : works ? bar('switch', 'pass', 'works', 'it turns everything off.')
+    !m.switches ? bar('switch', 'waiting', 'none yet', "there isn't one yet.") : works ? bar('switch', 'pass', 'works', several ? 'with every switch off, nothing leaves the battery.' : 'it turns everything off.')
       : stops(m) ? bar('switch', 'waiting', '\u2013', "there's nothing for it to turn off yet.")
-        : bar('switch', 'fail', 'leaks', `${Math.round(m.leak) || 'under 1'} ${Math.round(m.leak) === 1 ? 'milliamp' : 'milliamps'} still leaves the battery with it off.`),
+        : bar('switch', 'fail', 'leaks', several ? `with every switch off, ${leak} still leaves the battery.` : `${leak} still leaves the battery with it off.`),
   ];
 }
 

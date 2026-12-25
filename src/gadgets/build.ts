@@ -1,6 +1,6 @@
 // The page for building a book light with real parts: which light it describes, and every word on it. Someone will wire up a battery from this, so nothing here is guessed.
-import { post, settle, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
-import { meets, now, type Measured } from './measure';
+import { joined, post, settle, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
+import { LIGHT, meets, now, showNights, shown, type Measured } from './measure';
 import { stripes } from './stripes';
 
 /** Why the page isn't quite what's on the mat. */
@@ -32,8 +32,7 @@ export function toBuild(board: Board): Build {
   const lit = meets(now(board)) ? board : withSwitches(board, true), m = now(lit), { reading } = settle(lit), amps = (p: Placed) => Math.abs(reading?.amps(p.part.id) ?? 0);
   const live = lit.placed.filter(p => amps(p) >= 0.00005), of = (kind: Part['kind']) => live.filter(p => p.part.kind === kind), leds = of('led'), pack = of('pack')[0]!, mah = pack.part.kind === 'pack' ? pack.part.mah ?? 2000 : 2000;
 
-  const joined = new Map<PostId, PostId>(), net = (at: PostId): PostId => { const to = joined.get(at); return to === undefined ? at : net(to); };
-  for (const p of [...of('wire'), ...of('switch')]) if (net(p.a) !== net(p.b)) joined.set(net(p.a), net(p.b));
+  const net = joined({ placed: live }, part => part.kind === 'wire' || part.kind === 'switch');
   const ends = [net(pack.a), net(pack.b)], touching = (at: PostId) => live.filter(p => p.part.kind !== 'wire' && p.part.kind !== 'switch' && (net(p.a) === at || net(p.b) === at));
   /** The resistor in a loop with this LED and nothing else, straight across the battery. */
   const own = (led: Placed): Resistor | undefined => [[net(led.a), net(led.b)], [net(led.b), net(led.a)]].flatMap(([between, far]) => {
@@ -69,10 +68,10 @@ export const strip = (hole: Hole): string => (/^[+-]/.test(hole) ? hole[0]! : `$
 
 const REASONS: Record<Why, string> = {
   bulb: 'The old bulb is left out, because it mostly makes heat.',
-  shared: 'On your mat, some LEDs share what holds their current back. Real LEDs never match exactly, so one would take more than its share. Here each LED has a resistor of its own.',
+  shared: 'On your mat, some LEDs share what holds their current back. Real LEDs never match exactly, so one would take more than its share.',
   switch: 'One switch is enough.',
-  47: 'Your mat has 47 ohms, and this page has 68. Brand-new batteries push a little harder than 4.5 V, and then 47 ohms can let more than 30 mA through.',
-  several: "On your mat, the LEDs and resistors are joined in a way that's hard to build. This page has one resistor for each LED.",
+  47: 'Your mat has 47 ohms. Brand-new batteries push a little harder than 4.5 V, and then that can let more than 30 mA through.',
+  several: "On your mat, the LEDs and resistors are joined in a way that's hard to build.",
 };
 const list = (items: (string | number)[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : String(items[0]));
 const PLACES = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth'];
@@ -81,8 +80,8 @@ export function pageFor({ mah, ohms, same, why, m }: Build): Page {
   const cell = mah === 1000 ? 'AAA' : 'AA', many = ohms.length, values = [...new Set(ohms)], one = values.length === 1, takes = Math.min(...ohms) < 100 ? 30 : 20, [first = LEAST, ...others] = ohms, next = holesFor(1), last = Number(holesFor(many - 1).home[0].slice(1)), { switch: pins, red, on, resistor, led, home } = BREADBOARD;
   return {
     title: 'Build your book light',
-    intro: `${many} white LEDs, ${one ? `each with a ${first} ohm resistor` : `with resistors of ${list(ohms)} ohms`}, on three ${cell} batteries. By the game's sums it gives **${Math.floor(m.light)} mA** of light and lasts **${Math.floor(m.nights)} nights** of 45 minutes. Real ones will differ a little. Building it is up to you: the game doesn't need it.`,
-    differs: same ? '' : ["This isn't quite what's on your mat.", ...why.map(reason => REASONS[reason])].join(' '),
+    intro: `${many} white LEDs, ${one ? `each with a ${first} ohm resistor` : `with resistors of ${list(ohms)} ohms`}, on three ${cell} batteries. By the game's sums it gives **${shown(m.light, LIGHT)} mA** of light and lasts **${showNights(m.nights)} nights** of 45 minutes. Real ones will differ a little. Building it is up to you: the game doesn't need it.`,
+    differs: same ? '' : ["This isn't quite what's on your mat.", ...why.map(reason => REASONS[reason]), `This page has ${many} LEDs, ${one ? `each with a ${first} ohm resistor of its own` : `with resistors of ${list(ohms)} ohms`}.`].join(' '),
     buy: [
       [1, `Holder for three ${cell} batteries, with stiff wire ends that push into a breadboard`],
       [3, `Ordinary alkaline ${cell} batteries, all new and all the same kind`],

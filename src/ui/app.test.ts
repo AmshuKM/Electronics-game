@@ -471,7 +471,7 @@ test('the bars are on the book light and nowhere else, and pressing one says it 
 });
 test('bars that change are read out, and ones that stay as they were are not', () => {
   three(); expect($('told').textContent).toBe(''); // the last part changed none of them
-  hit('Switch: off'); expect($('told').textContent).toBe('Light on the page: 43 milliamps. It needs 40. Nights it lasts: 31. It needs 30. Nothing cooking: the hottest LED gets 14 milliamps, and 30 is the most.');
+  hit('Switch: off'); expect($('told').textContent).toBe('Light on the page: 43 milliamps. It needs 40. Nights it lasts: 30. It needs 30. Nothing cooking: the hottest LED gets 14 milliamps, and 30 is the most.');
   hit('Zoom in'); hit('Back to the room', 'Book light', 'Open it again'); expect($('told').textContent).toBe(''); // opening it isn't a change
 });
 test('"Clear" empties the mat, and "Undo" brings every part back', () => {

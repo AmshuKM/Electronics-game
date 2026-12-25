@@ -216,3 +216,10 @@ test('clearing its mat can be undone, even after clearing twice, and forgets not
 test('opening the building page changes nothing in the game', () => {
   const g = start({ ...brief, steps: [{ ...brief.steps[0]!, choices: [{ label: 'Build it', guide: true }] }] }); expect(play(g, { type: 'choose', index: 0 })).toBe(g);
 });
+test('a fuse popped by many small currents is not blamed on a way straight round', () => {
+  const tens = Array.from({ length: 5 }, (_, i): Placed => ({ part: { id: `r${i}`, name: '10 ohm resistor', kind: 'resistor', ohms: 10 }, a: `x${i}`, b: `y${i}` })), joins = tens.flatMap(({ a, b }, i): Placed[] => [{ part: { id: `a${i}`, name: 'Wire', kind: 'wire' }, a: PLUS, b: a }, { part: { id: `b${i}`, name: 'Wire', kind: 'wire' }, a: b, b: MINUS }]);
+  const last = joins.pop()!, g = { ...start(brief), board: { placed: [{ part: new_('p2000'), a: PLUS, b: MINUS }, ...tens, ...joins], fuse: 'ok' } as Board }, popped = play(g, { type: 'place', part: last.part, a: last.a, b: last.b });
+  expect(popped.event).toBe('fuse'); expect(popped.say).toBe('The fuse popped. Between them, the parts on the mat took too much from the battery. Take some away, then press the fuse.');
+  expect(play(popped, { type: 'reset-fuse' }).say).toBe('It popped again. The parts on the mat still take too much between them. Take some away first.');
+  expect(play(start(lamp), { type: 'place', part: spare('wire'), a: PLUS, b: MINUS }).say).toContain("push straight round with nothing to slow it down");
+});

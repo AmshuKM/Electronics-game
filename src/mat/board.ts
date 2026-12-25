@@ -64,6 +64,18 @@ export const cellsIn = (volts: number): number => (volts % 1.5 === 0 ? volts / 1
 /** The smaller of two packs with as many cells: AAA, not AA. Packs that don't say how much they hold are full size. */
 export const isSmallPack = (part: Part & { kind: 'pack' }): boolean => (part.mah ?? 2000) < 2000;
 
+/** Which posts are joined through parts like these. Two posts are if they give the same answer. */
+export function joined({ placed }: Pick<Board, 'placed'>, by: (part: Part) => boolean): (at: PostId) => PostId {
+  const next = new Map<PostId, PostId>();
+  const find = (at: PostId): PostId => { const to = next.get(at); return to === undefined ? at : find(to); };
+  for (const { part, a, b } of placed) if (by(part) && find(a) !== find(b)) next.set(find(a), find(b));
+  return find;
+}
+/** Nothing in it to slow current down. */
+export const isWire = (part: Part): boolean => part.fault === 'bridged' || (!part.fault && (part.kind === 'wire' || (part.kind === 'switch' && part.on) || (part.kind === 'trimmer' && part.ohms < 1)));
+/** Whether the push can get straight round a battery. */
+export const isShorted = (board: Board): boolean => { const find = joined(board, isWire); return board.placed.some(p => p.part.kind === 'pack' && find(p.a) === find(p.b)); };
+
 /** Whether current crosses the part from its a post to its b post. Inside a pack it runs from minus to plus. */
 export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== (part.kind === 'pack');
 

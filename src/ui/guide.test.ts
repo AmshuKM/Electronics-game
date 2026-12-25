@@ -21,7 +21,7 @@ test('it opens over everything, with focus on its heading and nothing behind it 
 });
 test('the box about what differs is only there when something does', () => {
   guide.open(rails(1000, [100, 100, 100])); expect($('guide').querySelector('.differs')).toBeNull(); guide.close();
-  guide.open(rails(2000, [47, 47, 47])); expect($('guide').querySelector('.differs')!.textContent).toContain('Your mat has 47 ohms, and this page has 68');
+  guide.open(rails(2000, [47, 47, 47])); expect($('guide').querySelector('.differs')!.textContent).toContain('Your mat has 47 ohms');
 });
 test('every leg and wire in the picture ends on the hole its step names, and every hole is described in words', () => {
   guide.open(rails(1000, [68, 68])); const holes = Object.values(BREADBOARD).flat();

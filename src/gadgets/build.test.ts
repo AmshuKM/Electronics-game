@@ -40,7 +40,9 @@ test('a page for a design just as it is: every number on it comes from the mat',
   const mixed = pageFor(toBuild(rails(1000, [68, 100, 220]))); expect(mixed.intro).toContain('with resistors of 68, 100 and 220 ohms'); expect(mixed.buy.filter(([, what]) => what.startsWith('Resistor'))).toHaveLength(3); expect(mixed.steps[7]).toContain('100 ohms for the second and 220 for the third'); expect(mixed.dim.join(' ')).toContain('more ohms is meant to be dimmer'); expect(page.dim.join(' ')).not.toContain('more ohms');
 });
 test('a page that differs from the mat says so first, and gives the reason', () => {
-  const page = pageFor(toBuild(rails(2000, [47, 47, 47]))); expect(page.differs).toMatch(/^This isn't quite what's on your mat\. Your mat has 47 ohms, and this page has 68\./); expect(page.intro).toContain('three AA batteries'); expect(page.intro).toContain('**61 mA**');
+  const page = pageFor(toBuild(rails(2000, [47, 47, 47]))); expect(page.differs).toBe("This isn't quite what's on your mat. Your mat has 47 ohms. Brand-new batteries push a little harder than 4.5 V, and then that can let more than 30 mA through. This page has 3 LEDs, each with a 68 ohm resistor of its own.");
+  expect(pageFor(toBuild(rails(1000, [47, 220, 220]))).differs).toMatch(/This page has 3 LEDs, each with a 100 ohm resistor of its own\.$/); // and no 68 anywhere
+  expect(pageFor(toBuild(rails(2000, [47, 100]))).differs).toMatch(/This page has 2 LEDs, each with a 68 ohm resistor of its own\.$/); expect(page.intro).toContain('three AA batteries'); expect(page.intro).toContain('**61 mA**');
 });
 test('the safety lines the design asks for are always there', () => {
   const all = words(toBuild(rails(1000, [68, 68])));
@@ -78,7 +80,7 @@ test('any design that passes gets a page that passes too, never below 68 ohms, a
     const switches = pick([1, 1, 1, 2]), b = mat(pack(pick([1000, 2000]), 'p+', 'p-'), ...(switches === 1 ? [flick('p+', 's')] : [flick('p+', 't'), flick('t', 's')]), ...loops.flat(), ...(pick([0, 1]) ? [wire('q', 'r'), led('p-', 's')] : [])), m = now(b);
     if (!meets(m)) continue;
     passing++; const x = toBuild(b), page = pageFor(x), told = `${JSON.stringify(b.placed.map(q => [q.part.name, q.a, q.b]))} -> ${x.ohms} ${x.why}`; kinds.add(x.why.join('+'));
-    expect(meets(x.m), told).toBe(true); expect(Math.min(...x.ohms), told).toBeGreaterThanOrEqual(68); expect(x.same, told).toBe(!x.why.length); expect(page.differs === '', told).toBe(x.same);
+    expect(meets(x.m), told).toBe(true); expect(Math.min(...x.ohms), told).toBeGreaterThanOrEqual(68); expect(x.same, told).toBe(!x.why.length); expect(page.differs === '', told).toBe(x.same); if (page.differs) for (const [, n] of page.differs.replace(/^.*This page has/, '').matchAll(/(\d+)(?=,? (?:and|ohm)|, \d)/g)) expect(x.ohms, told).toContain(Number(n));
     if (x.same) expect(Math.abs(x.m.out - m.out), told).toBeLessThan(0.1);
     expect(settle({ ...x.board, placed: x.board.placed }).reading!.amps(x.board.placed.find(q => q.part.kind === 'pack')!.part.id), told).toBeLessThan(1e-6); // drawn switched off
     expect(x.board.placed.filter(q => q.part.kind === 'led'), told).toHaveLength(x.ohms.length); expect(x.board.placed.filter(q => q.part.kind === 'resistor').map(q => 'ohms' in q.part && q.part.ohms).sort(), told).toEqual([...x.ohms].sort());

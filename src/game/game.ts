@@ -1,5 +1,5 @@
 // One game state and one function that changes it. No drawing, and nothing about any particular gadget.
-import { between, canPlace, lift, place, press, resetFuse, set, settle, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
+import { between, canPlace, isShorted, lift, place, press, resetFuse, set, settle, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 import type { SavedGadget } from '../save/record';
 
 export type Action =
@@ -71,6 +71,8 @@ export interface Game {
 
 const FUSE_POPPED = "The fuse popped. Something let the battery's push straight round with nothing to slow it down. Take that away, then press the fuse.";
 const FUSE_AGAIN = "It popped again. Whatever lets the push straight round is still on the mat. Take that away first.";
+const FUSE_SHARED = 'The fuse popped. Between them, the parts on the mat took too much from the battery. Take some away, then press the fuse.';
+const SHARED_AGAIN = 'It popped again. The parts on the mat still take too much between them. Take some away first.';
 const BLEW = 'That was too much push for a bulb, and it blew. Find out what let so much through, then take a new one from the tray.';
 const DIED = (many: number) => (many > 1 ? `${many} LEDs died in a flash. Each can take 30 mA, and more than that went through them.` : 'The LED died in a flash. It can take 30 mA, and more than that went through it.');
 const NO_ROOM = "There isn't room for that yet. Clear the posts it needs first.";
@@ -108,6 +110,11 @@ export const stepOf = (g: Game): Step =>
   (g.stepId === 'works' || g.stepId === 'end') && !g.gadget.fixed(g.board) ? CHANGED : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early ?? g.gadget.steps[0]!;
 
 export function play(game: Game, action: Action): Game {
+  const next = act(game, action);
+  // one step of a design brief has many cards, and each new one starts with its nudge
+  return next.hint && !game.gadget.early && read(stepOf(next).title, next) !== read(stepOf(game).title, game) ? { ...next, hint: 0 } : next;
+}
+function act(game: Game, action: Action): Game {
   const choice = action.type === 'choose' ? stepOf(game).choices?.[action.index] : undefined;
   if (action.type === 'again' || choice?.again) return game.gadget.early ? start(game.gadget) : cleared(game);
   if (choice?.leave || choice?.guide) return game;
@@ -126,7 +133,7 @@ export function play(game: Game, action: Action): Game {
     case 'swap': return finish(change(g, swap(g.board, action.id, numbered(g, action.part, action.id)), 'place', without(withOff(g, action.id), action.part)), action);
     case 'reset-fuse': {
       const next = change(g, resetFuse(g.board), 'press');
-      return finish({ ...next, say: next.say.replace(FUSE_POPPED, FUSE_AGAIN) }, action);
+      return finish({ ...next, say: next.say.replace(FUSE_POPPED, FUSE_AGAIN).replace(FUSE_SHARED, SHARED_AGAIN) }, action);
     }
     case 'undo': return g.before ? finish({ ...change(g, g.before.board, 'place', g.before.aside), before: null }, action) : game;
     case 'measure': return finish(measure(g, action.post), action);
@@ -165,7 +172,7 @@ function numbered(g: Game, part: Part, swappedFor?: string): Part {
   const numbers = new Map(g.board.placed.flatMap(p => (p.part.kind === 'led' ? [[p.part.id, Number(/\d+$/.exec(p.part.name)?.[0])] as const] : [])));
   let n = numbers.get(swappedFor ?? '') ?? 1;
   if (!swappedFor) while ([...numbers.values()].includes(n)) n++;
-  return { ...part, name: `LED ${n}` };
+  return { ...part, name: `${part.fault ? 'Dead LED' : 'LED'} ${n}` }; // a dead one that's put back is still dead
 }
 /** Empties a design brief's mat. What was on it can still be brought back, and what has been done isn't forgotten. */
 function cleared(g: Game): Game {
@@ -187,7 +194,7 @@ function change(g: Game, board: Board, event: GameEvent, aside = g.aside): Game 
     ...g, aside, board: settled.board, reading: settled.reading, shown: {}, probe: null, leads: OFF, across: {}, tested: null, through: null,
     before: { board: g.board, aside: g.aside },
     event: settled.popped ? 'fuse' : settled.blown.length ? 'blown' : lights ? 'lit' : event,
-    say: [died.length > leds ? BLEW : '', leds ? DIED(leds) : '', settled.popped ? FUSE_POPPED : ''].filter(Boolean).join(' '),
+    say: [died.length > leds ? BLEW : '', leds ? DIED(leds) : '', settled.popped ? (isShorted(settled.board) || settled.board.placed.filter(p => p.part.kind === 'pack').length > 1 ? FUSE_POPPED : FUSE_SHARED) : ''].filter(Boolean).join(' '),
   };
 }
 
