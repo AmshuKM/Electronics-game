@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { lamp } from '../gadgets/lamp';
 import { lights } from '../gadgets/lights';
 import { torch } from '../gadgets/torch';
+import { train } from '../gadgets/train';
 import { play, read, readouts, resume, start, stepOf, type Action, type Gadget, type Game } from '../game/game';
 import { canPlace, COLS, post, ROWS } from '../mat/board';
 import { emptySave, merge, pack, parse, type Save, type SavedGadget } from './record';
@@ -34,9 +35,29 @@ test('a half-finished torch comes back exactly: a bridged resistor, a dead LED, 
   comesBack(g); comesBack(run(g, { type: 'lift', id: 'resistor' }));
 });
 
+test('a half-finished train comes back exactly: the cracked resistor aside, the tired pack in, the gauge turned round and the trimmer at 0', () => {
+  const g = run(start(train), press, { type: 'swap', id: 'pack', part: spare(train, 'tired') }, { type: 'turn', id: 'gauge' }, { type: 'set', id: 'trimmer', ohms: 0 }, { type: 'lift', id: 'lower' });
+  expect(g.aside).toEqual([expect.objectContaining({ id: 'pack' }), expect.objectContaining({ id: 'lower', fault: 'open' })]);
+  expect(g.board.placed.filter(p => ['pack', 'gauge', 'trimmer'].includes(p.part.kind)).map(p => [p.part.name, 'ohms' in p.part && p.part.ohms, p.a])).toEqual([['Tired pack', false, 'r1c0'], ['Trimmer', 0, 'r2c2'], ['Gauge', false, 'r3c4']]);
+  comesBack(g); comesBack(play(g, { type: 'place', part: spare(train, 'trimmer'), a: post(1, 1), b: post(1, 2) }));
+});
+
+test('a record from before the train keeps its lamp, lights and torch, and is written in the new form', () => {
+  const gadgets = { lamp: { ...pack(start(lamp), 3), fixed: true, on: true }, lights: pack(run(start(lights), press), 4), torch: { ...pack(run(start(torch), press), 5), fixed: true } };
+  expect(parse(JSON.stringify({ version: 2, run: 2, sound: false, gadgets }))).toEqual({ version: 3, run: 2, sound: false, gadgets });
+});
+
+test('a trimmer turned past its ends, or a motor with no ohms, drops only that gadget', () => {
+  const good = pack(start(train), 1), lampSave = pack(start(lamp), 1);
+  const left = (kind: string, ohms: unknown) => Object.keys((parse(JSON.stringify({ ...emptySave, gadgets: { lamp: lampSave, train: { ...good, placed: good.placed.map(p => (p.part.kind === kind ? { ...p, part: { ...p.part, ohms } } : p)) } } })) as Save).gadgets);
+  for (const ohms of [0, 1000, 5000]) expect(left('trimmer', ohms)).toEqual(['lamp', 'train']);
+  for (const ohms of [-100, 5001, 'half', null]) expect(left('trimmer', ohms), String(ohms)).toEqual(['lamp']);
+  expect(left('motor', 0)).toEqual(['lamp']);
+});
+
 test('a record from before the torch keeps its lamp and lights, and is written in the new form', () => {
   const works = run(start(lamp), { type: 'swap', id: 'old-wire', part: spare(lamp, 'wire') }, press), gadgets = { lamp: pack(works, 3), lights: pack(run(start(lights), press), 4) };
-  expect(parse(JSON.stringify({ version: 1, run: 2, sound: false, gadgets }))).toEqual({ version: 2, run: 2, sound: false, gadgets });
+  expect(parse(JSON.stringify({ version: 1, run: 2, sound: false, gadgets }))).toEqual({ version: 3, run: 2, sound: false, gadgets });
 });
 
 test('a resistor or a fault that makes no sense drops only that gadget', () => {
@@ -51,14 +72,14 @@ test('whatever someone does to a mat, it can be saved and brought back', () => {
   let seed = 5;
   const pick = <T>(from: readonly T[]) => from[(seed = (seed * 16807) % 2147483647) % from.length]!;
   const posts = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
-  for (const gadget of [lamp, lights, torch]) {
+  for (const gadget of [lamp, lights, torch, train]) {
     let g = start(gadget);
     for (let i = 0; i < 400; i++) {
       const { part } = pick(g.board.placed.length ? g.board.placed : gadget.start), held = pick([...gadget.spares.map(s => s.make()), ...g.aside]);
       const same = g.board.placed.filter(p => p.part.kind === held.kind), a = pick(posts), b = pick(posts);
       g = play(g, pick<Action>([
         { type: 'lift', id: part.id }, { type: 'turn', id: part.id }, { type: 'press', id: 'switch' }, { type: 'reset-fuse' }, { type: 'measure', post: a }, { type: 'measure', post: b },
-        { type: 'choose', index: pick([0, 1, 2]) }, { type: 'stuck' }, { type: 'test', part: held },
+        { type: 'choose', index: pick([0, 1, 2]) }, { type: 'stuck' }, { type: 'test', part: held }, { type: 'set', id: part.id, ohms: pick([0, 1000, 5000]) }, { type: 'meter' },
         ...(canPlace(g.board, held, a, b) === 'ok' ? [{ type: 'place', part: held, a, b } as const] : []),
         ...(same.length ? [{ type: 'swap', id: pick(same).part.id, part: held } as const] : []),
       ]));
@@ -73,7 +94,7 @@ test('damaged records never stop the game, and only lose what is damaged', () =>
   for (const text of [null, '', '{', '[]', '7', 'null', '{"version":1}', '{"version":1,"gadgets":3}', '{"version":"1","gadgets":{}}']) expect(parse(text)).toEqual(emptySave);
   const good = pack(start(lamp), 1), bad = { ...good, placed: [{ ...good.placed[0]!, a: 'r9c9' }] };
   expect(Object.keys((parse(JSON.stringify({ ...emptySave, gadgets: { lamp: good, lights: bad } })) as Save).gadgets)).toEqual(['lamp']);
-  expect(parse('{"version":3}')).toBe('newer');
+  expect(parse('{"version":4}')).toBe('newer');
 });
 
 test('anything that could not have come from the game is left out', () => {
