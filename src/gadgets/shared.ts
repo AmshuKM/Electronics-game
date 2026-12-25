@@ -1,5 +1,5 @@
 // What more than one gadget's story needs to know about the mat, and remarks that are true of any of them.
-import type { Action, Game, Spare } from '../game/game';
+import { showVolts, type Action, type Gadget, type Game, type Spare } from '../game/game';
 import { between, canPlace, isBlown, lift, place, resetFuse, settle, swap, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
 
 export const PICK = "Pick an answer below when you're ready.";
@@ -11,7 +11,14 @@ export const anyBlown = (g: Game): boolean => g.board.placed.some(p => isBlown(p
 export const asFound = (board: Board, start: Placed[]): boolean => board.placed.length === start.length
   && start.every(s => board.placed.some(p => p.part.id === s.part.id && p.part.fault === s.part.fault && p.part.name === s.part.name && p.a === s.a && p.b === s.b));
 
-export const lower = (name: string): string => name[0]!.toLowerCase() + name.slice(1);
+/** Original parts that are off the mat, as long as everything else is where it was. */
+export const lifted = (g: Game): Part[] => {
+  const { start } = g.gadget, off = start.filter(s => !onMat(g, s.part.id));
+  return asFound(g.board, start.filter(s => !off.includes(s))) ? off.map(s => s.part) : [];
+};
+
+/** "bulb 6" from "Bulb 6", but an LED stays an LED. */
+export const lower = (name: string): string => (/^[A-Z]{2}/.test(name) ? name : name[0]!.toLowerCase() + name.slice(1));
 
 // Not crypto.randomUUID(): browsers hide it when a phone opens the dev server over the home network.
 type Fresh = Part extends infer P ? (P extends Part ? Omit<P, 'id'> : never) : never;
@@ -27,7 +34,7 @@ export function fuseWords({ board }: Game): Words | null {
   const title = 'The fuse has popped';
   const ready = resetFuse(board);
   return settle(ready).popped || settle(withSwitches(ready, true)).popped
-    ? { title, body: "Something lets the battery's push straight round. Take that away, then press the fuse.", hint: 'Look for a wire that lets the push get round without going through a bulb. Lift it off, then tap Press the fuse.' }
+    ? { title, body: "Something lets the battery's push straight round. Take that away, then press the fuse.", hint: 'Look for a way round with nothing in it to slow the push down. Lift a wire out of it, then tap Press the fuse.' }
     : { title, body: 'The fuse has popped, so nothing can light until you press it.', hint: 'Tap Press the fuse.' };
 }
 
@@ -39,33 +46,43 @@ export function switchWords({ board }: Game, glows: (board: Board) => boolean): 
     : { body: "There's a light on, but no switch to turn it off. Put one back where it was.", hint: 'Tap New switch, then tap the two posts where it was.' };
 }
 
-type Mend = Omit<Words, 'title'>;
-/** What to do next at the mending step, so the instructions always fit the mat. It never claims that one new part isn't enough. */
-export function mending(g: Game, broken: string, good: Part, glows: (board: Board) => boolean,
-  say: { swap(part: Part): Mend; join(a: PostId, b: PostId): Mend; unbridge?: Mend; blown: Mend; other: Mend }): Mend {
-  const { board } = g, { start, fixed } = g.gadget;
-  const fuse = fuseWords(g);
-  if (fuse) return fuse;
-
+export type Mend = Omit<Words, 'title'>;
+export type NewPart = { how: 'swap'; part: Part } | { how: 'join'; a: PostId; b: PostId } | { how: 'unbridge' };
+/** Where one new part like this would finish the repair. "unbridge" means a wire is in its place and has to come off first. */
+export function oneNewPart(board: Board, { start, fixed }: Gadget, broken: string, good: Part): NewPart | null {
   const brokenFirst = (p: Placed, q: Placed) => +(q.part.id === broken) - +(p.part.id === broken);
   const swapped = board.placed.filter(p => p.part.kind === good.kind).sort(brokenFirst).find(p => fixed(swap(board, p.part.id, good)));
-  if (swapped) return say.swap(swapped.part);
+  if (swapped) return { how: 'swap', part: swapped.part };
 
   const places = start.filter(p => p.part.kind === good.kind).sort(brokenFirst);
   const fits = (on: Board, { a, b }: Placed) => canPlace(on, good, a, b) === 'ok' && fixed(place(on, good, a, b));
   const gap = places.find(p => fits(board, p));
-  if (gap) return say.join(gap.a, gap.b);
+  if (gap) return { how: 'join', a: gap.a, b: gap.b };
   const bridged = (p: Placed) => { const wire = board.placed.find(q => q.part.kind === 'wire' && between(q, p.a, p.b)); return !!wire && fits(lift(board, wire.part.id), p); };
-  if (say.unbridge && places.some(bridged)) return say.unbridge;
+  return places.some(bridged) ? { how: 'unbridge' } : null;
+}
 
+/** What to put right when one new part wouldn't be enough: a way round the switch, blown bulbs, or parts that are off the mat. */
+export function putRight(g: Game, broken: string[], glows: (board: Board) => boolean, say: { blown?: Mend; other: Mend }): Mend {
   const loose = switchWords(g, glows);
   if (loose) return loose;
-  if (anyBlown(g)) return say.blown;
-  const missing = start.filter(s => s.part.id !== broken && !onMat(g, s.part.id) && !board.placed.some(p => p.part.kind === s.part.kind && between(p, s.a, s.b)));
+  if (say.blown && anyBlown(g)) return say.blown;
+  const missing = g.gadget.start.filter(s => !broken.includes(s.part.id) && !onMat(g, s.part.id) && !g.board.placed.some(p => p.part.kind === s.part.kind && between(p, s.a, s.b)));
   const hint = 'Press Reset to put everything back where it was.';
   if (missing.length === 1) return { body: `${sentence(called(missing[0]!.part))} is off the mat as well. Put it back where it was, or press Reset.`, hint };
   if (missing.length) return { body: `${missing.length} parts are off the mat as well. Put them back where they were, or press Reset.`, hint };
   return say.other;
+}
+
+/** What to do next at the mending step, so the instructions always fit the mat. It never claims that one new part isn't enough. */
+export function mending(g: Game, broken: string, good: Part, glows: (board: Board) => boolean,
+  say: { swap(part: Part): Mend; join(a: PostId, b: PostId): Mend; unbridge?: Mend; blown: Mend; other: Mend }): Mend {
+  const fuse = fuseWords(g);
+  if (fuse) return fuse;
+  const fit = oneNewPart(g.board, g.gadget, broken, good);
+  if (fit?.how === 'swap') return say.swap(fit.part);
+  if (fit?.how === 'join') return say.join(fit.a, fit.b);
+  return (fit && say.unbridge) || putRight(g, [broken], glows, say);
 }
 
 export const sentence = (words: string): string => words[0]!.toUpperCase() + words.slice(1);
@@ -86,8 +103,22 @@ export function aboutSwitch(g: Game, action: Action, glows: (board: Board) => bo
     ? "That works, but switch off first next time. It's a good habit for any repair." : null;
 }
 
+/** What two free leads read. It only explains a reading when the explanation is certain to be true, and otherwise just says the number. */
+export function aboutLeads(g: Game, known: (volts: string, red: PostId, black: PostId) => string | undefined): string | null {
+  const { red, black } = g.leads;
+  if (!g.reading || !red) return null;
+  if (!black) return 'Red lead on. Now tap where the black lead goes.';
+  const dead = deadMat(g);
+  if (dead) return dead;
+  const volts = showVolts(g.reading.volts(red, black)), withSwitchOn = settle(withSwitches(g.board, true)).reading?.volts(red, black) ?? 0;
+  if (volts === '0.0' && !switchOn(g) && (asFound(g.board, g.gadget.start) || showVolts(withSwitchOn) !== '0.0')) return '0 V, but the switch is off. Turn it on and try again.';
+  return (known(volts.replace('-', ''), red, black) ?? `${volts} V between those posts.`) + (volts.startsWith('-') ? ' The minus sign only means the leads are the other way round.' : '');
+}
+
 /** What a lifted part's reading on the meter means. */
 export function aboutTest(part: Part, text: string): string {
+  if (part.kind === 'resistor') return part.fault === 'bridged' ? `0 ohms, but its stripes say ${part.ohms}. Current is going straight past it, through that blob of solder.` : `${text}, just as its stripes say.`;
+  if (part.kind === 'led') return part.fault ? 'No path, either way round. This LED is dead.' : 'It lets current through one way only, which is just what an LED should do.';
   const it = /\d$/.test(part.name) ? lower(part.name) : `this ${part.kind}`;
   if (part.fault) return `No path. Current can't get through ${it}, so it's broken.`;
   if (text === 'no path') return "No path, because it's switched off. That's how a switch stops the current.";
