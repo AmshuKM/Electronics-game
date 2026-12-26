@@ -247,11 +247,11 @@ test('lifting a wire from beside a bulb leaves focus somewhere that can be seen'
 const confirmStartOver = () => { hit('Start over'); $('start-over').querySelectorAll('button')[1]!.click(); };
 
 test('progress from a newer version of the game is explained, and never said to be cleared', () => {
-  stored = '{"version":5}'; load();
+  stored = '{"version":6}'; load();
   expect(message()).toContain('newer version of the game');
   hit('Open the reading lamp', 'Switch: off'); expect(message()).not.toContain("browser won't save");
   hit('Back to the room'); confirmStartOver();
-  expect(message()).toContain("couldn't be cleared"); expect(stored).toBe('{"version":5}');
+  expect(message()).toContain("couldn't be cleared"); expect(stored).toBe('{"version":6}');
 });
 
 test('if the browser will not clear saved progress, "Start over" says so', () => {
@@ -311,9 +311,9 @@ test('an LED keeps its capitals in the tray and on its buttons', () => {
 
 test('a tab left open while a newer version of the game saves says so, and leaves that progress alone', () => {
   hit('Torch', 'Open it');
-  stored = '{"version":5,"rooms":7}'; // another tab, running a newer game
+  stored = '{"version":6,"rooms":7}'; // another tab, running a newer game
   hit('Switch: off'); expect(message()).toContain('newer version of the game'); expect(message()).not.toContain("won't save");
-  expect(stored).toBe('{"version":5,"rooms":7}');
+  expect(stored).toBe('{"version":6,"rooms":7}');
 });
 
 // zooming the mat, from the stage 3 play on a phone

@@ -1,6 +1,6 @@
 // The saved record: what it holds, how stored text is checked, and how two copies are combined. Nothing here touches the browser.
 import type { Game } from '../game/game';
-import { canPlace, COLS, place, post, ROWS, TRIMMER_MOST, type Board, type Part, type Placed, type PostId } from '../mat/board';
+import { canPlace, COLS, MINUS, place, PLUS, post, ROWS, SENSES, TRIMMER_MOST, type Board, type Part, type Placed, type PostId } from '../mat/board';
 
 export interface SavedGadget {
   changed: number; // when it last changed, so the newer of two copies wins
@@ -8,20 +8,20 @@ export interface SavedGadget {
   on: boolean; // switched on in the room
   placed: Placed[]; fuse: 'ok' | 'popped'; aside: Part[]; did: string[]; step: string;
 }
-/** Version 2 added resistors and LEDs, version 3 the train's parts, and version 4 how much a pack holds. The number goes up so that an older game, which would throw those away, leaves the record alone. */
-export interface Save { version: 4; run: number; sound: boolean; gadgets: Record<string, SavedGadget> } // run: when "Start over" was last pressed
+/** Version 2 added resistors and LEDs, version 3 the train's parts, version 4 how much a pack holds, and version 5 the mats with rails and the room you were in. The number goes up so that an older game, which would throw those away, leaves the record alone. */
+export interface Save { version: 5; run: number; sound: boolean; room: string; gadgets: Record<string, SavedGadget> } // run: when "Start over" was last pressed
 
-export const emptySave: Save = { version: 4, run: 0, sound: true, gadgets: {} };
+export const emptySave: Save = { version: 5, run: 0, sound: true, room: 'living', gadgets: {} };
 
 /** Reads stored text, which could hold anything. Never throws: a gadget with anything wrong is left out, and the rest are kept. */
 export function parse(text: string | null): Save | 'newer' {
   let raw: unknown;
   try { raw = JSON.parse(text ?? ''); } catch { return emptySave; }
   if (!isRecord(raw)) return emptySave;
-  if (typeof raw.version === 'number' && raw.version > 4) return 'newer';
-  if (![1, 2, 3, 4].includes(raw.version as number)) return emptySave;
+  if (typeof raw.version === 'number' && raw.version > 5) return 'newer';
+  if (![1, 2, 3, 4, 5].includes(raw.version as number)) return emptySave;
   const gadgets = Object.entries(isRecord(raw.gadgets) ? raw.gadgets : {}).flatMap(([id, g]) => { const read = readGadget(g); return read ? [[id, read] as const] : []; });
-  return { version: 4, run: isCount(raw.run) ? inTime(raw.run) : 0, sound: raw.sound !== false, gadgets: Object.fromEntries(gadgets) };
+  return { version: 5, run: isCount(raw.run) ? inTime(raw.run) : 0, sound: raw.sound !== false, room: isWords(raw.room) && /^\w+$/.test(raw.room) ? raw.room : 'living', gadgets: Object.fromEntries(gadgets) };
 }
 
 /** Starting over beats anything from before it. Otherwise mended anywhere is mended, and each mat comes from whichever changed last. */
@@ -52,8 +52,10 @@ const isCount = (x: unknown): x is number => Number.isSafeInteger(x) && (x as nu
 const inTime = (t: number) => (t <= 8.64e15 ? t : 0); // past the last date there is, adding 1 would overflow and spoil the next save
 const isWords = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 60;
 const isAmount = (x: unknown): x is number => typeof x === 'number' && x > 0 && x <= 1e7;
-const isTurned = (x: unknown): x is number => typeof x === 'number' && x >= 0 && x <= TRIMMER_MOST;
-const POSTS: unknown[] = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
+const isWithin = (x: unknown, least: number, most: number): x is number => typeof x === 'number' && x >= least && x <= most;
+/** Something that needn't be there, but has to make sense if it is. */
+const isAmountOrNone = (x: unknown): x is number | undefined => x === undefined || isAmount(x);
+const POSTS: unknown[] = [PLUS, MINUS, ...Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS))];
 const isPost = (x: unknown): x is PostId => POSTS.includes(x);
 
 function readGadget(raw: unknown): SavedGadget | null {
@@ -77,22 +79,29 @@ function readGadget(raw: unknown): SavedGadget | null {
 
 function readPart(raw: unknown): Part | null {
   if (!isRecord(raw) || !isWords(raw.id) || !/^[\w+-]+$/.test(raw.id) || !isWords(raw.name)) return null;
-  const fault: Part['fault'] = raw.fault === 'open' ? 'open' : raw.fault === 'bridged' && raw.kind === 'resistor' ? 'bridged' : undefined;
+  const fault: Part['fault'] = raw.fault === 'open' ? 'open' : raw.fault === 'bridged' && ['resistor', 'transistor', 'capacitor'].includes(raw.kind as string) ? 'bridged' : undefined;
   if (raw.fault !== fault) return null;
   const base = { id: raw.id, name: raw.name, ...(fault && { fault }) };
   switch (raw.kind) {
     case 'pack': {
-      const { volts, mah } = raw; // only the book light's packs say how much they hold
-      return isAmount(volts) && (mah === undefined || isAmount(mah)) ? { ...base, kind: 'pack', volts, ...(mah !== undefined && { mah }) } : null;
+      const { volts, mah, off } = raw; // only the book light's packs say how much they hold, and only a box on a mat with rails can be off
+      return isAmount(volts) && isAmountOrNone(mah) && (off === undefined || off === true) ? { ...base, kind: 'pack', volts, ...(mah !== undefined && { mah }), ...(off && { off }) } : null;
     }
     case 'wire': return { ...base, kind: 'wire' };
     case 'switch': return typeof raw.on === 'boolean' ? { ...base, kind: 'switch', on: raw.on } : null;
     case 'bulb': return isAmount(raw.ohms) && isAmount(raw.volts) ? { ...base, kind: 'bulb', ohms: raw.ohms, volts: raw.volts } : null;
     case 'resistor': return isAmount(raw.ohms) ? { ...base, kind: 'resistor', ohms: raw.ohms } : null;
     case 'led': return { ...base, kind: 'led' };
-    case 'motor': return isAmount(raw.ohms) ? { ...base, kind: 'motor', ohms: raw.ohms } : null;
-    case 'trimmer': return isTurned(raw.ohms) ? { ...base, kind: 'trimmer', ohms: raw.ohms } : null;
-    case 'gauge': return { ...base, kind: 'gauge' };
+    case 'motor': { const { ohms, size } = raw; return isAmount(ohms) && (size === undefined || size === 'small' || size === 'big') ? { ...base, kind: 'motor', ohms, ...(size && { size }) } : null; }
+    case 'trimmer': { const { ohms, most } = raw; return isAmountOrNone(most) && isWithin(ohms, 0, most ?? TRIMMER_MOST) ? { ...base, kind: 'trimmer', ohms, ...(most && { most }) } : null; }
+    case 'gauge': return isAmountOrNone(raw.full) ? { ...base, kind: 'gauge', ...(raw.full && { full: raw.full }) } : null;
+    case 'capacitor': { const { farads, holds, leak } = raw; return isAmount(farads) && isAmountOrNone(holds) && isAmountOrNone(leak) ? { ...base, kind: 'capacitor', farads, ...(holds && { holds }), ...(leak && { leak }) } : null; }
+    case 'transistor': case 'diode': return { ...base, kind: raw.kind };
+    case 'chip': { const { type } = raw; return type === 'timer' || type === 'comparator' || type === 'op-amp' ? { ...base, kind: 'chip', type } : null; }
+    case 'button': return typeof raw.down === 'boolean' ? { ...base, kind: 'button', down: false } : null; // nobody is holding it now
+    case 'door': return typeof raw.open === 'boolean' ? { ...base, kind: 'door', open: raw.open } : null;
+    case 'sounder': { const { ohms, sound } = raw; return isAmount(ohms) && (sound === 'buzzer' || sound === 'chime') ? { ...base, kind: 'sounder', ohms, sound } : null; }
+    case 'sensor': { const { of, level } = raw; return (of === 'light' || of === 'warmth' || of === 'weight') && isWithin(level, SENSES[of].least, SENSES[of].most) ? { ...base, kind: 'sensor', of, level } : null; }
     default: return null;
   }
 }
