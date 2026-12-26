@@ -203,12 +203,13 @@ function walk(seed: number, actions: number): { wrong: string | null; unsure: bo
     }
     if (!wrong && !busy && red && black && b.game.leads.red && b.game.leads.black && !b.game.tested && !b.game.through) {
       const { text, average } = b.meter(), real = live.now.volts(red, black), wall = window.filter(w => w.t > clock() - 0.4 * b.speed), low = wall.reduce((m, w) => Math.min(m, w.v), real), high = wall.reduce((m, w) => Math.max(m, w.v), real), n = Number(text);
+      const lately = window.filter(w => w.t > clock() - 0.005).map(w => w.v), jumps = Math.max(...lately, real) - Math.min(...lately, real) > 0.5; // something flipped only just now, and two engines agree on when to about a thousandth of a second
       const chip = b.game.board.placed.find(p => p.part.kind === 'chip'), pins = chip && legs(chip), loose = !!pins && (!path(b.game.board, pins[7]!, '+', plainWire) || !path(b.game.board, pins[chip.part.kind === 'chip' && chip.part.type === 'timer' ? 0 : 3]!, '-', plainWire)); // a chip with no power of its own can flicker, and then two engines don't stay in step
       if (!path(b.game.board, red, black, shut) && n !== 0) wrong = `it reads ${text} with nothing joining ${red} and ${black}`;
       else if (average ? (pulses < 1 && high - low < 0.1) || // a chip that keeps losing its power pulses without a flip
-         n < low - 0.1 || n > high + 0.1 : (loose ? n < low - 0.1 || n > high + 0.1 : Math.abs(n - real) > 0.1 + (high - low) * 0.25) && pulses < 20) wrong = `the meter says ${text}${average ? ' on average' : ''} for ${real.toFixed(3)}, between ${low.toFixed(2)} and ${high.toFixed(2)}`;
+         n < low - 0.1 || n > high + 0.1 : (loose || jumps ? n < low - 0.1 || n > high + 0.1 : Math.abs(n - real) > 0.1 + (high - low) * 0.25) && pulses < 20) wrong = `the meter says ${text}${average ? ' on average' : ''} for ${real.toFixed(3)}, between ${low.toFixed(2)} and ${high.toFixed(2)}`;
       const paper = b.paper.at(b.paper.seconds);
-      if (!wrong && paper && !paper.average && b.seconds > started && pulses < 20 && !loose && Math.abs(paper.volts - real) > 0.12 + (high - low) * 0.25) wrong = `the paper says ${paper.volts} for ${real}`;
+      if (!wrong && paper && !paper.average && b.seconds > started && pulses < 20 && !loose && !jumps && Math.abs(paper.volts - real) > 0.12 + (high - low) * 0.25) wrong = `the paper says ${paper.volts} for ${real}`;
       for (const line of tryOut.dotted!(b.game)) { const chip = b.game.board.placed.find(p => p.part.kind === 'chip')!, l = legs(chip), top = live.now.volts(l[4]!, l[0]!), same = (leg: number) => path(b.game.board, l[leg - 1]!, red, plainWire); const six = Math.abs(line.volts - top) < 0.06 && same(6), two = Math.abs(line.volts - top / 2) < 0.06 && same(2); if (!wrong && !(six && /leg 6/.test(line.says)) && !(two && /leg 2/.test(line.says))) wrong = `a dotted line at ${line.volts}, where the chip waits for ${top}`; }
     }
     if (wrong) return { wrong: `walk ${seed}, after ${i + 1}: ${wrong}\n  ${log.slice(-8).join('\n  ')}`, unsure: false, said };
