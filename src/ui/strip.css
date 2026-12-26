@@ -30,6 +30,8 @@
 .tight .pill, .tight .pill.small { min-height: 17px; padding: 0 4px; border-width: 1.5px; font-size: 11.5px; line-height: 14px; }
 .tight .move::before { font-size: 12px; }
 .tight .post.red .pill, .tight .post.black .pill { min-width: 17px; font-size: 13px; }
+/* a wire can be picked by way of a post, which then has the focus, and what can be done with the wire goes over that */
+.part:has(> .tools:not([hidden])) { z-index: 3; }
 /* a chip has its name painted on, so its label stays quiet, like a wire's */
 .part.eight-legs:not(.match, :focus-within, :has(> .tools:not([hidden]))) { z-index: -1; }
 .part.eight-legs:not(.match, :hover, :focus-within, :has(> .tools:not([hidden]))) > .pill:first-child { opacity: 0; }
