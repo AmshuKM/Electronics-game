@@ -62,6 +62,7 @@ describe('stair light', () => {
 });
 
 describe('door alarm', () => {
+  test('as the battery goes on its two transistors race, and however small the steps, the same one wins', () => { for (const finer of [0.5, 1, 4, 20]) { const m = imagine({ placed: doorAlarm, fuse: 'ok' }, { finer }); m.go(0.5); near(buzz(m), 0.5, 0.05); } });
   const buzz = (m: ReturnType<typeof mat>) => m.amps('buzzer') * 1000;
   const shut = (placed: Placed[]) => { const m = mat(placed), all: number[] = []; for (const press of [false, true, true]) { if (press) m.press('door'); m.go(0.1); all.push(buzz(m)); } return { m, all }; };
   test('as found, shutting the door stops it, and the wire still reads 6 V while it sounds', () => {

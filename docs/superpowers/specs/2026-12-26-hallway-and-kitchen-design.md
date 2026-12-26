@@ -91,7 +91,7 @@ A `Happening` is a plain fact with a time: a chip's output went low, a transisto
 
 This was tried for this design. A throwaway simulator outside the repository matched the known sums to 0.003 V, 0.6 mA and 0.3% on time. The five trickiest results were worked out again from hand-written equations in another language. They agreed to within 4% on motor speed, 3% on the scale and 0.1 °C on the fridge.
 
-A separate check then ran nine of the ten circuits through another program, and found two faults in the throwaway simulator. Its transistor turned on about 0.17 V too early, and it added a stray 2 mV to the scale. Both are corrected, every table here was run again, and the transistor now follows the standard law to within 0.002 V. The repairs all still work with transistor gains from 100 to 400.
+A separate check then ran nine of the ten circuits through another program, and found two faults in the throwaway simulator. Its transistor turned on about 0.17 V too early, and it added a stray 2 mV to the scale. Both are corrected, every table here was run again, and the transistor now follows the standard law to within 0.002 V. The repairs all still work with transistor gains from 100 to 400. Hand-written equations have since checked the hand mixer and the cooker fan too, to within 1% of full speed and 4 mA. They found one more fault, now corrected: the throwaway simulator stopped any wheel that was turning very slowly.
 
 **The mixer and the cooker fan, the two circuits that check left out,** were worked out again on 26 December 2026 from hand-written equations, with no circuit engine at all. Speeds, pulse lengths and pass lines agree to within 2%, but for one row. One column was wrong and is corrected below: the mixer's battery current had been 73, 46 and 18 mA. The throwaway simulator had counted each step's current at the step's end, and a motor's current is always rising while a pulse is on. Two separate sums, one of them without any steps, give 69, 44 and 17.
 
@@ -682,7 +682,7 @@ These are the circuits that every reading above came from, mended. `r0c0` is the
 | Fridge's wobble | 0.25 °C every 2.3 seconds, plus 0.12 °C every 0.7 seconds |
 | The porch's evening | From 1000 lux to 300 in twenty minutes, to 3.4 in half an hour, then to 0.05 in another half hour. Dawn climbs back to 3.4 in half an hour, then to 1000 in an hour and a half |
 
-The door alarm needs a transistor that takes a moment to respond (1 nF across its middle leg is enough), or its memory would depend on the order of the sums and not on the circuit. Its 15,000 ohm resistor matters too. With 10,000 there, transistors of a lower gain made it sound as soon as the battery went on.
+The door alarm needs a transistor that takes a moment to respond (1 nF across its middle leg is enough), or its memory would depend on the order of the sums and not on the circuit. Its 15,000 ohm resistor matters too. As the battery goes on, the two transistors race, and with 10,000 there it's nearly a tie: one unlike pair in fifteen made it sound at once. With 15,000, none did. The simulator must take small enough steps to follow that race, or it picks the wrong winner.
 
 ## Left to the builder
 
