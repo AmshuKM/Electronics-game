@@ -41,7 +41,7 @@ export const hallwayRoom: Room = {
   doors: [{ id: 'kitchen-door', to: 'kitchen' }],
   first: { title: 'The middle of the night', body: "The cat has followed you out here, and it has noticed a mouse. Nothing in the hallway does its job. Open something up, and find out why." },
   last: "One thing left, and it isn't broken. Someone would like a light over the front door.",
-  done: { title: 'The hallway is finished', body: "It's the middle of the night, and everything here looks after itself. The kitchen door has opened a crack, but the kitchen isn't built yet. That's as far as the house goes for now." },
+  done: { title: 'The hallway is finished', body: "It's the middle of the night, and everything here looks after itself. The kitchen door has opened a crack." },
   view: calm => createHallwayView(calm) as Generator<void, RoomScene<string>>, mat: calm => createMatView(calm, RAILS),
   warmth: () => 0, // it stays night
   kit, evening,

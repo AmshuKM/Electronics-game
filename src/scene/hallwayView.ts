@@ -2,8 +2,9 @@
 import { Color, DirectionalLight, HemisphereLight, MathUtils, PerspectiveCamera, PointLight, Scene, SpotLight, Vector3 } from 'three';
 import type { View } from './camera';
 import { createEyes } from './eyes';
-import { buildHallway, HOLE, OUT, PANE, type Lit } from './hallway';
+import { buildHallway, HOLE, OUT, PANE } from './hallway';
 import { glowSprite } from './models';
+import type { Lit } from './pieces';
 import { WHOLE, type RoomScene, type RoomState } from './roomView';
 
 export type HallSpot = 'night-light' | 'doorbell' | 'stair-light' | 'door-alarm' | 'porch-light' | 'kitchen-door';
@@ -50,7 +51,7 @@ export function* createHallwayView(calm: boolean): Generator<void, RoomScene<Hal
     if (calm ? !changing : !changing && saved < FRAME) return 'still';
     const passed = saved, still: boolean[] = [], towards = (now: number, goal: number, speed: number) => { const to = calm || first || Math.abs(goal - now) < 0.002 ? goal : now + (goal - now) * (1 - Math.exp(-passed * speed)); still.push(to === goal); return to; };
     saved = 0;
-    const is = (id: HallSpot) => +state.on.includes(id), plays = (id: HallSpot) => +!!state.playing?.includes(id), next = state.next as HallSpot | null; // the kitchen door doesn't beckon, since it leads nowhere yet
+    const is = (id: HallSpot) => +state.on.includes(id), plays = (id: HallSpot) => +!!state.playing?.includes(id), next = (state.next as HallSpot | null) ?? (state.ready ? 'kitchen-door' : null); // once everything works, the door is what's next
     night = towards(night, is('night-light') * +!(sky_ && sky_.lux > 90), 3); // off by day, when an evening is run
     lit = towards(lit, plays('stair-light'), lit < plays('stair-light') ? 6 : 9);
     outside = towards(outside, sky_ ? +sky_.lit : plays('porch-light'), 5); // dark until it's dusk, or it wouldn't be doing its job

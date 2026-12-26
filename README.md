@@ -4,7 +4,7 @@ A small house full of broken gadgets. You learn electronics by opening them up, 
 
 **Play it:** https://amshukm.github.io/Electronics-game/
 
-The reading lamp, the living room and the hallway are built. Stage 1 is the reading lamp: a circuit you can take apart, rewire and measure, with every reading worked out by a real circuit simulator. Stage 2 is the living room around it: the lamp, the fairy lights, the torch and the toy train can all be mended and come alive in the room, the mat flips over to show the circuit in symbols, and progress is kept in the browser. Through the door is the hallway at night: a night light, a doorbell, a stair light and a door alarm to mend, and a porch light to build from a note that says only what it has to do. The kitchen beyond it isn't built yet.
+The living room, the hallway and the kitchen are built. Stage 1 is the reading lamp: a circuit you can take apart, rewire and measure, with every reading worked out by a real circuit simulator. Stage 2 is the living room around it: the lamp, the fairy lights, the torch and the toy train can all be mended and come alive in the room, the mat flips over to show the circuit in symbols, and progress is kept in the browser. Through the door is the hallway at night: a night light, a doorbell, a stair light and a door alarm to mend, and a porch light to build from a note that says only what it has to do. Beyond that is the kitchen, just before dawn: a desk fan, a hand mixer, a fridge alarm and a kitchen scale that come with only a complaint, a notebook and hints for whoever asks, and a cooker fan to design. The music room after it isn't built yet.
 
 ## Run it
 
@@ -19,7 +19,7 @@ npm run build    # make the finished files in dist/
 
 ## The try-out mat
 
-The hallway's mat is bigger and has a clock: chips, capacitors and sensors. Put `#try` at the end of the address for a mat with nothing to mend, as in `http://localhost:5173/#try`. Its "Speed test" says how fast your device works it out.
+The mats after the living room are bigger and have a clock: chips, capacitors and sensors. Put `#try` at the end of the address for a mat with nothing to mend, as in `http://localhost:5173/#try`. Its "Speed test" says how fast your device works it out.
 
 ## The sleeping lighthouse
 

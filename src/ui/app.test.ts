@@ -13,7 +13,7 @@ import { createApp } from './app';
 let room: RoomState, at: string, stored: string | null, refuse: boolean, clock: number, zoom: Zoom;
 const stage: HouseStage = {
   mat: { show() {}, live() {}, zoom(to) { zoom = to; }, box: () => ({ x: 0, y: 0, width: 400, height: 300 }), where: () => ({ x: 0, y: 0 }), wireAt: () => null, pick: () => ({ meter: true }) },
-  room: { show(state) { room = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'torch' },
+  room: { show({ mended: _, ...rest }) { room = rest; }, where: () => ({ x: 0, y: 0 }), pick: () => 'torch' },
   moving: false, go(to) { at = to; }, frame() {}, onFrame() {}, async enter() {},
 };
 const storage = { getItem: () => stored, setItem(_: string, to: string) { if (refuse) throw new Error('full'); stored = to; } } as unknown as Storage;

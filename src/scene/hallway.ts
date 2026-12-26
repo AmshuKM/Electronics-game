@@ -1,26 +1,13 @@
 // Everything in the hallway, built a piece at a time. What changes later comes back by name. Pieces of one colour are joined into one shape, since every shape costs a phone something.
-import { BoxGeometry, CircleGeometry, ConeGeometry, Euler, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, TorusGeometry, Vector3, type BufferGeometry, type Material, type Object3D, type Sprite } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BoxGeometry, CircleGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, TorusGeometry, Vector3 } from 'three';
 import { BACK, door, set, shell, SIDE, sleepingCat, type Cat, type Door } from './furniture';
-import { glowSprite } from './models';
 import { add, ball, brass, canvasTexture, darkWire, paint, random, rod, softBox, strokes, through, tube, turned } from './paint';
+import { glowing, halo, join, type Lit, type Piece } from './pieces';
 
 export const PANE = { x: -0.95, y: 2.35, width: 0.85, height: 2.3 };
 const STEPS = 10, RISE = 0.35, TREAD = 0.5, STAIRS = { x: -3.22, z: 2.35, wide: 1.52 }, SIDE_OF_STAIRS = STAIRS.x + STAIRS.wide / 2;
 const wood = () => paint('#93592e', { angle: 0, wobble: 0.1 }), dark = () => paint('#7a4a27', { angle: 0, wobble: 0.2 }), white = () => paint('#f4ead6', { contrast: 0.03 }), tomato = () => paint('#d63f2b', { contrast: 0.03 }, 0.36), mustard = () => paint('#e9b02e', { contrast: 0.03 }, 0.42), cream = () => paint('#f0dcb4', { contrast: 0.03 }), teal = () => paint('#1f6d6a', { contrast: 0.05 });
-const glowing = (colour: string, glow: string) => new MeshStandardMaterial({ color: colour, emissive: glow, emissiveIntensity: 0, roughness: 0.3 });
 
-type Piece = [shape: BufferGeometry, x?: number, y?: number, z?: number, turn?: [x: number, y: number, z: number]];
-const move = new Matrix4(), spin = new Quaternion(), one = new Vector3(1, 1, 1);
-/** Several pieces of one colour as one shape. */
-function join(parent: Object3D, material: Material, pieces: Piece[]): Mesh {
-  const all = pieces.map(([shape, x = 0, y = 0, z = 0, turn = [0, 0, 0]]) => { const flat = shape.index ? shape.toNonIndexed() : shape; return flat.applyMatrix4(move.compose(new Vector3(x, y, z), spin.setFromEuler(new Euler(...turn)), one)); });
-  return add(parent, mergeGeometries(all), material);
-}
-function halo(parent: Object3D, x: number, y: number, z: number, colour: string): Sprite { const s = glowSprite(); s.position.set(x, y, z); s.material.color.set(colour); s.material.opacity = 0; s.scale.setScalar(0.001); parent.add(s); return s; }
-
-/** Something that lights up: its glass, and the glow round it. */
-export interface Lit { glass: MeshStandardMaterial[]; halo: Sprite }
 export interface Hallway {
   group: Group; kitchen: Door; cat: Cat;
   sky: MeshBasicMaterial; // the same garden by day, over the one by night

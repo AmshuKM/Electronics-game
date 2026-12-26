@@ -26,8 +26,8 @@ export interface Room extends Place {
   /** Its scene, made a piece at a time. */
   view(calm: boolean): Generator<void, RoomScene<string>>;
   mat(calm: boolean): MatView & View;
-  /** How brightly the room is lit by what's on in it, from 0 to 1. dim: its lamp has come back dim. */
-  warmth(isOn: (id: string) => boolean, dim?: boolean): number;
+  /** How brightly the room is lit by what's on in it, from 0 to 1. dim: its lamp has come back dim. mended: how many things in it work. */
+  warmth(isOn: (id: string) => boolean, dim?: boolean, mended?: number): number;
   kit?: Kit;
   /** A whole evening in a few seconds, from what a design's trial saw: how light it is outside, whether the light over the door is on, and what the card says. at runs from 0 to EVENING. Null if there isn't a whole one to show. */
   evening?(found: unknown, at: number): { lux: number; lit: boolean; card: Omit<RoomCard, 'buttons'> } | null;
@@ -36,7 +36,7 @@ export interface Room extends Place {
 }
 
 export const EVENING = 20; // seconds
-const ROOMS: Record<string, () => Promise<Room>> = { living: async () => living, hallway: () => import('./hallway').then(m => m.hallwayRoom) };
+const ROOMS: Record<string, () => Promise<Room>> = { living: async () => living, hallway: () => import('./hallway').then(m => m.hallwayRoom), kitchen: () => import('./kitchen').then(m => m.kitchenRoom) };
 /** A room by its name. One this game doesn't have is the living room. */
 export const roomCalled = (id: string): Promise<Room> => (ROOMS[Object.hasOwn(ROOMS, id) ? id : 'living']!)();
 /** Places with an address of their own, which nothing in the game leads to. */

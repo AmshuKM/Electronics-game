@@ -24,7 +24,7 @@ const died = (g: Game) => laid(g) && !switchOn(g) && g.happened.some(h => h.what
 const onBulb = (g: Game) => !changed({ ...g, gadget: { ...g.gadget, start: BULB } }) && !stuck(g) && !blocked(g);
 
 const NOTES: Note[] = [
-  { id: 'runs', sees: g => laid(g) && !switchOn(g) && stuck(g) && flows(g, 'motor'), says: 'With the switch off, the fan went on turning.' },
+  { id: 'runs', sees: g => laid(g) && !switchOn(g) && stuck(g) && flows(g, 'motor') && g.did.has('switched-on'), says: 'With the switch off, the fan went on turning.' },
   { id: 'across', sees: g => laid(g) && !switchOn(g) && stuck(g) && flows(g, 'motor') && reads(g, A) && (({ text, unit }) => `${text} ${unit}`)(inVolts(g.reading!.volts(A, MINUS), true)), says: v => `With the switch off, there were ${v} across the transistor.` },
   { id: 'stuck', sees: g => g.tested?.id === OLD, says: 'The old transistor was stuck on.' },
   { id: 'again', sees: died, says: 'A new transistor worked, until the switch went off. After that it was stuck on as well.' },

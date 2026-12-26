@@ -319,13 +319,14 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     strip?.show(open?.bench ?? null);
     bars.show(open?.game ?? null);
     const next = suggested(save, room), ids = room.things.map(t => t.id), ready = finished(save, room.id), dim = cameBack(save) && room.things.some(t => t.back);
-    stage.room.show({ on: ids.filter(isOn), next, ...(room.things.some(t => t.brief && isFixed(save, t)) && { made: true as const }), ...(ready && { ready }), ...(dim && { dim }), ...(playing.size && { playing: [...playing.keys()] }) });
+    const mended = room.things.filter(t => isFixed(save, t)).map(t => t.id);
+    stage.room.show({ on: ids.filter(isOn), next, mended, ...(room.things.some(t => t.brief && isFixed(save, t)) && { made: true as const }), ...(ready && { ready }), ...(dim && { dim }), ...(playing.size && { playing: [...playing.keys()] }) });
     if (ready) for (const { to } of room.doors) if (HOUSE.some(r => r.id === to && r.built) && !ahead.has(to)) { ahead.add(to); void fetchRoom(to).catch(() => ahead.delete(to)); } // its door has just begun to glow
     document.getElementById('ask-rooms')!.hidden = !!room.only;
     document.body.dataset.room = room.id;
     if (!room.only) things.show(save, next, picked, room);
     panel.showSound(sound.on);
-    if (!open?.bench) warm(open ? open.game.gadget.warmth(open.game) : room.warmth(isOn, dim)); // where there's a clock, tick() sees to it
+    if (!open?.bench) warm(open ? open.game.gadget.warmth(open.game) : room.warmth(isOn, dim, mended.length)); // where there's a clock, tick() sees to it
   }
   const warm = (warmth: number) => document.documentElement.style.setProperty('--warmth', warmth.toFixed(3));
 
@@ -346,7 +347,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     if (playing.size !== was) show();
     if (!was) return;
     hum ??= room.kit?.hum() ?? null;
-    hum?.play(new Map(!sound.on ? [] : [...playing].flatMap(([id, left]) => { const plays = room.things.find(t => t.id === id)?.plays, kind = plays?.voice; return kind ? [[id, { kind, level: Math.min(1, left / 2), hertz: kind === 'chime' ? 523 : 410 }] as const] : []; })));
+    hum?.play(new Map(!sound.on ? [] : [...playing].flatMap(([id, left]) => { const plays = room.things.find(t => t.id === id)?.plays, kind = plays?.voice; return kind ? [[id, { kind, level: Math.min(1, left / 2), hertz: { chime: 523, buzzer: 410, motor: 150 }[kind] }] as const] : []; })));
   }
   function tick(passed: number) {
     if (!open && !stage.moving && !going) return rest(passed);

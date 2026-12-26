@@ -13,7 +13,7 @@ interface Named { id: string; name: string; brief?: true } // brief: something t
 export interface Thing extends Named {
   many?: true; gadget: Gadget;
   /** What it does when it's asked to, for something that looks after itself and isn't turned on and off. It stops by itself after so many seconds, or when it's told to. */
-  plays?: { label: string; seconds?: number; stop?: string; voice?: 'chime' | 'buzzer' };
+  plays?: { label: string; seconds?: number; stop?: string; voice?: 'chime' | 'buzzer' | 'motor' };
   /** It comes back later on with something else wrong. After that, both its stories can be opened, by these names. */
   back?: { id: string; gadget: Gadget; names: [first: string, again: string] };
 }
@@ -41,7 +41,8 @@ export const THINGS: (Thing & { id: ThingId })[] = [
 export const HOUSE: { id: string; name: string; things: Named[]; built: boolean }[] = [
   { id: 'living', name: 'living room', things: THINGS, built: true },
   { id: 'hallway', name: 'hallway', built: true, things: [{ id: 'night-light', name: 'night light' }, { id: 'doorbell', name: 'doorbell' }, { id: 'stair-light', name: 'stair light' }, { id: 'door-alarm', name: 'door alarm' }, { id: 'porch-light', name: 'porch light', brief: true }] },
-  { id: 'kitchen', name: 'kitchen', things: [], built: false },
+  { id: 'kitchen', name: 'kitchen', built: true, things: [{ id: 'desk-fan', name: 'desk fan' }, { id: 'hand-mixer', name: 'hand mixer' }, { id: 'fridge-alarm', name: 'fridge alarm' }, { id: 'kitchen-scale', name: 'kitchen scale' }, { id: 'cooker-fan', name: 'cooker fan', brief: true }] },
+  { id: 'music', name: 'music room', things: [], built: false },
 ];
 const roomOf = (id: string) => HOUSE.find(r => r.id === id);
 
@@ -67,11 +68,10 @@ export function suggested(save: Save, { things } = LIVING): string | null { retu
 /** go: through a door, to the room that's named. play and stop: something that looks after itself. again and mat: once an evening has gone by. */
 export interface RoomCard { title: string; body: string; note?: string; buttons: { label: string; does: 'open' | 'toggle' | 'go' | 'play' | 'stop' | 'again' | 'mat'; thing: string }[] }
 
-const UNBUILT = "The kitchen isn't built yet. That's as far as the house goes for now.";
 /** What a door says. One is never locked, only easier later. */
 function doorCard(save: Save, place: Place, { to }: Door): RoomCard {
   const { name, built } = roomOf(to)!, title = `The ${name}`;
-  if (!built) return { title, body: finished(save, place.id) ? `The door has opened a crack, but the ${name} isn't built yet. That's as far as the house goes for now.` : UNBUILT, buttons: [] };
+  if (!built) return { title, body: `${finished(save, place.id) ? 'The door has opened a crack, but the' : 'The'} ${name} isn't built yet. That's as far as the house goes for now.`, buttons: [] };
   return { title, body: finished(save, place.id) || finished(save, to) ? '' : `This one's easier after the ${place.name}.`, buttons: [{ label: 'Go through', does: 'go', thing: to }] };
 }
 

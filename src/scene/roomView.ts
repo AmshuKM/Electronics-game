@@ -7,8 +7,8 @@ import { buildRoom, STATION, WINDOW } from './furniture';
 import { glowSprite } from './models';
 import { canvasTexture } from './paint';
 
-/** next: null once the room is finished. made: what its commission asked for has been designed, so it's there to see. ready: its door stands ajar. dim: the lamp is on, but only just. playing: what has been asked to do its thing, and is still doing it. */
-export interface RoomState { on: string[]; next: string | null; made?: true; ready?: true; dim?: true; playing?: string[] }
+/** next: null once the room is finished. made: what its commission asked for has been designed, so it's there to see. mended: everything in it that works, whether it's on or not. ready: its door stands ajar. dim: the lamp is on, but only just. playing: what has been asked to do its thing, and is still doing it. */
+export interface RoomState { on: string[]; next: string | null; mended?: string[]; made?: true; ready?: true; dim?: true; playing?: string[] }
 /** Any room as a scene. Each has names of its own for its things. */
 export interface RoomView<Id extends string = ThingId> {
   show(state: RoomState): void;

@@ -176,12 +176,21 @@ body[data-room]:has(#back[hidden]) #card #choices:not(:empty)::before { content:
 
 /* going through a door: its light fills the screen, and then it's night on the other side */
 body[data-room='hallway'] { --dusk: #14262f; }
+body[data-room='kitchen'] { /* from before dawn, by way of a rosy sky, until the sun is up */
+  --dusk: #1c2c40; --lamplight: #f3cf8d;
+  background: color-mix(in oklab, var(--lamplight) calc(max(0, var(--warmth) * 2 - 1) * 100%), color-mix(in oklab, #b97f83 calc(min(1, var(--warmth) * 2) * 100%), var(--dusk)));
+}
+body[data-room='kitchen'].through { background: #ffdf9e; }
 body.through { background: #ffdf9e; }
 body.through, body.arriving { transition: background-color 0.5s; }
 
 dialog { max-width: min(430px, calc(100vw - 32px)); padding: 22px 24px; border: 0; border-radius: 22px 18px 24px 17px; background: var(--paper); color: inherit; box-shadow: 0 5px 0 #0003, 0 18px 40px #0006; }
 dialog::backdrop { background: #0b1d21b3; }
 dialog p { margin: 0 0 14px; }
+#about h3 { margin: 0 0 6px; font: 21px/1.1 var(--letters); }
+#about ul { margin: 0 0 14px; padding-left: 20px; }
+#about li + li { margin-top: 4px; }
+#about { max-height: calc(100vh - 32px); overflow: auto; }
 .answers { display: grid; gap: 8px; }
 
 /* anything phone-sized, either way up */
