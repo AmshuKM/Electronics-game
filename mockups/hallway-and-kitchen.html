@@ -24,7 +24,7 @@ import '@fontsource/atkinson-hyperlegible/latin-700.css';
 import '@fontsource/londrina-solid/latin-400.css';
 import * as T from 'three';
 import { aim, onScreen } from '/src/scene/camera.ts';
-import { buildRoom } from '/src/scene/furniture.ts';
+import { sleepingCat } from '/src/scene/furniture.ts';
 import { glowSprite } from '/src/scene/models.ts';
 import { add, ball, brass, canvasTexture, copper, darkWire, paint, random, rod, softBox, steel, strokes, through, tube, turned } from '/src/scene/paint.ts';
 
@@ -159,7 +159,7 @@ function hallway(room) {
   door(room, 3.14, paint('#4c86a0', { contrast: 0.05 }), paint('#3f748c', { contrast: 0.05 }), 0.34, ['#7a5a52', '#f7b98a', '#8d6a63']);
 
   // the cat has come along, and has seen the mouse
-  const { cat } = buildRoom(); cat.body.removeFromParent(); cat.open.visible = true; cat.shut.visible = false; cat.head.position.y = 0.46; cat.head.rotation.y = -0.1;
+  const cat = sleepingCat(new T.Group()); cat.open.visible = true; cat.shut.visible = false; cat.head.position.y = 0.46; cat.head.rotation.y = -0.1;
   const seat = set(room, X + 0.12, 4 * RISE + 0.03, 2.35 - 3 * TREAD + 0.02, 1.15); cat.body.position.set(0, 0, 0); cat.body.rotation.y = 0; cat.body.scale.setScalar(0.66); seat.add(cat.body);
 
   const lights = new T.Group(); room.add(lights);
@@ -250,7 +250,7 @@ function kitchen(room) {
   door(room, 3.14, mustard(), paint('#cf9720', { contrast: 0.03 }), 0, null);
 
   // the cat knows where the food is
-  const { cat } = buildRoom(); cat.body.removeFromParent(); cat.open.visible = true; cat.shut.visible = false; cat.head.position.y = 0.46;
+  const cat = sleepingCat(new T.Group()); cat.open.visible = true; cat.shut.visible = false; cat.head.position.y = 0.46;
   const seat = set(room, -2.25, 0.0, 1.15, 2.45); cat.body.position.set(0, 0, 0); cat.body.rotation.y = 0; cat.body.scale.setScalar(0.85); cat.head.rotation.y = -1.1; seat.add(cat.body);
 
   const lights = new T.Group(); room.add(lights);

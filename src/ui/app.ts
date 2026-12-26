@@ -1,6 +1,6 @@
 // Joins the house, the game, the hands and what's on screen. Every tap and button comes through here.
 import type { Bench } from '../bench/bench';
-import { roomCard, suggested } from '../gadgets/house';
+import { finished, HOUSE, isFixed, roomCard, suggested } from '../gadgets/house';
 import { play, resume, start, stepOf, type Action, type Game } from '../game/game';
 import type { Part, Placed } from '../mat/board';
 import { living } from '../rooms/living';
@@ -17,6 +17,7 @@ import { createGuide } from './guide';
 import type { Hum, Voice } from './hum';
 import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
 import { createPanel } from './panel';
+import { createPlan } from './plan';
 import type { createSound } from './sound';
 import type { Strip } from './strip';
 import { createTags, createThings } from './tags';
@@ -40,17 +41,24 @@ const NEWER = 'Your progress was saved by a newer version of the game. Reload th
 const NOT_CLEARED = "Your saved progress couldn't be cleared, so it will be back when you reload this page.";
 const STARTED_OVER = 'The house was started over in another tab, so this is back to how you first found it.';
 const NOTHING_TO_TEST = 'Lift a part off the mat to test it here.';
+const called = (room: string) => HOUSE.find(r => r.id === room)?.name ?? 'next room';
+/** A room that couldn't be fetched, or built. Nobody can say why from here, so it doesn't. */
+const LATE = (room: string) => `The ${called(room)} didn't arrive, so you're still here. Check your connection and try again. If it still won't open, reload the page.`;
+const MISSING = (room: string) => `The ${called(room)} didn't arrive, so this is the living room. Nothing is lost. Check your connection, and reload the page to try again.`;
+const FETCHING = 0.6; // seconds before it's said that a room is still on its way
 
 const BUDGET = 9; // milliseconds of each frame that a mat with a clock may spend on working itself out
 
-export function createApp(stage: HouseStage, sound: ReturnType<typeof createSound>, store: ReturnType<typeof openStore>, now: () => number = Date.now, first: Room = living, fetchRoom = roomCalled): App {
+export function createApp(stage: HouseStage, sound: ReturnType<typeof createSound>, store: ReturnType<typeof openStore>, now: () => number = Date.now, first: Room = living, fetchRoom = roomCalled, missing?: string): App { // missing: the room they were in, if it couldn't be fetched
   const stored = store.load();
   let save: Save = stored === 'newer' ? emptySave : stored;
   let room = first;
   let open: { id: string; game: Game; bench: Bench | null } | null = null; // what's on the mat, or null in the room. Only a mat with rails has a bench
   let strip: Strip | null = null, hum: Hum | null = null, glow = steady(), gauges = '', since = 0, handled = false; // handled: the finger that's down has already done what it was for
   let timing: (() => string | null) | null = null;
-  let picked: string | null = null, hands = emptyHands, said: string | null = null, warned = stored === 'newer', warning = warned ? NEWER : '', flipped = false;
+  let picked: string | null = null, hands = emptyHands, said: string | null = null, warned = stored === 'newer', warning = warned ? NEWER : missing ? MISSING(missing) : '', flipped = false;
+  let going = false; // on the way to another room
+  const ahead = new Set<string>(); // rooms that have been sent for before anyone asked
   let asked = 0; // which choice opened the building page
   let pressing = ''; // the painted button that a finger is on
   let knob: Placed | null = null; // the trimmer whose slider is open
@@ -80,6 +88,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     const choice = action.type === 'choose' ? stepOf(was).choices?.[action.index] : undefined;
     if (choice?.leave) return leave();
     if (choice?.guide && action.type === 'choose') { asked = action.index; return guide.open(was.board); }
+    if (choice?.remind) { const { index } = action as Action & { type: 'choose' }; return room.kit!.remind(was.gadget.reminders ?? [], () => panel.focusChoice(index)); }
     if (choice?.times) { timing = room.kit!.timing(); return tell('Timing it. This takes a few seconds.'); }
     if (action.type === 'reset-fuse' || action.type === 'undo') flipped = false; // both happen on the front
     after(was, open.bench ? open.bench.send(action) : play(was, action), action);
@@ -139,17 +148,45 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     return { id, game: bench.game, bench };
   }
   function enter(id: string) {
+    if (going) return;
     refresh();
     open = begin(id);
     move('mat', id);
   }
-  /** Goes to another room. The one that was here is freed. */
-  async function visit(id: string) {
-    const to = await fetchRoom(id);
-    stage.enter(to);
-    room = to;
-    if (save.room !== to.id) keep({ ...save, room: to.id });
-    move('room');
+  /** Goes to another room, by way of a door if there is one. The one that was here stays as it was until the other has arrived, and then it's freed. */
+  async function visit(id: string, by?: string) {
+    if (going) return;
+    going = true;
+    const away = [document.querySelector('main')!, document.getElementById('top')!], from = document.activeElement as HTMLElement | null, slow = setTimeout(() => { warning = `Fetching the ${called(id)}.`; show(); }, FETCHING * 1000);
+    letGo();
+    for (const el of away) el.inert = true;
+    let there = false;
+    try {
+      const to = await fetchRoom(id);
+      clearTimeout(slow);
+      if (by) document.body.classList.add('through');
+      await stage.enter(to, by);
+      there = true;
+      open = null; picked = null; timing = null;
+      hum?.play(new Map());
+      room = to;
+      if (save.room !== to.id) keep({ ...save, room: to.id });
+    } catch (error) { console.error(error); }
+    clearTimeout(slow);
+    document.body.classList.toggle('arriving', document.body.classList.contains('through'));
+    document.body.classList.remove('through');
+    setTimeout(() => document.body.classList.remove('arriving'), 700);
+    for (const el of away) el.inert = false;
+    going = false;
+    if (there) return move('room');
+    warning = LATE(id);
+    show();
+    from?.focus();
+  }
+  /** From the floor plan, which can be opened anywhere. */
+  function goTo(id: string) {
+    if (id !== room.id) void visit(id);
+    else if (open) leave();
   }
   function leave() {
     const id = open?.id;
@@ -206,12 +243,14 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     show();
   }
 
-  const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle, flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send, finger), things = createThings(stage, pick);
+  const panel = createPanel({ send, hold, test, leave, setSound, startOver, act: (does, thing) => ({ open: enter, toggle, go: (to: string) => void visit(to, room.doors.find(d => d.to === to)?.id), play: () => {}, stop: () => {} })[does](thing), flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send, finger), things = createThings(stage, pick);
   const guide = createGuide(() => panel.focusChoice(asked)), bars = createBars(tell), zooming = createZoom({
     box: () => (!open || stage.moving ? null : flipped ? panel.back() : stage.mat.box()),
     free: panel.free,
     show(zoom) { stage.mat.zoom(zoom); panel.showZoom(zoom); },
   });
+  const plan = createPlan(goTo);
+  document.getElementById('ask-rooms')!.addEventListener('click', () => { refresh(); plan.show(save, room.id); });
   const isOn = (id: string) => !!save.gadgets[id]?.on;
   /** The game with what the mat reads now, for anything that's written down. */
   const asItIs = (game: Game): Game => (open?.bench ? { ...game, reading: open.bench.steady } : game);
@@ -232,8 +271,11 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     } else if (!room.only) panel.showRoom(roomCard(save, picked, room), warning);
     strip?.show(open?.bench ?? null);
     bars.show(open?.game ?? null);
-    const next = suggested(save, room), ids = room.things.map(t => t.id);
-    stage.room.show({ on: ids.filter(isOn), next, ...(room.things.some(t => t.brief && save.gadgets[t.id]?.fixed) && { made: true as const }) });
+    const next = suggested(save, room), ids = room.things.map(t => t.id), ready = finished(save, room.id);
+    stage.room.show({ on: ids.filter(isOn), next, ...(room.things.some(t => t.brief && isFixed(save, t)) && { made: true as const }), ...(ready && { ready }) });
+    if (ready) for (const { to } of room.doors) if (HOUSE.some(r => r.id === to && r.built) && !ahead.has(to)) { ahead.add(to); void fetchRoom(to).catch(() => ahead.delete(to)); } // its door has just begun to glow
+    document.getElementById('ask-rooms')!.hidden = !!room.only;
+    document.body.dataset.room = room.id;
     if (!room.only) things.show(save, next, picked, room);
     panel.showSound(sound.on);
     if (!open?.bench) warm(open ? open.game.gadget.warmth(open.game) : room.warmth(isOn)); // where there's a clock, tick() sees to it
@@ -288,13 +330,13 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     },
     up() { if (pressing) { const id = pressing; pressing = ''; finger.up(id); } },
     click(x, y) {
-      if (stage.moving || handled) return void (handled = false);
+      if (stage.moving || going || handled) return void (handled = false);
       if (open) { const spot = stage.mat.pick(x, y); if (spot) tap(spot); return; }
       const id = stage.room.pick(x, y);
       if (id) pick(id);
     },
     over: (x, y) => !stage.moving && !flipped && !!(open ? stage.mat.pick(x, y) : stage.room.pick(x, y)),
-    escape: () => { if (guide.isOpen) guide.close(); else if (open) { panel.putAway(); hold(null); } },
+    escape: () => { if (going) return; if (guide.isOpen) guide.close(); else if (open) { panel.putAway(); hold(null); } },
     free: panel.free,
   };
 }

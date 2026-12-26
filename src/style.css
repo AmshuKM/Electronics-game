@@ -27,14 +27,15 @@ body:has(#tags:not([hidden])) #mat, #tags, #back-of-mat { touch-action: none; -w
 #top > * { pointer-events: auto; }
 h1 { margin: 0; padding: 8px 16px 9px; border-radius: 6px 14px 7px 13px; background: var(--tomato); color: #fff; font: 26px/1 var(--letters); box-shadow: inset 0 0 0 2px #ffffff38, 0 3px 0 #8f2416; }
 #readouts { display: flex; gap: 8px; margin: 0; }
-#sound { margin-left: auto; }
+#sound, #ask-rooms { margin-left: auto; }
+#ask-rooms:not([hidden]) + #sound { margin-left: 0; }
 .short { display: none; }
 #readouts div { display: flex; flex-direction: column-reverse; padding: 5px 14px 6px; border-radius: 9px; background: var(--paper); box-shadow: 0 3px 0 #0004; }
 #readouts dt { font-size: 14px; line-height: 1.2; }
 #readouts dd { margin: 0; min-width: 3.1ch; font: 25px/1.05 var(--letters); font-variant-numeric: tabular-nums; }
 .chip { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--paper); box-shadow: 0 3px 0 #0004; }
-#sound { display: flex; align-items: center; gap: 8px; }
-#sound svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#sound, #ask-rooms { display: flex; align-items: center; gap: 8px; }
+#sound svg, #ask-rooms svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #sound:not(.off) .muted, #sound.off .waves { display: none; }
 .chip:hover, .choice:hover, .tile:hover, .pill:hover { background: #fff1c9; }
 
@@ -50,12 +51,13 @@ h1 { margin: 0; padding: 8px 16px 9px; border-radius: 6px 14px 7px 13px; backgro
   animation: turn-up 0.25s 0.25s ease-out backwards;
 }
 @keyframes turn-up { from { transform: perspective(1600px) rotateY(-90deg); visibility: hidden; } }
-#back-of-mat svg { transform: var(--zoom); display: block; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-#back-of-mat text { fill: var(--ink); stroke: none; font: 700 23px 'Atkinson Hyperlegible', system-ui, sans-serif; text-anchor: middle; }
-#back-of-mat .minus { stroke-width: 7; stroke-linecap: butt; }
-#back-of-mat .dot { fill: var(--ink); stroke: none; }
-#back-of-mat .contact { fill: var(--paper); }
-#back-of-mat .light { stroke-width: 2.5; }
+#back-of-mat svg { transform: var(--zoom); }
+:is(#back-of-mat, .symbols) svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+:is(#back-of-mat, .symbols) text { fill: var(--ink); stroke: none; font: 700 23px 'Atkinson Hyperlegible', system-ui, sans-serif; text-anchor: middle; }
+:is(#back-of-mat, .symbols) .minus { stroke-width: 7; stroke-linecap: butt; }
+:is(#back-of-mat, .symbols) .dot { fill: var(--ink); stroke: none; }
+:is(#back-of-mat, .symbols) .contact { fill: var(--paper); }
+:is(#back-of-mat, .symbols) .light { stroke-width: 2.5; }
 #back-of-mat .live { stroke: var(--tomato); stroke-width: 5; }
 #back-of-mat .blown { opacity: 0.75; }
 #shelf[inert] { opacity: 0.35; }
@@ -147,6 +149,30 @@ h2 { margin: 0 0 8px; font: 31px/1.04 var(--letters); outline: none; }
 /* while a part is in hand, only what it can go to stays lit up */
 .placing .part:not(.match) { visibility: hidden; }
 
+/* the plan of the house: rooms side by side, joined by their doors */
+#rooms { width: min(640px, calc(100vw - 32px)); max-width: none; }
+#plan { display: flex; margin: 0 0 14px; border: 5px solid var(--ink); border-radius: 6px; background: #f6e9c8; }
+#plan > * { position: relative; flex: 1; display: grid; align-content: start; gap: 4px; min-height: 148px; margin: 0; padding: 12px 14px; border: 0; background: none; text-align: left; font-size: 15px; line-height: 1.3; }
+#plan > * + * { border-left: 5px solid var(--ink); }
+#plan > * + *::before { content: ''; position: absolute; left: -5px; bottom: 14px; width: 5px; height: 34px; background: #f6e9c8; } /* a doorway */
+#plan b { font: 23px/1.05 var(--letters); }
+#plan button:hover { background: #fff1c9; }
+#plan [aria-current] { background: var(--paper); }
+#plan .here { justify-self: start; padding: 1px 9px; border-radius: 10px; background: var(--teal); color: #fff; font-size: 14px; }
+#plan .note { padding: 5px 8px; border-radius: 3px; background: #ffe9b0; }
+#plan .unbuilt { color: #17302fb8; background: repeating-linear-gradient(45deg, #17302f12 0 6px, #0000 6px 14px); }
+@media (max-width: 560px) {
+  #plan { flex-direction: column; }
+  #plan > * { min-height: 0; }
+  #plan > * + * { border-left: 0; border-top: 5px solid var(--ink); }
+  #plan > * + *::before { left: 14px; top: -5px; bottom: auto; width: 34px; height: 5px; }
+}
+
+/* going through a door: its light fills the screen, and then it's night on the other side */
+body[data-room='hallway'] { --dusk: #14262f; }
+body.through { background: #ffdf9e; }
+body.through, body.arriving { transition: background-color 0.5s; }
+
 dialog { max-width: min(430px, calc(100vw - 32px)); padding: 22px 24px; border: 0; border-radius: 22px 18px 24px 17px; background: var(--paper); color: inherit; box-shadow: 0 5px 0 #0003, 0 18px 40px #0006; }
 dialog::backdrop { background: #0b1d21b3; }
 dialog p { margin: 0 0 14px; }
@@ -163,7 +189,7 @@ dialog p { margin: 0 0 14px; }
   .long { display: none; }
   .short { display: inline; }
   .chip { padding: 0 10px; font-size: 15px; white-space: nowrap; }
-  #sound span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #sound span, #ask-rooms span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #card { padding: 13px 16px; }
   h2 { font-size: 25px; margin-bottom: 5px; }
   #card p { margin-bottom: 10px; line-height: 1.4; }
@@ -211,7 +237,7 @@ dialog p { margin: 0 0 14px; }
   #shelf { left: 0; right: calc(36vw + 16px); bottom: 4px; }
   #zoom { flex-direction: column; justify-content: flex-end; }
 }
-@media (prefers-reduced-motion: reduce) { :root, .labels, #mat { transition: none !important; } #back-of-mat { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root, body, .labels, #mat { transition: none !important; } #back-of-mat { animation: none; } }
 
 /* the bars on the book light's mat: what the note asks for, and how the design does. The line in the middle is what it needs */
 #bars { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -221,8 +247,8 @@ dialog p { margin: 0 0 14px; }
 .bar svg { justify-self: end; width: 13px; height: 13px; fill: none; stroke: var(--teal); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .bar.fail svg { stroke: var(--tomato); }
 .bar.waiting svg { visibility: hidden; }
-.bar.flat .name { grid-column: 1 / -1; }
-.bar.flat b { justify-self: start; }
+:is(.bar.switch, .bar.flat) .name { grid-column: 1 / -1; }
+:is(.bar.switch, .bar.flat) b { justify-self: start; }
 .bar i { position: relative; height: 10px; border: 2px solid var(--ink); border-radius: 5px; background: #fff; overflow: hidden; }
 .bar u { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--teal); }
 .bar.fail u { background: repeating-linear-gradient(45deg, var(--tomato) 0 4px, #f3b7ab 4px 8px); }

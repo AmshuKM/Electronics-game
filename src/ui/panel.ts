@@ -33,7 +33,7 @@ function rich(text: string): Node[] {
 
 interface Does {
   send(a: Action): void; hold(p: Part | null): void; test(): void; leave(): void;
-  open(thing: string): void; toggle(thing: string): void; startOver(): void; setSound(on: boolean): void; flip(): void; step(times: number): void; whole(): void;
+  act(does: RoomCard['buttons'][number]['does'], thing: string): void; startOver(): void; setSound(on: boolean): void; flip(): void; step(times: number): void; whole(): void;
 }
 
 /** A slider for something that turns or senses: how far it goes, where it is, what it's called, what that is in words, and what moving it does. */
@@ -50,7 +50,7 @@ function sliderFor(part: Part): { most: number; step: number; at: number; name: 
   return { most: 100, step: 1, at: Math.round((100 * Math.log(level / least)) / Math.log(times)), name: 'Light', does: 'Light the sensor, or shade it', says: `${LIGHT.find(([lux]) => level < lux)![1]}.`, to: (at, held) => to(at === 100 ? most : least * times ** (at / 100), held) };
 }
 
-export function createPanel({ send, hold, test, leave, open, toggle, startOver, setSound, flip, step, whole }: Does) {
+export function createPanel({ send, hold, test, leave, act, startOver, setSound, flip, step, whole }: Does) {
   const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), fixes = $('fixes');
   const tray = $('tray'), holding = $('holding'), held = $('held');
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
@@ -183,7 +183,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       showPlace('room');
       showBack(null, false);
       showTurning(null, null);
-      showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => (b.does === 'open' ? open : toggle)(b.thing), b.does === 'open']));
+      showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => act(b.does, b.thing), ['open', 'go', 'play'].includes(b.does)]));
       fixes.replaceChildren();
       fixes.dataset.for = '';
       tell(say);

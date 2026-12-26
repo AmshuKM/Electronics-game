@@ -46,7 +46,7 @@ test('the book light never works "again", so only mended things are counted', ()
   expect(roomCard(house('book', 'lamp', 'torch'), null)).toMatchObject({ title: 'Two things work again', body: 'Next, the fairy lights.' });
 });
 test('all five done finishes the room', () => {
-  expect(roomCard(house('lamp', 'lights', 'torch', 'train', 'book'), null)).toEqual({ title: 'The living room is finished', body: "Everything works, and the hallway door has opened a crack. That's as far as the house goes for now.", buttons: [] });
+  expect(roomCard(house('lamp', 'lights', 'torch', 'train', 'book'), null)).toEqual({ title: 'The living room is finished', body: 'Everything works, and the hallway door has opened a crack.', buttons: [{ label: 'Go through', does: 'go', thing: 'hallway' }] });
 });
 test('the book light shows its note, and says what is easier first', () => {
   const card = roomCard(emptySave, 'book');

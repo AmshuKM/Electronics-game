@@ -2,6 +2,9 @@
 import { fail, hold, press, sense, set, swap, type Board, type Part, type PostId } from '../mat/board';
 import { circuitOf } from '../mat/rails';
 import { createLive, type Happening, type Line } from '../sim/live';
+import { finish } from './slices';
+
+export { finish };
 
 export type Imagined = ReturnType<typeof imagine>;
 /** What to do to an imagined copy, and what was found out. It hands back control now and then, so it can be done in slices between frames. */
@@ -56,5 +59,3 @@ export function imagine(from: Board, options?: { finer?: number; reuse?: boolean
   };
   return mat;
 }
-/** Does all of something that comes in slices. */
-export function finish<T>(slices: Generator<void, T>): T { for (;;) { const { done, value } = slices.next(); if (done) return value; } }

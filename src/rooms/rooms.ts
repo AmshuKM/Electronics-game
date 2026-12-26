@@ -16,12 +16,15 @@ export interface Kit {
   bench(gadget: Gadget, saved?: SavedGadget): Bench;
   symbols: Symbols;
   strip(does: StripDoes): Strip;
+  /** Shows circuits to look back at. closed runs when it goes away. */
+  remind(of: NonNullable<Gadget['reminders']>, closed: () => void): void;
   hum(): Hum;
   /** Works something hard out a slice at a time, and says how long it took once it's done. */
   timing(): () => string | null;
 }
 export interface Room extends Place {
-  view(calm: boolean): RoomScene<string>;
+  /** Its scene, made a piece at a time. */
+  view(calm: boolean): Generator<void, RoomScene<string>>;
   mat(calm: boolean): MatView & View;
   /** How brightly the room is lit by what's on in it, from 0 to 1. */
   warmth(isOn: (id: string) => boolean): number;

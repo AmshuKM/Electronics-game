@@ -14,7 +14,7 @@ let room: RoomState, at: string, stored: string | null, refuse: boolean, clock: 
 const stage: HouseStage = {
   mat: { show() {}, live() {}, zoom(to) { zoom = to; }, box: () => ({ x: 0, y: 0, width: 400, height: 300 }), where: () => ({ x: 0, y: 0 }), pick: () => ({ meter: true }) },
   room: { show(state) { room = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'torch' },
-  moving: false, go(to) { at = to; }, frame() {}, onFrame() {}, enter() {},
+  moving: false, go(to) { at = to; }, frame() {}, onFrame() {}, async enter() {},
 };
 const storage = { getItem: () => stored, setItem(_: string, to: string) { if (refuse) throw new Error('full'); stored = to; } } as unknown as Storage;
 const saved = () => openStore(storage).load() as Save;
