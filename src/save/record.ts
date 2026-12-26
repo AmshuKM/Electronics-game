@@ -1,5 +1,5 @@
 // The saved record: what it holds, how stored text is checked, and how two copies are combined. Nothing here touches the browser.
-import type { Game } from '../game/game';
+import { isFixed, isLit, type Game } from '../game/game';
 import { canPlace, COLS, MINUS, place, PLUS, post, ROWS, SENSES, TRIMMER_MOST, type Board, type Part, type Placed, type PostId } from '../mat/board';
 
 export interface SavedGadget {
@@ -38,8 +38,8 @@ export function merge(a: Save, b: Save): Save {
 }
 
 /** What to keep of a game. It becomes mended, and comes on in the room, the first time it lights as it should. */
-export function pack({ gadget, board, aside, did, stepId }: Game, now: number, was?: SavedGadget): SavedGadget {
-  const works = gadget.lit(board) && gadget.fixed(board);
+export function pack(game: Game, now: number, was?: SavedGadget): SavedGadget {
+  const { board, aside, did, stepId } = game, works = isLit(game) && isFixed(game);
   return {
     changed: Math.max(now, (was?.changed ?? 0) + 1), // a clock can go back
     fixed: works || !!was?.fixed, on: was?.fixed ? was.on : works,
