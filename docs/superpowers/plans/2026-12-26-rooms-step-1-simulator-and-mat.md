@@ -268,11 +268,11 @@ In `trial.ts`: `type Trial = (mat: Imagined) => Generator<void, unknown>`, `Imag
 
 ## As built
 
-**The speed target is met.** In Chrome on this computer, with the built game:
+**The speed target is met, with little to spare.** In Chrome on this computer, with the built game:
 
 | | Here | Slowed 4 times | Slowed 6 times |
 |---|---|---|---|
-| One second of the hand mixer. The target is 0.25 s at 4 times | 0.07 s | 0.19 to 0.22 s | 0.26 to 0.31 s |
+| One second of the hand mixer. The target is 0.25 s at 4 times | 0.07 s | 0.19 to 0.24 s | 0.26 to 0.32 s |
 | Twenty seconds of the stair light | 0.0007 s | 0.002 s | 0.004 s |
 | Pictures a second with the mixer running | 165 | 60 to 70 | 20 to 40, now and then a little behind real time |
 
@@ -302,8 +302,12 @@ Two days of the porch light, in steps of 15 seconds, took 0.1 s here and 0.8 s s
 - While a trial is waiting, the mat gets 60% of the working time, so the answer always comes. A trial stops as soon as a chip flips over 100 times in a fiftieth of a second, and its answer is then `FLAPS`, which counts as not mended.
 - When one thing breaks within two seconds of another, both are explained.
 - Laying out a circuit, or pressing Reset, on a mat with rails offers Undo until something else is changed.
+- A part passes nothing when there's no push across it, as a real one does. The rounded corners used to leak a little at zero.
+- A bulb counts as lit above 50 mA and as dark below 25, and an LED above 5 mA and below 2.5. In between it's neither. What a press does is watched for three seconds before the card says it lights nothing.
 - `#try` stays in the address after going to the living room, so a reload comes back to the mat.
 
 **The review.** One fresh reviewer read the whole branch and proved 19 faults: four that broke the first rule in ordinary play, seven to settle before step 2, and eight small ones. All but one are mended, each with a test that failed first, in `src/bench/review.test.ts`. The one left is what to say when a room can't be fetched, since step 2 adds the first room that could fail to arrive.
+
+**The truth hunt** kept finding things after that, about one in every few hundred walks at first: a diode that made a push out of nothing on a rail with its battery off, a chip that woke a step too late to see its own legs, a light that came on just after the press, and a button that came back pressed after an undo. All are mended. The last 1,750 or so walks turned up nothing untrue, only one place where the judge was too strict.
 
 **Known and left:** at 360 wide, the hand mixer's "Dial" and one "Diode" label overlap by 14 by 22 pixels. Held sideways at 812 by 375, some labels cover posts until you zoom in. A wire's own tap spot is small on a phone, as in the living room, until you zoom in.
