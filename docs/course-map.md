@@ -1,6 +1,6 @@
 # The living house: course map
 
-Status: proposal, 25 December 2026. The living room is built. The hallway and kitchen are [designed](superpowers/specs/2026-12-26-hallway-and-kitchen-design.md) and waiting for approval.
+Status: proposal, 25 December 2026. The living room and the hallway are built. The kitchen is [designed](superpowers/specs/2026-12-26-hallway-and-kitchen-design.md) and comes next.
 
 **Who it's for.** A curious adult who has never touched a circuit.
 
