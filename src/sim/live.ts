@@ -45,8 +45,10 @@ export interface Live {
 
 const LEAK = 1e-12; // a trickle from every join to ground, a thousand times smaller than room 1's, or it would show on the scale
 const LED_SOFT = 0.001; // how round the corner at 2.9 V is. Room 1's is square
-const DIODE = [0.65, 0.5, 0.03] as const, GATE = [0.8, 20, 0.026] as const, INPUT = [0.65, 50, 0.03] as const; // volts, ohms and roundness
 const GAIN = 200, BACKWARDS = 5, LOAD_OHMS = 0.7, MOST_VOLTS = 45, MOST_WATTS = 0.6, HEATING = 1, SPARK = 200; // SPARK: where a coil with nowhere to go jumps the gap
+type Bend = readonly [knee: number, ohms: number, soft: number, still: number]; // still: what the round corner alone would pass with no push at all. It's taken off, or a part would make a push out of nothing
+const bent = (knee: number, ohms: number, soft: number): Bend => [knee, ohms, soft, (soft / ohms) * Math.log1p(Math.exp(-knee / soft))];
+const DIODE = bent(0.65, 0.5, 0.03), GATE = bent(0.8, 20, 0.026), INPUT = bent(0.65, 50, 0.03), LED = bent(LED_VOLTS, LED_OHMS, LED_SOFT), JUMP = bent(SPARK, 5, 0.05), GIVES = bent(MOST_VOLTS, 5, 0.05); // volts, ohms and roundness. JUMP: a spark. GIVES: a transistor with too many volts across it
 const LONG = 0.01, BURST = 1, BACK_VOLTS = 1; // how long too much lasts before something blows, and before a backwards capacitor bursts
 const CAP_OHMS = 0.05, CHIP_FARADS = 1e-7, CHIP_OHMS = 1, GATE_FARADS = 1e-9;
 const WAKES = 2, SLEEPS = 1.5, WAIT = 0.1, RESET = 1; // the timer's supply volts, seconds, and leg 4's volts
@@ -59,12 +61,12 @@ const LOOK = 0.01, FEW = 8, MANY = 200, AGAIN = 0.5, SLOWEST = 0.02, SLIDE_VOLTS
 
 // one rounded corner: no current below the knee, and a plain resistance above it
 let bentAmps = 0, bentSlope = 0;
-function bend(volts: number, knee: number, ohms: number, soft: number) {
+function bend(volts: number, knee: number, ohms: number, soft: number, still: number) {
   const x = (volts - knee) / soft;
-  if (x < -45) { bentAmps = bentSlope = 0; return; }
+  if (x < -45) { bentAmps = -still; bentSlope = 0; return; }
   if (x > 35) { bentAmps = (volts - knee) / ohms; bentSlope = 1 / ohms; return; }
   const e = Math.exp(x);
-  bentAmps = (soft / ohms) * Math.log1p(e);
+  bentAmps = (soft / ohms) * Math.log1p(e) - still;
   bentSlope = e / (1 + e) / ohms;
 }
 
@@ -78,7 +80,7 @@ interface Memory { up: boolean; q: boolean; on: [boolean, boolean]; at: [number,
 interface Strain { for: number; heat: number }
 interface Cap { a: number; b: number; farads: number; ohms: number; leak: number; k: number; part: Of<'capacitor'> | null; fresh: boolean } // one with no part of its own is inside a chip or a transistor. fresh: it has only just come
 interface Coil { a: number; b: number; k: number; part: Of<'motor'>; perAmp: number; besides: number } // what its wheel will be doing after this step, for each amp and besides
-interface Corner { a: number; b: number; knee: number; ohms: number; soft: number }
+interface Corner { a: number; b: number; by: Bend }
 /** Something with a limit: the fuse, a bulb or an LED. */
 interface Limit { id: string; a: number; b: number; volts: number; ohms: number; led: boolean; most: number; strain: Strain }
 interface Gate { load: number; inner: number; mid: number; third: number; part: Of<'transistor'>; strain: Strain }
@@ -97,14 +99,14 @@ function make(parts: LivePart[], memoryOf: (p: LivePart) => Memory, strainOf: (p
   const names = [...touching.keys()].filter(p => p !== ground).sort((a, b) => touching.get(a)! - touching.get(b)!), gates = parts.filter(p => p.kind === 'transistor' && !p.stuck) as Of<'transistor'>[]; // the joins with least on them come first, which keeps the sums short
   const n = names.length + gates.length, row = new Map(names.map((p, i) => [p, i])).set(ground, n), at = (p: PostId | undefined) => row.get(find(p ?? groundPost)) ?? -1;
   const caps: Cap[] = [], coils: Coil[] = [], corners: Corner[] = [], sides: Gate[] = [], chips: Chip[] = [], ops: Chip[] = [], limits: Limit[] = [], plain: { a: number; b: number; i: number }[] = [], keys: string[] = []; // keys: whose each stored number is
-  const key = (name: string) => keys.push(name) - 1, corner = (a: number, b: number, [knee, ohms, soft]: readonly [number, number, number]) => corners.push({ a, b, knee, ohms, soft });
+  const key = (name: string) => keys.push(name) - 1, corner = (a: number, b: number, by: Bend) => corners.push({ a, b, by });
   parts.forEach((p, i) => {
     const legs = p.legs.map(at), [a = n, b = n, c = n] = legs, on = p.legs.join();
     if (p.kind === 'pack' || (p.kind === 'resistance' && p.ohms > WIRE_OHMS)) plain.push({ a, b, i });
     if (p.kind === 'capacitor') caps.push({ a, b, farads: p.farads, ohms: CAP_OHMS, leak: p.leak ? 1 / p.leak : 0, k: key(`${p.id} ${on}`), part: p, fresh: false });
-    else if (p.kind === 'led') corner(a, b, [LED_VOLTS, LED_OHMS, LED_SOFT]);
+    else if (p.kind === 'led') corner(a, b, LED);
     else if (p.kind === 'diode') corner(a, b, DIODE);
-    else if (p.kind === 'motor') { coils.push({ a, b, k: key(`${p.id} ${on}`), part: p, perAmp: 0, besides: 0 }); key(`${p.id} ${on} turning`); corner(a, b, [SPARK, 5, 0.05]); corner(b, a, [SPARK, 5, 0.05]); }
+    else if (p.kind === 'motor') { coils.push({ a, b, k: key(`${p.id} ${on}`), part: p, perAmp: 0, besides: 0 }); key(`${p.id} ${on} turning`); corner(a, b, JUMP); corner(b, a, JUMP); }
     else if (p.kind === 'transistor' && p.stuck) corner(b, c, GATE);
     else if (p.kind === 'transistor') sides.push({ load: a, inner: names.length + sides.length, mid: b, third: c, part: p, strain: strainOf(p) });
     else if (p.kind === 'timer' || p.kind === 'comparator' || p.kind === 'op-amp') {
@@ -115,7 +117,7 @@ function make(parts: LivePart[], memoryOf: (p: LivePart) => Memory, strainOf: (p
     }
     if ('most' in p && p.most) limits.push({ id: p.id, a, b, volts: p.kind === 'pack' ? p.volts : 0, ohms: p.kind === 'pack' ? PACK_OHMS : p.kind === 'resistance' ? p.ohms : LED_OHMS, led: p.kind === 'led', most: p.most, strain: strainOf(p) });
   });
-  for (const g of sides) { caps.push({ a: g.mid, b: g.third, farads: GATE_FARADS, ohms: 0, leak: 0, k: key(`${g.part.id} ${g.part.legs.join()} gate`), part: null, fresh: false }); corner(g.inner, g.third, [MOST_VOLTS, 5, 0.05]); }
+  for (const g of sides) { caps.push({ a: g.mid, b: g.third, farads: GATE_FARADS, ohms: 0, leak: 0, k: key(`${g.part.id} ${g.part.legs.join()} gate`), part: null, fresh: false }); corner(g.inner, g.third, GIVES); }
   for (const o of ops) { o.slot = key(`${o.part.id} ${o.part.legs.join()} one`); key(`${o.part.id} ${o.part.legs.join()} two`); }
   return { parts, byId: new Map(parts.map(p => [p.id, p])), wires, n, wide: n + 2, at, names, groundPost, caps, coils, corners, gates: sides, chips, ops, limits, plain, keys, posts: new Set(parts.flatMap(p => p.legs)) };
 }
@@ -164,19 +166,19 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
   /** Looks at every bent part where the pushes are v. True if each is where its straight line said it would be, so there's nothing left to correct. */
   function look(v: Float64Array): boolean {
     let ok = true, j = 0;
-    for (const { a, b, knee, ohms, soft } of made.corners) if (!lookAt(j++, v[a]! - v[b]!, knee, ohms, soft)) ok = false;
+    for (const { a, b, by } of made.corners) if (!lookAt(j++, v[a]! - v[b]!, by)) ok = false;
     for (const { inner, mid, third } of made.gates) {
-      if (!lookAt(j++, v[mid]! - v[third]!, GATE[0], GATE[1], GATE[2])) ok = false;
-      if (!lookAt(j++, v[mid]! - v[inner]!, GATE[0], GATE[1], GATE[2])) ok = false;
+      if (!lookAt(j++, v[mid]! - v[third]!, GATE)) ok = false;
+      if (!lookAt(j++, v[mid]! - v[inner]!, GATE)) ok = false;
     }
     return ok;
   }
-  function lookAt(j: number, volts: number, knee: number, ohms: number, soft: number): boolean {
+  function lookAt(j: number, volts: number, [knee, ohms, soft, still]: Bend): boolean {
     const said = bentI[j]! + bentG[j]! * (volts - bentV[j]!);
-    bend(volts, knee, ohms, soft);
+    bend(volts, knee, ohms, soft, still);
     const ok = Math.abs(bentAmps - said) <= 1e-3 * Math.abs(bentAmps) + 1e-14;
     // when it's wrong but has been told a current it could carry, the next guess is the volts that carry it. Creeping there by volts could take dozens of passes
-    if (!ok && said > 1e-15) { const part = -Math.expm1((-said * ohms) / soft); bentI[j] = said; bentG[j] = part / ohms; bentV[j] = knee + (said * ohms) + soft * Math.log(part); return false; }
+    if (!ok && said > 1e-15) { const all = (said + still) * ohms, part = -Math.expm1(-all / soft); bentI[j] = said; bentG[j] = part / ohms; bentV[j] = knee + all + soft * Math.log(part); return false; }
     bentI[j] = bentAmps; bentG[j] = bentSlope; bentV[j] = volts;
     return ok;
   }
@@ -293,7 +295,7 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
         const q = up && v4 - v1 > RESET && (low < 0 || (high <= 0 && m.q));
         if (up === m.up && (q === m.q || t - m.at[0] < BLINK)) continue;
         if (!flip) {
-          if (up !== m.up) continue;
+          if (up !== m.up) { wakes(supply, from[l[7]!]! - from[l[0]!]!, up); continue; }
           const o1 = from[l[0]!]!, was = from[l[4]!]! - o1;
           if (q) past(low, from[l[1]!]! - o1 - was / 2); else if (high > 0) past(high, from[l[5]!]! - o1 - was);
           continue;
@@ -305,6 +307,7 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
         continue;
       }
       const up = v8 - v4 > (m.up ? SLEEPS : WAKES);
+      if (!flip && up !== m.up) wakes(v8 - v4, from[l[7]!]! - from[l[3]!]!, up);
       for (const half of [0, 1] as const) {
         const over = half ? v6 - v5 : v2 - v3, on = up && over > 0;
         if (on === m.on[half] || t - m.at[half] < BLINK) continue;
@@ -319,6 +322,8 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
       if (up !== m.up) { m.up = up; if (up) news.push({ at: t, id, what: 'started' }); jump(); }
     }
   }
+  /** Lands on the moment a chip's supply is enough, or no longer is. What its legs are doing just then decides how it starts. */
+  function wakes(now: number, was: number, up: boolean) { const line = up ? WAKES : SLEEPS; if (was > line !== up) past(now - line, was - line); }
   function jump() { age = 0; step = FIRST / finer; fix(); }
 
   // ---- pulses that repeat
@@ -385,9 +390,9 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
   function forget() { if (loop) jump(); loop = taking = beat = null; }
 
   // ---- parts that have had too much
-  const over = ({ a, b, volts, ohms, led, most }: Limit) => { const across = x[a]! - x[b]!; if (led) bend(across, LED_VOLTS, LED_OHMS, LED_SOFT); return Math.abs(led ? bentAmps : (volts - across) / ohms) > most; };
+  const over = ({ a, b, volts, ohms, led, most }: Limit) => { const across = x[a]! - x[b]!; if (led) bend(across, ...LED); return Math.abs(led ? bentAmps : (volts - across) / ohms) > most; };
   /** What a transistor is turning into heat. */
-  const watts = ({ load, inner, mid, third }: Gate) => { const gate = x[mid]! - x[third]!; bend(gate, GATE[0], GATE[1], GATE[2]); return Math.abs(((x[load]! - x[third]!) * (x[load]! - x[inner]!)) / LOAD_OHMS) + Math.abs(gate * bentAmps); };
+  const watts = ({ load, inner, mid, third }: Gate) => { const gate = x[mid]! - x[third]!; bend(gate, ...GATE); return Math.abs(((x[load]! - x[third]!) * (x[load]! - x[inner]!)) / LOAD_OHMS) + Math.abs(gate * bentAmps); };
   /** The longest step that doesn't run past the moment something gives out, or a chip may move again. */
   function due(): number {
     let soon = Infinity;
@@ -494,7 +499,7 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
     watch(lines);
   }
   /** The pushes at this very moment, before anything stored has moved. */
-  function instant() {
+  function instant(woken = false) {
     if (!made.n) return;
     const reset = () => { was.set(x); look(x); modesAt(x, true); };
     reset();
@@ -502,6 +507,10 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
     if (!ok) { pace(FIRST); reset(); ok = solve(false); } // a millionth of a second on is as good, and easier
     if (ok) { const spare = x; x = tried; tried = spare; } else look(x); // if neither can be worked out, the first step tries again in its own way
     for (const { a, b, ohms, k, fresh } of made.caps) flow[k] = ohms && !fresh ? (x[a]! - x[b]! - y[k]!) / ohms : 0; // a transistor's own small one lets go at once
+    const asleep = ({ legs: l, timer, m }: Chip) => !m.up && x[l[7]!]! - x[l[timer ? 0 : 3]!]! > WAKES && seconds - m.lost >= WAIT;
+    if (woken || ![...made.chips, ...made.ops].some(asleep)) return;
+    wants(seconds, x, x, true); // one that already has its power wakes now, and how it starts depends on what its legs are doing now, and not a step later
+    instant(true);
   }
   function watch(to: Line[]) {
     lines = to.map(l => { const a = made.at(l.post), b = made.at(l.from ?? made.groundPost), place = (i: number) => (i < 0 ? made.n : i); return { ...l, a: place(a), b: place(b), above: (x[place(a)] ?? 0) - (x[place(b)] ?? 0) > l.volts }; });
@@ -512,14 +521,15 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
     get seconds() { return seconds; }, get steps() { return steps; }, get failed() { return failed; },
     get now() { return snapshot(made, x.slice(), y.slice(), flow.slice(), new Map([...memory].map(([id, m]) => [id, { ...m, on: [...m.on] as [boolean, boolean] }])), within); },
     go(length, tell, enough) {
-      news = [];
       const end = seconds + length;
       for (let n = 1; !failed && end - seconds > 1e-12 * Math.max(1, end); n++) {
         const h = !made.n && !made.limits.length ? ((seconds = end), length) : loop ? replay(end - seconds) : advance(end - seconds);
         tell?.(h);
         if (enough && n % 4 === 0 && enough()) break;
       }
-      return news;
+      const all = news;
+      news = []; // after, and not before, since a chip can wake the moment something is changed
+      return all;
     },
     change, watch,
     through(id) {
@@ -606,19 +616,19 @@ function snapshot(made: Made, x: Float64Array, y: Float64Array, flow: Float64Arr
 
   /** Into one leg of a part that isn't a plain wire. */
   function legAmps(p: LivePart, leg: number): number {
-    const l = p.legs, side = leg ? -1 : 1, v = () => volts(l[0]!, l[1]!), bent = (n: number, corner: readonly [number, number, number]) => { bend(n, ...corner); return bentAmps; };
+    const l = p.legs, side = leg ? -1 : 1, v = () => volts(l[0]!, l[1]!), through = (n: number, corner: Bend) => { bend(n, ...corner); return bentAmps; };
     switch (p.kind) {
       case 'open': return 0;
       case 'pack': return (-side * (p.volts - v())) / PACK_OHMS;
       case 'resistance': return p.ohms <= WIRE_OHMS ? side * wire(p.id) : (side * v()) / p.ohms;
-      case 'led': return side * bent(v(), [LED_VOLTS, LED_OHMS, LED_SOFT]);
-      case 'diode': return side * bent(v(), DIODE);
+      case 'led': return side * through(v(), LED);
+      case 'diode': return side * through(v(), DIODE);
       case 'capacitor': return side * (flow[made.caps.find(c => c.part === p)?.k ?? -1]! + (p.leak ? v() / p.leak : 0));
       case 'motor': return side * y[made.coils.find(c => c.part === p)?.k ?? -1]!;
       case 'transistor': {
-        const gate = bent(volts(l[1]!, l[2]!), GATE);
+        const gate = through(volts(l[1]!, l[2]!), GATE);
         if (p.stuck) return leg === 1 ? gate : leg ? -wire(p.id) - gate : wire(p.id);
-        const { load, inner, mid } = made.gates.find(g => g.part === p)!, into = (x[load]! - x[inner]!) / LOAD_OHMS, middle = gate + (GAIN / BACKWARDS) * bent(x[mid]! - x[inner]!, GATE);
+        const { load, inner, mid } = made.gates.find(g => g.part === p)!, into = (x[load]! - x[inner]!) / LOAD_OHMS, middle = gate + (GAIN / BACKWARDS) * through(x[mid]! - x[inner]!, GATE);
         return leg === 0 ? into : leg === 1 ? middle : -into - middle;
       }
       default: return chipAmps(p, leg);

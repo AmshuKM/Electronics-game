@@ -6,7 +6,7 @@ import { handMixer, stairLight } from '../mat/circuits';
 import { aboutLeg, liftedSays, liftedText, showFarads, waitingFor } from './parts';
 import { deadMat, lower, spare } from './shared';
 
-const WATCHED = 60; // seconds after the press
+const WATCHED = 60, SOON = 3; // seconds that a light is watched for, and that one gets to come on in
 interface Pressed { what: string; lasts: number | null } // null: still on at the end
 interface Ends { ends: string } // something gave out
 const the = (name: string) => (/^LED/.test(name) ? name : `the ${lower(name)}`);
@@ -18,17 +18,17 @@ const press: Trial = function* (mat) {
   const whole = mat.board.placed;
   if ([...(yield* mat.wait(0.02)), ...(yield* mat.wait(0.48, watch))].some(broke)) return undefined; // that isn't the press's doing
   const dark = lights.filter(p => !shines(p));
+  let lit: Placed | undefined, past = 0, from = 0, until: number | null = null; // seconds since the press: now, when it came on, and when it went out
+  const look = (passed: number) => { watch(passed); past += passed; if (!lit) { lit = dark.find(shines); from = past; } else if (until === null && !shines(lit)) until = past; };
   mat.hold(button, true);
-  const news = yield* mat.wait(0.1, watch);
-  const lit = dark.find(shines);
+  const news = yield* mat.wait(0.1, look);
   mat.hold(button, false);
-  const after = yield* mat.wait(0.02, watch), gone = whole.filter(p => [...news, ...after].some(h => broke(h) && h.id === p.part.id)).map(p => p.part);
+  const after = yield* mat.wait(0.02, look), gone = whole.filter(p => [...news, ...after].some(h => broke(h) && h.id === p.part.id)).map(p => p.part);
   if (gone.length) return { ends: gone.some(p => p.kind === 'pack') ? 'the fuse has popped' : gone.length > 1 ? `${gone.length} parts have broken` : `${the(gone[0]!.name)} has broken` } satisfies Ends;
+  while (!lit && past < SOON) yield* mat.wait(0.5, look);
   if (!lit) return null;
-  let last = 0.1, out = false;
-  last += 0.02;
-  for (let gone = 0; gone < WATCHED && !out; gone += 1) yield* mat.wait(1, passed => { if (out) return; watch(passed); if (shines(lit)) last += passed; else out = true; });
-  return { what: lit.part.name, lasts: out ? last : null } satisfies Pressed;
+  while (until === null && past - from < WATCHED) yield* mat.wait(1, look);
+  return { what: (lit as Placed).part.name, lasts: until === null ? null : until - from } satisfies Pressed;
 };
 const buttons = (board: Board) => board.placed.filter(p => p.part.kind === 'button').length;
 
@@ -40,7 +40,7 @@ function body(g: Game): string {
   const ends = (g.found.press as Ends | null | undefined)?.ends;
   if (ends) return `${INTRO}${laid} **On an imagined copy,** by the end of one press, ${ends}.`;
   const tried = g.found.press as Pressed | null | undefined, it = tried ? the(tried.what) : '';
-  const would = tried === undefined ? '' : ` **On an imagined copy,** one press ${!tried ? "doesn't light anything." : tried.lasts === null ? `lights ${it}, and a minute later it's still on.` : `lights ${it} for ${tried.lasts < 1 ? 'less than a second' : `about ${tried.lasts < 9.95 ? tried.lasts.toFixed(1) : Math.round(tried.lasts)} seconds`}.`}`;
+  const would = tried === undefined ? '' : ` **On an imagined copy,** one press ${!tried ? `doesn't light anything in the first ${SOON} seconds.` : tried.lasts === null ? `lights ${it}, and a minute later it's still on.` : `lights ${it} for ${tried.lasts < 1 ? 'less than a second' : `about ${tried.lasts < 9.95 ? tried.lasts.toFixed(1) : Math.round(tried.lasts)} seconds`}.`}`;
   return `${INTRO}${laid}${would}`;
 }
 

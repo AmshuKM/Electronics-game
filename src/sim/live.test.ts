@@ -73,6 +73,9 @@ describe('what each part does', () => {
     const live = createLive([pack(6, '+', '-', { most: 2 }), { id: 'w', kind: 'resistance', legs: ['+', '-'], ohms: 0.001 }]); expect(live.now.amps('w')).toBeGreaterThan(2);
     expect(live.go(0.05)).toMatchObject([{ id: 'pack', what: 'blew' }]); expect(live.now.amps('w')).toBeCloseTo(0, 6); expect(live.failed).toBe(false);
   });
+  test('nothing makes a push by itself: with the battery out, a diode across the rails leaves them at zero', () => {
+    const live = createLive([{ id: 'pack', legs: ['+', '-'], kind: 'open' }, { id: 'd', kind: 'diode', legs: ['-', '+'] }, ohms('r', '+', 'x', 10_000), npn('t', 'x', 'b', '-')]); live.go(5); expect(Math.abs(live.now.volts('+', '-'))).toBeLessThan(0.001); expect(live.now.amps('d')).toBeCloseTo(0, 14);
+  });
   test('moving a dial changes nothing about a reading already taken, and every part can still be read, even from equal copies', () => {
     const parts = (dial: number): LivePart[] => [pack(6), ohms('dial', '+', 'b', dial), npn('t', 'c', 'b', '-'), motor('m', '+', 'c'), cap('c', 'b', '-', 1e-6), { id: 'chip', kind: 'op-amp', legs: ['-', 'b', 'o', '-', '+', 'x', 'x', 'q'] }];
     const live = createLive(parts(1000)); live.go(0.5); const was = live.now, before = was.amps('dial'); expect(before).toBeGreaterThan(0.004);

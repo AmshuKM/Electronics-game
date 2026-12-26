@@ -35,6 +35,10 @@ describe('what the meter and the cards say', () => {
     const b = open([box(), at(led, '+', post(0, 0)), at(button, post(3, 0), '-'), at(wire(), post(0, 0), post(3, 0))]); run(b, 0.1); expect(body(b)).toMatch(/by the end of one press, LED 1 has broken\./);
     const c = open([box(), at(button, post(3, 0), '-'), at(wire(), '+', post(3, 0))]); run(c, 0.1); expect(body(c)).toMatch(/by the end of one press, the fuse has popped\./);
   });
+  test('a light that takes its time to come on still counts, and one that never does says how long it was given', () => {
+    const slow = open([...stairLight, at({ id: 'slow', name: '1,000 \u00b5F capacitor', kind: 'capacitor', farads: 1e-3 }, post(3, 4), '-')]); run(slow, 0.5); expect(body(slow)).toMatch(/one press lights the bulb for about 1\d seconds/);
+    const none = open(stairLight.filter(p => p.part.id !== 'base')); run(none, 0.5); expect(body(none)).toMatch(/one press doesn't light anything in the first 3 seconds\./);
+  });
   test('every failure says that a real one can do the same', () => {
     for (const what of ['burst', 'overvolts', 'overheated'] as const) expect(aboutFailure([{ at: 0, id: 'x', what }], { placed: [box()], fuse: 'ok' }), what).toMatch(/real one/);
   });
@@ -67,6 +71,10 @@ describe('readings of things that pulse', () => {
     const b = open(handMixer), id = across(b, post(0, 4), post(2, 4)); run(b, 1.5); b.send({ type: 'current', id }); run(b, 0.5);
     let sum = 0, time = 0; const other = imagine({ placed: handMixer, fuse: 'ok' }, { finer: 2 }); other.go(2); other.go(0.05, h => { sum += h * other.amps(id); time += h; }); const want = Math.abs(1000 * sum) / time, all: number[] = [];
     for (let i = 0; i < 12; i++) { run(b, 0.1); const { text, unit, average } = b.meter(); expect(unit).toBe('mA'); expect(average).toBe(true); all.push(Number(text)); } expect(Math.max(...all) - Math.min(...all), all.join(' ')).toBeLessThanOrEqual(3); expect(Math.abs(all[0]! - want)).toBeLessThan(3);
+  });
+  test('a chip that wakes while its legs are still settling wakes the same way whatever the size of the steps', () => {
+    const laid = [...stairLight, at({ id: 's', name: 'Warmth sensor', kind: 'sensor', of: 'warmth', level: 20 }, post(1, 3), post(1, 2)), at({ id: 't2', name: 'Transistor', kind: 'transistor' }, post(0, 2), post(0, 3))]; // leg 2 rises in a few millionths of a second, and starts below its line
+    for (const finer of [0.5, 1, 3, 20]) { const m = imagine({ placed: laid, fuse: 'ok' }, { finer }); m.go(0.05); expect(m.amps('bulb'), `${finer}`).toBeGreaterThan(0.09); }
   });
   test('every wire reads the same at each step as it does in a whole reading', () => {
     for (const laid of [stairLight, handMixer, doorbell]) { const live = createLive(circuitOf({ placed: laid, fuse: 'ok' })); live.go(0.013); for (const { part } of laid) expect(live.through(part.id)(), part.name).toBeCloseTo(live.now.amps(part.id), 6); }

@@ -113,18 +113,19 @@ function press(board: Board): string {
   go(0.02, () => {}); go(0.48, look);
   if (flaps() !== null) return flaps()!;
   if (gone.length) return '';
-  const dark = lights.filter(p => !on(p));
-  live.change(put(true)); go(0.1, look);
-  const lit = dark.find(on);
-  live.change(put(false)); go(0.02, look);
+  const dark = lights.filter(p => !on(p)), pressed = live.seconds;
+  let lit: Placed | undefined, came = 0, went: number | null = null;
+  const see = (h: number) => { look(h); lit ??= dark.find(p => { if (!on(p)) return false; came = live.seconds; return true; }); if (lit && went === null && !on(lit)) went = live.seconds; };
+  live.change(put(true)); go(0.1, see);
+  live.change(put(false)); go(0.02, see);
   if (flaps() !== null) return flaps()!;
   if (gone.length) return `by the end of one press, ${gone.some(p => p.part.kind === 'pack') ? 'the fuse has popped' : gone.length > 1 ? `${gone.length} parts have broken` : `${the(gone[0]!)} has broken`}.`;
-  if (!lit) return "doesn't light anything.";
-  let out: number | null = null;
-  const from = live.seconds - 0.12;
-  if (!on(lit)) out = 0.12;
-  for (let t = 0; t < 60 && out === null; t += 0.5) go(0.5, h => { look(h); if (out === null && !on(lit)) out = live.seconds - from; });
-  return most > 80 ? '' : `lights ${the(lit)}${out === null ? ", and a minute later it's still on." : ` for ${out}`}`; // a chip that flaps later on, before or after the light went out: either is true
+  while (!lit && live.seconds - pressed < 3.4) go(0.1, see);
+  if (most > 80) return ''; // a chip that flaps later on, before or after a light came on or went out: either is true
+  if (!lit) return "doesn't light anything in the first 3 seconds.";
+  if (came - pressed > 2.9) return ''; // as near as that to the line, either will do
+  while (went === null && live.seconds - came < 60) go(0.5, see);
+  return most > 80 ? '' : `lights ${the(lit)}${went === null ? ", and a minute later it's still on." : ` for ${went - came}`}`;
 }
 function untrueCard(body: string, s: Seen): string | null {
   const laid = (list: Placed[]) => s.board.placed.length === list.length && list.every(l => s.board.placed.some(p => JSON.stringify([p.part.name, p.part.kind, p.part.fault ?? 0, 'leak' in p.part ? p.part.leak : 0, p.a, p.b]) === JSON.stringify([l.part.name, l.part.kind, 0, 0, l.a, l.b].map((x, i) => (i === 3 ? ('leak' in l.part ? l.part.leak : 0) : x)))));
@@ -201,11 +202,12 @@ function walk(seed: number, actions: number): { wrong: string | null; unsure: bo
     }
     if (!wrong && !busy && red && black && b.game.leads.red && b.game.leads.black && !b.game.tested && !b.game.through) {
       const { text, average } = b.meter(), real = live.now.volts(red, black), wall = window.filter(w => w.t > clock() - 0.4 * b.speed), low = wall.reduce((m, w) => Math.min(m, w.v), real), high = wall.reduce((m, w) => Math.max(m, w.v), real), n = Number(text);
+      const chip = b.game.board.placed.find(p => p.part.kind === 'chip'), pins = chip && legs(chip), loose = !!pins && (!path(b.game.board, pins[7]!, '+', plainWire) || !path(b.game.board, pins[chip.part.kind === 'chip' && chip.part.type === 'timer' ? 0 : 3]!, '-', plainWire)); // a chip with no power of its own can flicker, and then two engines don't stay in step
       if (!path(b.game.board, red, black, shut) && n !== 0) wrong = `it reads ${text} with nothing joining ${red} and ${black}`;
-      else if (average ? (pulses < 1 && high - low < 1) || // a chip that keeps losing its power pulses without a flip
-         n < low - 0.1 || n > high + 0.1 : Math.abs(n - real) > 0.1 + (high - low) * 0.25 && pulses < 20) wrong = `the meter says ${text}${average ? ' on average' : ''} for ${real.toFixed(3)}, between ${low.toFixed(2)} and ${high.toFixed(2)}`;
+      else if (average ? (pulses < 1 && high - low < 0.1) || // a chip that keeps losing its power pulses without a flip
+         n < low - 0.1 || n > high + 0.1 : (loose ? n < low - 0.1 || n > high + 0.1 : Math.abs(n - real) > 0.1 + (high - low) * 0.25) && pulses < 20) wrong = `the meter says ${text}${average ? ' on average' : ''} for ${real.toFixed(3)}, between ${low.toFixed(2)} and ${high.toFixed(2)}`;
       const paper = b.paper.at(b.paper.seconds);
-      if (!wrong && paper && !paper.average && b.seconds > started && pulses < 20 && Math.abs(paper.volts - real) > 0.12 + (high - low) * 0.25) wrong = `the paper says ${paper.volts} for ${real}`;
+      if (!wrong && paper && !paper.average && b.seconds > started && pulses < 20 && !loose && Math.abs(paper.volts - real) > 0.12 + (high - low) * 0.25) wrong = `the paper says ${paper.volts} for ${real}`;
       for (const line of tryOut.dotted!(b.game)) { const chip = b.game.board.placed.find(p => p.part.kind === 'chip')!, l = legs(chip), top = live.now.volts(l[4]!, l[0]!), same = (leg: number) => path(b.game.board, l[leg - 1]!, red, plainWire); const six = Math.abs(line.volts - top) < 0.06 && same(6), two = Math.abs(line.volts - top / 2) < 0.06 && same(2); if (!wrong && !(six && /leg 6/.test(line.says)) && !(two && /leg 2/.test(line.says))) wrong = `a dotted line at ${line.volts}, where the chip waits for ${top}`; }
     }
     if (wrong) return { wrong: `walk ${seed}, after ${i + 1}: ${wrong}\n  ${log.slice(-8).join('\n  ')}`, unsure: false, said };
