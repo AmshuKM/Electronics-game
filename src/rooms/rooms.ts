@@ -33,7 +33,7 @@ export interface Room extends Place {
   only?: { opens: string; back: string };
 }
 
-const ROOMS: Record<string, () => Promise<Room>> = { living: async () => living };
+const ROOMS: Record<string, () => Promise<Room>> = { living: async () => living, hallway: () => import('./hallway').then(m => m.hallwayRoom) };
 /** A room by its name. One this game doesn't have is the living room. */
 export const roomCalled = (id: string): Promise<Room> => (ROOMS[Object.hasOwn(ROOMS, id) ? id : 'living']!)();
 /** Places with an address of their own, which nothing in the game leads to. */

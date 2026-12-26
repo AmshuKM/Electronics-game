@@ -1,7 +1,8 @@
 // The living room as a scene: dark until things are mended, then lit by what works. The stage draws it.
-import { AdditiveBlending, CylinderGeometry, DirectionalLight, DoubleSide, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLight, Raycaster, Scene, SphereGeometry, SpotLight, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, CylinderGeometry, DirectionalLight, DoubleSide, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLight, Scene, SpotLight, Vector3 } from 'three';
 import type { ThingId } from '../gadgets/house';
-import { aim, onScreen, type Look, type Rect, type View } from './camera';
+import type { Look, View } from './camera';
+import { createEyes } from './eyes';
 import { buildRoom, STATION, WINDOW } from './furniture';
 import { glowSprite } from './models';
 import { canvasTexture } from './paint';
@@ -14,12 +15,14 @@ export interface RoomView<Id extends string = ThingId> {
   /** Where a thing's label goes, in window pixels. */
   where(thing: Id): { x: number; y: number } | null;
   pick(x: number, y: number): Id | null;
+  /** Shows it as light outside as this, with the light over the door on or off, or as it always is again. */
+  evening?(as: { lux: number; lit: boolean } | null): void;
 }
 /** What the stage needs of a room as well: something to move towards, how near it is, and a door that swings, from 0 for as it was to 1 for wide open. */
 export type RoomScene<Id extends string = ThingId> = RoomView<Id> & View & { towards(thing: Id): void; approach(near: number): void; swing?(by: number): void };
 type Spot = ThingId | 'door';
 
-const WHOLE: Look = { at: new Vector3(-0.25, 1.95, -0.1), yaw: 0.62, pitch: 0.44, halfWidth: 5.6, halfHeight: 3.7 };
+export const WHOLE: Look = { at: new Vector3(-0.25, 1.95, -0.1), yaw: 0.62, pitch: 0.44, halfWidth: 5.6, halfHeight: 3.7 };
 const FRAME = 1 / 30; // the room is never quite still, so its small movements are drawn at half speed to spare a phone's battery
 const { lerp } = MathUtils;
 const LAP = 14; // seconds for the train to go round
@@ -80,19 +83,14 @@ export function* createRoomView(calm: boolean): Generator<void, RoomScene<Spot>>
   glow.material.depthTest = false;
   glow.renderOrder = 1;
   scene.add(glow);
-  const targets = IDS.map(id => { // what a tap can land on: never drawn, only hit
-    const ball = new Mesh(new SphereGeometry(THINGS[id].reach, 12, 8), new MeshBasicMaterial());
-    ball.position.copy(anchors[id]);
-    if (id === 'lamp') ball.position.y -= 0.7;
-    if (id === 'lights') ball.position.y += 1;
-    ball.visible = false;
-    ball.updateMatrixWorld();
-    return { id, ball, home: ball.position.clone() };
-  });
+  const eyes = createEyes<Spot>(camera, WHOLE, Object.fromEntries(IDS.map(id => {
+    const { up, beside: [x, z] = [0, 0], reach } = THINGS[id];
+    return [id, { label: anchors[id].clone().add(new Vector3(x, up, z)), at: anchors[id].clone().add(new Vector3(0, id === 'lamp' ? -0.7 : id === 'lights' ? 1 : 0, 0)), reach }];
+  })) as Parameters<typeof createEyes<Spot>>[2], 'lamp');
 
-  let state: RoomState = { on: [], next: 'lamp' }, near = 0, by: Spot = 'lamp', wide = 0, time = 0, saved = 0, first = true, changing = true;
+  let state: RoomState = { on: [], next: 'lamp' }, wide = 0, time = 0, saved = 0, first = true, changing = true;
   let lamp = 0, lights = 0, torch = 0, awake = 0, beckon = 0, rolling = 0, lap = STATION, gaze = 0, reading = 0, ajar = 0;
-  const onTrain = targets.find(t => t.id === 'train')!.ball; // a tap can land on the train wherever it is
+  const onTrain = eyes.balls.train, v = new Vector3(); // a tap can land on the train wherever it is
 
   function tick(dt: number): ReturnType<View['tick']> {
     if (!calm) time += dt;
@@ -167,30 +165,9 @@ export function* createRoomView(calm: boolean): Generator<void, RoomScene<Spot>>
     return settled ? 'lively' : 'moving';
   }
 
-  const look: Look = { ...WHOLE, at: new Vector3() };
-  function point(free: Rect) {
-    look.at.lerpVectors(WHOLE.at, targets.find(t => t.id === by)!.home, near);
-    look.halfWidth = lerp(WHOLE.halfWidth, 1.7, near);
-    look.halfHeight = lerp(WHOLE.halfHeight, 1.5, near);
-    aim(camera, free, look);
-  }
-
-  const v = new Vector3(), ray = new Raycaster(), pointer = new Vector2();
   return {
-    scene, camera, tick, point,
+    scene, camera, tick, ...eyes,
     show(to) { state = to; changing = true; },
-    towards(thing) { by = thing; },
-    approach(to) { near = to; },
     swing(to) { wide = to; changing = true; },
-    where(thing) {
-      const { up, beside: [x, z] = [0, 0] } = THINGS[thing];
-      v.copy(anchors[thing]).add({ x, y: up, z });
-      return onScreen(v, camera);
-    },
-    pick(x, y) {
-      ray.setFromCamera(pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
-      const hit = ray.intersectObjects(targets.map(t => t.ball))[0]?.object;
-      return targets.find(t => t.ball === hit)?.id ?? null;
-    },
   };
 }
