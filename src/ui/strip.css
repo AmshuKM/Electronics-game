@@ -12,6 +12,10 @@
 #pause { width: 56px; }
 #pause svg { width: 26px; height: 26px; fill: var(--ink); }
 
+/* what's in hand is shown in the tray's own place, or it would lie across the bottom rail. The tray is still there for the keyboard, but see-through things lie on top, so it mustn't take the banner's taps */
+.railed #holding { inset: auto 10px 0; min-height: 100%; justify-content: center; }
+.railed #holding:not([hidden]) ~ #tray { opacity: 0; pointer-events: none; }
+
 /* posts on a rail are one long button, under everything else */
 .post.rail { width: var(--rail); height: var(--post); border-radius: 14px; z-index: 0; }
 .post.rail .pill { left: calc(50% + var(--at, 0px)); }
@@ -34,7 +38,6 @@
 :is(.railed #back-of-mat, .symbols) text { paint-order: stroke; stroke: var(--paper); stroke-width: 6px; } /* more parts, so some names lie across a line */
 
 @media (max-width: 820px), (max-height: 500px) {
-  .railed #holding:not([hidden]) ~ #tray { opacity: 0; pointer-events: none; } /* see-through things still lie on top, and would take the banner's taps */
   #strip { height: 84px; gap: 5px; max-width: none; }
   .chip.clock { width: 62px; font-size: 14px; }
   #pause { width: 46px; }
