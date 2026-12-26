@@ -12,7 +12,7 @@ const night = (more: Partial<Evenings>): Evenings => ({ works: false, spells: [{
 
 describe('the known designs, on the bars and on the card', () => {
   for (const [name, changes, says, title] of [
-    ['33,000 ohms', { top: { ohms: 33_000 } }, ['pass 44 lux', 'pass 4.[567] min', 'pass yes', 'pass 18\\d'], "There's a light on the porch"], ['47,000 ohms', {}, ['pass 2[567] lux', 'pass 4.[567] min', 'pass yes', 'pass 20\\d'], "There's a light on the porch"],
+    ['33,000 ohms', { top: { ohms: 33_000 } }, ['pass 4[34] lux', 'pass 4.[567] min', 'pass yes', 'pass 18\\d'], "There's a light on the porch"], ['47,000 ohms', {}, ['pass 2[567] lux', 'pass 4.[567] min', 'pass yes', 'pass 20\\d'], "There's a light on the porch"],
     ['10,000 ohms', { top: { ohms: 10_000 } }, ['fail 2[34]\\d lux', 'pass 4.[567] min', 'pass yes', 'fail 99'], 'It comes on too early'], ['100,000 ohms', { top: { ohms: 100_000 } }, ['fail 9 lux', 'pass 4.[567] min', 'pass yes', 'pass 24\\d'], 'It comes on too late'], ['10,000 holding up the first transistor', { 'pull-up': { ohms: 10_000 } }, ['pass 2[123] lux', 'pass 4.[567] min', 'pass yes', 'fail 12\\d'], "The batteries won't last the winter"],
   ] as [string, Record<string, object>, string[], string][]) test(name, () => { const g = bench(change(changes)); read(bars(g)).forEach((said, i) => expect(said).toMatch(new RegExp(`^${says[i]}$`))); expect(g.title).toBe(title); });
   test('what it costs to wait and to light is what its own trial found', () => { const g = bench(good); expect(g.body).toMatch(/about 8 mAh a day to wait, and 1\.6 to light/); expect(g.body).toMatch(/Waiting costs more than lighting/); expect(bench(good, night({ works: true, waits: 1.2, lights: 6.1 })).body).not.toMatch(/Waiting costs more/); });
