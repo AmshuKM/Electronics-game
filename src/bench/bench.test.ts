@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { stepOf, type Gadget, type Game } from '../game/game';
 import { post, type Placed } from '../mat/board';
+import * as circuits from '../mat/circuits';
 import { but, deskFan, found, handMixer, stairLight } from '../mat/circuits';
 import { pack } from '../save/record';
 import { createBench, type Bench } from './bench';
@@ -76,6 +77,15 @@ describe('changing the mat while it runs', () => {
   });
   test('there is one battery box: a second pack has to take the first one\'s place', () => { const b = createBench(rig(stairLight)), tired = { id: 'tired', name: 'Tired pack', kind: 'pack' as const, volts: 4.4 }; expect(b.send({ type: 'place', part: tired, a: '+', b: '-' }).say).toMatch(/One set of batteries/); b.send({ type: 'swap', id: 'pack', part: tired }); run(b, 0.1); expect(b.now!.volts('+', '-')).toBeCloseTo(4.4, 1); });
   test('a saved mat of the other kind is not put on this one', () => { const gadget = rig(stairLight), b = createBench(gadget, { changed: 1, fixed: false, on: false, placed: [{ part: { id: 'w', name: 'Wire', kind: 'wire' }, a: post(0, 0), b: post(1, 1) }], fuse: 'ok', aside: [], did: [], step: 'try' }); expect(b.game.board.placed).toEqual(stairLight); });
+  test('every circuit opens again however it was left, with a finger on its button or its battery off, and every current can be read', () => {
+    const legs = (g: Game) => g.board.placed.map(p => p.part.id);
+    for (const laid of [...Object.values(circuits).filter(Array.isArray), ...Object.values(found)]) for (const left of ['hold', 'press'] as const) {
+      const gadget = rig(laid), b = createBench(gadget), button = laid.find(p => p.part.kind === (left === 'hold' ? 'button' : 'pack'));
+      if (!button) continue;
+      run(b, 0.05); b.send(left === 'hold' ? { type: 'hold', id: button.part.id, down: true } : { type: 'press', id: button.part.id }); run(b, 0.05);
+      const back = createBench(gadget, JSON.parse(JSON.stringify(pack(b.game, 1)))); run(back, 0.02); for (const id of legs(back.game)) { expect(back.now!.amps(id)).not.toBeNaN(); for (const r of back.flow) expect(r.amps(id)).not.toBeNaN(); }
+    }
+  });
   test('Reset lays it out again with everything empty', () => { const b = createBench(rig(stairLight, { early: undefined })); run(b, 0.2); b.tap('button'); run(b, 5); b.send({ type: 'again' }); expect(b.now!.volts(LEG6, '-')).toBeLessThan(0.05); expect(b.game.board.placed).toEqual(stairLight); });
 });
 

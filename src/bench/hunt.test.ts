@@ -7,6 +7,7 @@ import { canPlace, type Board, type Part, type Placed } from '../mat/board';
 import { circuitOf } from '../mat/rails';
 import { tryOut } from '../gadgets/tryout';
 import { createLive, type Live } from '../sim/live';
+import { pack } from '../save/record';
 import { createBench } from './bench';
 import { anyPlace, dice, POSTS, type Dice } from './random';
 
@@ -127,8 +128,8 @@ function untrueCard(body: string, s: Seen): string | null {
 // ---- one walk
 const TICK = 1 / 60;
 function walk(seed: number, actions: number): { wrong: string | null; unsure: boolean; said: number } {
-  const d = dice(seed), b = createBench(tryOut), log: string[] = [];
-  let live = createLive(circuitOf(b.game.board), { finer: 5, reuse: false }), offset = 0, held: Part | null = null, said = 0, off = false;
+  const d = dice(seed), log: string[] = [];
+  let b = createBench(tryOut), live = createLive(circuitOf(b.game.board), { finer: 5, reuse: false }), offset = 0, held: Part | null = null, said = 0, off = false;
   const up = new Map<string, number>(); // buttons with no finger on them that come up at this time
   let busy = false, pulses = 0; // busy: a chip is flipping so fast that two engines are never at the same point. pulses: how many there have been, since even slow ones drift apart
   const clock = () => offset + live.seconds, fresh = () => { offset = clock(); pulses = 0; live = createLive(circuitOf(b.game.board), { finer: 5, reuse: false }); };
@@ -138,6 +139,7 @@ function walk(seed: number, actions: number): { wrong: string | null; unsure: bo
     log.push(typeof action === 'string' ? action : JSON.stringify(action));
     // ---- do it, to both
     if (action === 'pause') b.paused = !b.paused;
+    else if (action === 'reload') { b = createBench(tryOut, JSON.parse(JSON.stringify(pack(b.game, 1)))); offset = pulses = 0; live = createLive(circuitOf(b.game.board), { finer: 5, reuse: false }); off = b.game.board.placed.some(p => p.part.kind === 'pack' && p.part.off); window = []; about = held = null; up.clear(); }
     else if (typeof action === 'string') b.speed = Number(action);
     else {
       b.send(action);
@@ -154,7 +156,8 @@ function walk(seed: number, actions: number): { wrong: string | null; unsure: bo
       if (words) said++;
       return untrue(words, s) ?? untrueCard(read(step.body, b.game), s);
     };
-    let wrong = typeof action === 'string' ? null : check([]);
+    let wrong = typeof action === 'string' && action !== 'reload' ? null : check([]);
+    for (const { part } of b.game.board.placed) if (Number.isNaN(b.now?.amps(part.id) ?? 0)) wrong = `the current through ${part.name} isn't a number`;
     // ---- let time pass, a frame at a time, and look again whenever the story has moved
     const { red, black } = b.game.leads, started = b.seconds;
     for (let frames = d.pick([0, 1, 5, 20, 60]); frames > 0 && !wrong; frames--) {
@@ -185,7 +188,7 @@ function walk(seed: number, actions: number): { wrong: string | null; unsure: bo
   }
   return { wrong: null, unsure: false, said };
 }
-function anyAction(d: Dice, b: ReturnType<typeof createBench>, held: Part | null): Action | 'pause' | '1' | '60' | '0.1' | '0.001' {
+function anyAction(d: Dice, b: ReturnType<typeof createBench>, held: Part | null): Action | 'pause' | 'reload' | '1' | '60' | '0.1' | '0.001' {
   const { board } = b.game, p = d.pick(board.placed), roll = d.next(), id = p.part.id;
   if (board.fuse === 'popped' && d.chance(0.4)) return { type: 'reset-fuse' };
   if (roll < 0.22) return { type: 'measure', post: d.pick([...POSTS, '-', '-', 'r1c1', 'r1c2', 'r2c2']) };
@@ -199,6 +202,7 @@ function anyAction(d: Dice, b: ReturnType<typeof createBench>, held: Part | null
   if (roll < 0.73) return { type: 'current', id: d.pick(board.placed.filter(q => q.part.kind === 'wire').map(q => q.part.id).concat(board.placed.every(q => q.part.kind !== 'wire') ? ['none'] : [])) };
   if (roll < 0.74) return { type: 'choose', index: d.pick([0, 0, 1, 2]) };
   if (roll < 0.75) return { type: 'again' };
+  if (roll < 0.77) return 'reload';
   if (roll < 0.8) return 'pause';
   if (roll < 0.86) return d.pick(['1', '1', '60', '0.1', '0.001'] as const);
   const part = held && d.chance(0.6) ? held : d.pick(tryOut.spares).make(), alike = board.placed.filter(q => q.part.kind === part.kind);

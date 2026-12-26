@@ -73,6 +73,11 @@ describe('what each part does', () => {
     const live = createLive([pack(6, '+', '-', { most: 2 }), { id: 'w', kind: 'resistance', legs: ['+', '-'], ohms: 0.001 }]); expect(live.now.amps('w')).toBeGreaterThan(2);
     expect(live.go(0.05)).toMatchObject([{ id: 'pack', what: 'blew' }]); expect(live.now.amps('w')).toBeCloseTo(0, 6); expect(live.failed).toBe(false);
   });
+  test('moving a dial changes nothing about a reading already taken, and every part can still be read, even from equal copies', () => {
+    const parts = (dial: number): LivePart[] => [pack(6), ohms('dial', '+', 'b', dial), npn('t', 'c', 'b', '-'), motor('m', '+', 'c'), cap('c', 'b', '-', 1e-6), { id: 'chip', kind: 'op-amp', legs: ['-', 'b', 'o', '-', '+', 'x', 'x', 'q'] }];
+    const live = createLive(parts(1000)); live.go(0.5); const was = live.now, before = was.amps('dial'); expect(before).toBeGreaterThan(0.004);
+    live.change(parts(2000)); live.go(0.1); expect(was.amps('dial')).toBeCloseTo(before, 6); expect(live.now.amps('dial')).toBeLessThan(before * 0.6); for (const { id, legs } of parts(1)) legs.forEach((_, i) => expect(live.now.amps(id, i)).not.toBeNaN()); expect(live.now.amps('t', 0)).toBeGreaterThan(0.01);
+  });
   test('a bulb or an LED that gets too much for that long blows, and stops', () => {
     const live = createLive([pack(12), ohms('bulb', '+', '-', 60, { most: 0.15 })]), all = live.go(0.05);
     expect(all).toMatchObject([{ id: 'bulb', what: 'blew' }]); expect(live.now.amps('bulb')).toBe(0);

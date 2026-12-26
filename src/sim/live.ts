@@ -460,8 +460,8 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
     const old = made;
     forget();
     if (!failed && parts.length === old.parts.length && parts.every((p, i) => onlyOhms(p, old.parts[i]!))) { // a sensor or a dial has moved, and nothing else has. This happens a lot, so it's quick
-      made.parts = parts;
-      for (const p of parts) made.byId.set(p.id, p);
+      const now = parts.map((p, i) => (p.kind === 'resistance' ? p : old.parts[i]!)); // the rest stay the very same objects, since that's how they're looked up
+      made = { ...old, parts: now, byId: new Map(now.map(p => [p.id, p])) }; // readings already taken keep the old one
       fix(); instant();
       return;
     }
