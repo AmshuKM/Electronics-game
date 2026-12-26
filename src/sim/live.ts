@@ -434,7 +434,11 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
       pace(h);
       if (age > 1) { const far = Math.min(3, h / before); for (let i = 0; i < made.n; i++) was[i] = x[i]! + far * (x[i]! - older[i]!); } else was.set(x); // starts from where the last two steps point
       look(was);
-      if (!solve(false)) { h /= 4; if (h < 1e-14) { failed = true; return 0; } continue; }
+      if (!solve(false)) {
+        if (h >= 4e-14) { h /= 4; continue; }
+        was.fill(0); look(was); // legs that nothing holds can send it round in circles, so once more from rest
+        if (!solve(false)) { failed = true; return 0; }
+      }
       settle();
       const err = wrong(h);
       if (err > 1.5 && h > 1e-9) { h *= Math.max(0.1, 0.8 * err ** (age < 2 ? -1 / 2 : -1 / 3)); if (tries > 4) age = 0; continue; }

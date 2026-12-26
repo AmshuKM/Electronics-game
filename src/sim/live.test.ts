@@ -238,3 +238,8 @@ describe('what someone watching sees as a part gives out', () => {
     live.go(0.5); for (const { a, b, read } of pens) expect(read(), a).toBeCloseTo(live.now.volts(a, b), 6); expect(through()).toBeCloseTo(live.now.amps('m'), 6); expect(through()).toBeGreaterThan(0.1);
   });
 });
+test('a transistor with nothing on two of its legs, right after its push was taken away, is worked out as well', () => {
+  const link = ohms('link', 'middle', 'b', 0.01), live = createLive([]); live.change([ohms('m', 'base', '-', 1e7)]); live.go(0.004); live.change([pack(6), ohms('charging', '+', 'top', 4700), joined('w5', 'top', 'far', true), link, ohms('m', 'far', 'middle', 1e7)]);
+  live.change([pack(6), ohms('470', 'base', 'middle', 470), npn('q', 'c', 'b', '-'), diode('d', 'x', '+'), link, joined('w9', 'y', 'c', true), joined('w10', 'x', 'y', true)]);
+  live.go(0.004); expect(live.failed).toBe(false); expect(live.now.amps('q')).toBeLessThan(1e-6); // it used to go round in circles, and the mat went quiet
+});
