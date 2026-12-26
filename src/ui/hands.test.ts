@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { play, start } from '../game/game';
+import { book } from '../gadgets/book';
 import { lamp } from '../gadgets/lamp';
+import { train } from '../gadgets/train';
 import { post } from '../mat/board';
 import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
 
@@ -54,4 +56,18 @@ test('asking for help or answering keeps the part in hand; changing the mat empt
 
 test('a part that is lifted off stays in the hand', () => {
   expect(handsAfter(emptyHands, { type: 'lift', id: 'bulb' }, play(g, { type: 'lift', id: 'bulb' })).holding!.id).toBe('bulb');
+});
+
+test('the trimmer stays chosen while it is turned and measured, and no other part does', () => {
+  const t = start(train), chosen = tapPart(t, emptyHands, 'trimmer').hands, set = { type: 'set', id: 'trimmer', ohms: 2000 } as const, measure = { type: 'measure', post: post(2, 4) } as const;
+  expect(chosen.selected).toBe('trimmer'); expect(tapPart(t, chosen, 'trimmer').hands.selected).toBeNull();
+  for (const action of [set, { ...set, held: true }, measure] as const) expect(handsAfter(chosen, action, play(t, action))).toEqual(chosen);
+  for (const action of [{ type: 'press', id: 'switch' }, { type: 'stuck' }] as const) expect(handsAfter(chosen, action, play(t, action)).selected).toBeNull();
+  expect(handsAfter({ ...emptyHands, selected: 'gauge' }, measure, play(t, measure)).selected).toBeNull();
+});
+
+test("a second pack on the book light's mat stays in hand, ready to swap", () => {
+  const packs = ['small', 'big'].map(id => book.spares.find(s => s.id === id)!.make()), on = play(start(book), { type: 'place', part: packs[0]!, a: post(1, 0), b: post(2, 0) });
+  const t = tapPost(on, pickUp(emptyHands, packs[1]!), post(0, 0)); expect(t.action).toBeNull(); expect(t.hands).toEqual(pickUp(emptyHands, packs[1]!)); expect(t.say).toBe('One set of batteries at a time. Tap the pack on the mat to swap them.');
+  expect(tapPart(on, t.hands, packs[0]!.id).action).toMatchObject({ type: 'swap', id: packs[0]!.id });
 });

@@ -1,7 +1,7 @@
 // The fairy lights: two strings side by side, one blown bulb that looks like the rest, and a story.
 import { showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { between, isBlown, post, settle, withSwitches, type Board, type Part, type Placed, type PostId } from '../mat/board';
-import { aboutSwitch, aboutTest, asFound, called, deadMat, fuseWords, lower, mending, onMat, PICK, sentence, spare, switchOn, switchWords, type Words } from './shared';
+import { aboutLeads, aboutSwitch, aboutTest, asFound, called, fuseWords, lifted, lower, mending, onMat, PICK, sentence, spare, switchOn, switchWords, unready, type Words } from './shared';
 
 const OHMS = 15, VOLTS = 1.5; // one fairy light
 const bulb = (n: number, row: number, col: number, broken = false): Placed =>
@@ -51,11 +51,6 @@ const oneStringWorks = (g: Game) => {
   const on = withSwitches(g.board, true), now = bulbs(on), push = settle(on).reading?.volts(SIX.a, SIX.b) ?? 0;
   const inPlace = (id: string) => { const { a, b } = START.find(p => p.part.id === id)!; return g.board.placed.some(p => p.part.id === id && between(p, a, b)); };
   return Math.abs(push) > 5 && [...TOP, ...BOTTOM].every(inPlace) && now.filter(glows).map(b => b.part.id).sort().join() === TOP.join();
-};
-/** Original parts that are off the mat, as long as everything else is where it was. */
-const lifted = (g: Game): Part[] => {
-  const off = START.filter(s => !onMat(g, s.part.id));
-  return asFound(g.board, START.filter(s => !off.includes(s))) ? off.map(s => s.part) : [];
 };
 /** How many of the third string's places are filled, by whichever parts. */
 const hung = (g: Game) => THIRD.filter(p => g.board.placed.some(q => q.part.kind === p.part.kind && between(q, p.a, p.b))).length;
@@ -115,6 +110,7 @@ export const lights: Gadget = {
   name: 'fairy lights',
   note: 'Half of these went dark last winter. I never did find the bad one.',
   meter: 'two leads',
+  amps: false,
   readouts: ['battery', 'current'],
   flips: true,
   labels: {},
@@ -139,9 +135,9 @@ export const lights: Gadget = {
   steps: [
     {
       id: 'try',
-      title: 'Half the string is dark',
-      body: 'Two strings of bulbs share one battery. Press the switch and see which ones light.',
-      hints: ["It's at the top left.", 'Tap Switch: off.'],
+      title: g => unready(g)?.title ?? 'Half the string is dark',
+      body: g => unready(g)?.body ?? 'Two strings of bulbs share one battery. Press the switch and see which ones light.',
+      hints: [g => unready(g)?.nudge ?? "It's at the top left.", g => unready(g)?.hint ?? 'Tap Switch: off.'],
       done: g => g.did.has('switched-on'),
     },
     {
@@ -257,7 +253,7 @@ export const lights: Gadget = {
 };
 
 function remark(g: Game, action: Action): string | null {
-  if (action.type === 'measure') return aboutReading(g);
+  if (action.type === 'measure') return aboutLeads(g, aboutBulb(g));
   if (action.type === 'test') {
     const { part } = action;
     if (!g.tested) return null;
@@ -290,21 +286,11 @@ function tooGreedy(g: Game): string | null {
   return null;
 }
 
-/** Only explains a reading when the explanation is certain to be true. Otherwise it just says the number. */
-function aboutReading(g: Game): string | null {
-  const { red, black } = g.leads;
-  if (!g.reading || !red) return null;
-  if (!black) return 'Red lead on. Now tap where the black lead goes.';
-  const dead = deadMat(g);
-  if (dead) return dead;
-  const now = g.reading.volts(red, black), volts = showVolts(now), found = asFound(g.board, START);
-  const withSwitchOn = settle(withSwitches(g.board, true)).reading?.volts(red, black) ?? 0;
-  if (volts === '0.0' && !switchOn(g) && (found || showVolts(withSwitchOn) !== '0.0')) return '0 V, but the switch is off. Turn it on and try again.';
-  const spanned = found && switchOn(g) ? g.board.placed.find(p => p.part.kind === 'bulb' && between(p, red, black)) : undefined;
-  const words = spanned && {
+const aboutBulb = (g: Game) => (volts: string, red: PostId, black: PostId): string | undefined => {
+  const spanned = asFound(g.board, START) && switchOn(g) ? g.board.placed.find(p => p.part.kind === 'bulb' && between(p, red, black)) : undefined;
+  return spanned && {
     '6.0': `6 V across ${lower(spanned.part.name)}. The whole push is here.`,
     '0.0': `0 V across ${lower(spanned.part.name)}. No current is flowing through it.`,
     '1.5': `1.5 V across ${lower(spanned.part.name)}. That's its share of the 6 V.`,
-  }[volts.replace('-', '')];
-  return (words ?? `${volts} V between those posts.`) + (volts.startsWith('-') ? ' The minus sign only means the leads are the other way round.' : '');
-}
+  }[volts];
+};

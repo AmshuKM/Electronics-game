@@ -1,0 +1,105 @@
+<!doctype html>
+<!-- A throwaway mockup, to look at and not to copy from: the stair light's mat on a phone. Run "npm run dev", then open /mockups/timer-mat.html at 360 by 740 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timer mat mockup</title>
+<link rel="stylesheet" href="/src/style.css">
+<style>
+  :root { --warmth: 0.12; }
+  #strip { position: fixed; left: 10px; right: 10px; top: 60px; height: 84px; display: grid; grid-template-columns: 1fr 44px 44px; gap: 5px; align-items: stretch; }
+  #paper { position: relative; overflow: hidden; border-radius: 8px 10px 7px 11px; background: #fffaf0; box-shadow: 0 3px 0 #0004; }
+  #paper svg { display: block; width: 100%; height: 100%; }
+  #strip button { border: 0; border-radius: 12px 10px 13px 11px; background: var(--paper); box-shadow: 0 3px 0 #0004; font: 17px/1 var(--letters); padding: 0; }
+  #strip button svg { width: 20px; height: 20px; fill: currentColor; }
+  .tag { position: absolute; transform: translate(-50%, -50%); }
+  .labels .leg { font: 700 11px/1 'Atkinson Hyperlegible', sans-serif; color: #f4ead6; }
+</style>
+</head>
+<body>
+<canvas id="mat"></canvas>
+<header id="top"><button class="chip">Room</button><button class="chip">Flip</button><button class="chip off" id="sound" style="margin-left:auto"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.6l4.9 4v-13l-4.9 4z" fill="currentColor"/><path class="waves" d="M15.5 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/></svg></button><button class="chip">Reset</button></header>
+<div id="strip"><div id="paper"></div><button aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M4 3h4v14H4zM12 3h4v14h-4z"/></svg></button><button aria-label="Speed">real<br>time</button></div>
+<section id="tags" class="labels"></section>
+<section id="shelf"><div id="tray"></div></section>
+<div id="dock"><section id="card"><h2>It climbs, then gives up</h2><p id="body">The chip puts the light out when leg 6 gets to 4 V. It got to 2.8 V, then hardly moved. What's holding it back?</p><button id="stuck">Stuck?</button></section></div>
+<script type="module">
+import '@fontsource/atkinson-hyperlegible/latin-400.css';
+import '@fontsource/atkinson-hyperlegible/latin-700.css';
+import '@fontsource/londrina-solid/latin-400.css';
+import * as T from 'three';
+import { aim, onScreen } from '/src/scene/camera.ts';
+import { fuseModel, matModel, modelFor, postModel, probeModel, REACH } from '/src/scene/models.ts';
+import { add, ball, brass, darkWire, paint, redWire, rod, softBox, steel, through, tube } from '/src/scene/paint.ts';
+
+const V = (x, y, z) => new T.Vector3(x, y, z), OFF = 0.36;
+const at = (r, c) => V((c - 2) * REACH, 0, (r - 1.5) * REACH + OFF), rail = (up, c) => V((c - 2) * REACH, 0, (up ? -2.5 : 2.5) * REACH + OFF);
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(26, 1, 0.5, 60), WIDE = 5.25, DEEP = 6.75;
+scene.add(matModel(WIDE, DEEP));
+for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) { const p = postModel(); p.position.copy(at(r, c)); scene.add(p); }
+for (const up of [true, false]) {
+  const z = rail(up, 0).z, bar = add(scene, rod(0.075, 0.075, 4.75), brass, 0, 0.12, z); bar.rotation.z = Math.PI / 2;
+  for (const x of [-2.38, 2.38]) add(scene, ball(0.12), brass, x, 0.12, z);
+  add(scene, softBox(4.9, 0.02, 0.3, 0.008), up ? paint('#c93826') : paint('#26363a'), 0, -0.015, z);
+}
+/** One of the game's own parts between two places. */
+function part(kind, a, b, more = {}) {
+  const from = a, to = b, m = modelFor({ id: 'x', name: 'x', kind, ...more }, { length: from.distanceTo(to), bow: more.bow ?? 0, snapped: false }, false);
+  m.group.position.lerpVectors(from, to, 0.5); m.group.rotation.y = -Math.atan2(to.z - from.z, to.x - from.x); scene.add(m.group); m.glow?.(more.glow ?? 0); return m;
+}
+const wire = (a, b, bow = 0) => part('wire', a, b, { bow });
+const charcoal = paint('#232b2e', { contrast: 0.03 }, 0.5), cream = paint('#f0dcb4', { contrast: 0.03 });
+
+// the chip: legs 1 to 4 along the front, 5 to 8 along the back, just as on a real one
+{ const g = new T.Group(); g.position.copy(at(1.5, 1.5)); scene.add(g); add(g, softBox(3.75, 0.34, 0.62, 0.06), charcoal, 0, 0.3, 0);
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) add(g, tube(through([(i - 1.5) * REACH, 0.13, s * REACH / 2], [(i - 1.5) * REACH, 0.27, s * 0.42], [(i - 1.5) * REACH, 0.28, s * 0.28]), 0.055, 10), steel);
+  const notch = add(g, rod(0.1, 0.1, 0.02, 20), paint('#0e1517'), -1.82, 0.475, 0); notch.scale.x = 0.8; add(g, rod(0.045, 0.045, 0.02, 14), cream, -1.72, 0.475, 0.2); }
+// a transistor: three legs in a line, the middle one is what switches it
+{ const g = new T.Group(), c = at(1, 4); g.position.copy(c); scene.add(g); const body = add(g, rod(0.21, 0.21, 0.4, 28), charcoal, 0, 0.4, 0); body.scale.z = 1; add(g, softBox(0.05, 0.36, 0.3, 0.01), cream, 0.2, 0.4, 0);
+  add(g, tube(through([0, 0.32, -0.12], [0, 0.28, -0.5], [0, 0.13, -REACH]), 0.035, 14), steel); add(g, tube(through([0, 0.32, 0.12], [0, 0.28, 0.5], [0, 0.13, REACH]), 0.035, 14), steel); add(g, rod(0.035, 0.035, 0.2), steel, 0, 0.2, 0); }
+// the capacitor: a can with its minus side marked
+{ const a = at(3, 2), b = rail(false, 2), g = new T.Group(); g.position.lerpVectors(a, b, 0.5); scene.add(g); add(g, rod(0.3, 0.3, 0.62, 36), paint('#2f6f9c', { contrast: 0.03 }, 0.35), 0, 0.42, 0); add(g, rod(0.29, 0.29, 0.02, 36), steel, 0, 0.74, 0); add(g, softBox(0.2, 0.6, 0.06, 0.01), cream, 0, 0.42, 0.28);
+  add(g, tube(through([0, 0.13, -REACH / 2], [0, 0.22, -0.4], [0, 0.16, -0.24]), 0.04, 10), steel); add(g, tube(through([0, 0.13, REACH / 2], [0, 0.22, 0.42], [0, 0.16, 0.24]), 0.04, 10), steel); }
+// a push button
+{ const g = new T.Group(); g.position.lerpVectors(at(3, 1), rail(false, 1), 0.5); scene.add(g); add(g, softBox(0.5, 0.18, 0.5, 0.05), cream, 0, 0.12, 0); add(g, rod(0.17, 0.17, 0.12, 28), paint('#d63f2b', { contrast: 0.03 }, 0.36), 0, 0.26, 0); for (const s of [-1, 1]) add(g, tube(through([0, 0.13, s * REACH / 2], [0, 0.16, s * 0.38], [0, 0.12, s * 0.24]), 0.04, 8), steel); }
+
+part('resistor', rail(true, 1), at(0, 1), { ohms: 100000 }); part('resistor', rail(true, 2), at(0, 2), { ohms: 10000 }); part('resistor', at(3, 3), at(3, 4), { ohms: 1000 }); part('bulb', rail(true, 4), at(0, 4), { ohms: 60, volts: 6, glow: 0.95 });
+wire(at(1, 0), rail(true, 0)); wire(at(2, 3), rail(true, 3), -0.35); wire(at(2, 0), rail(false, 0)); wire(at(1, 1), at(1, 2)); wire(at(0, 1), at(1, 1)); wire(at(1, 2), at(3, 2), 0.35); wire(at(0, 2), at(2, 1), 0.2); wire(at(2, 1), at(3, 1)); wire(at(2, 2), at(3, 3)); wire(at(3, 4), at(1, 4), -0.4); wire(at(2, 4), rail(false, 4), 0.45);
+
+// the battery box, with its own switch, in a band of its own along the top edge, and the fuse beside it
+{ const m = modelFor({ id: 'p', name: 'p', kind: 'pack', volts: 6 }, { length: REACH, bow: 0, snapped: false }, false), z = rail(true, 0).z - 0.78; m.group.position.set(-1.62, 0, z); m.group.rotation.y = Math.PI / 2; m.group.scale.setScalar(0.74); scene.add(m.group);
+  add(scene, softBox(0.3, 0.16, 0.2, 0.04), paint('#d63f2b', { contrast: 0.03 }, 0.36), -0.82, 0.12, z); add(scene, tube(through([-1.62, 0.12, z + 0.4], [-1.7, 0.1, z + 0.6], [-1.72, 0.12, z + 0.78]), 0.045), redWire); add(scene, tube(through([-2.05, 0.14, z - 0.25], [-2.5, 0.1, z + 0.2], [-2.52, 0.08, 1], [-2.38, 0.12, rail(false, 0).z]), 0.045, 50), darkWire);
+  const f = fuseModel(); f.group.position.set(0.25, 0, z); f.group.scale.setScalar(0.9); scene.add(f.group); }
+// the meter's leads: red on leg 6, black on the minus rail, both going up to the paper
+for (const [paintwork, to, end] of [[redWire, at(1, 2), V(1.3, 0.2, -3.5)], [darkWire, rail(false, 3), V(1.75, 0.2, -3.5)]]) { const p = probeModel(paintwork); p.group.position.copy(to).setY(0.2); p.group.scale.setScalar(0.62); scene.add(p.group); p.group.updateMatrixWorld(true); const t = p.tail.getWorldPosition(V(0, 0, 0)); add(scene, tube(through([t.x, t.y, t.z], [(t.x + end.x) / 2 + 0.5, 0.75, (t.z + end.z) / 2], [end.x, end.y, end.z]), 0.028, 50), paintwork); }
+
+const sky = new T.HemisphereLight('#cfe6ea', '#4a4036', 1.2), fill = new T.DirectionalLight('#bcd8e6', 0.7), work = new T.SpotLight('#fff1da', 190, 26, 0.55, 0.7, 2), lamp = new T.PointLight('#ffb768', 3, 0, 2);
+fill.position.set(4, 7, 6); work.position.set(-3, 10.5, 2.6); work.castShadow = true; work.shadow.mapSize.set(2048, 2048); work.shadow.bias = -0.0006; work.shadow.normalBias = 0.02; lamp.position.copy(rail(true, 4)).add(V(0, 0.75, 0.5)); scene.add(sky, fill, work, work.target, lamp);
+
+const renderer = new T.WebGLRenderer({ canvas: document.getElementById('mat'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.toneMapping = T.ACESFilmicToneMapping;
+
+// the paper: the real curve from the test simulation, a leaky 100 uF charged through 100,000 ohms
+const curve = [0.06,0.2,0.34,0.47,0.59,0.71,0.82,0.93,1.03,1.12,1.22,1.3,1.38,1.46,1.54,1.61,1.68,1.74,1.8,1.86,1.92,1.97,2.02,2.07,2.11,2.15,2.2,2.23,2.27,2.31,2.34,2.37,2.4,2.43,2.46,2.49,2.51,2.53,2.56,2.58,2.6,2.62,2.64,2.65,2.67,2.69,2.7,2.72,2.73,2.74,2.75,2.77,2.78,2.79,2.8,2.81,2.82,2.83,2.83,2.84,2.85];
+const X = i => 8 + i * 3.35, Y = v => 76 - v * 13, last = curve.length - 1;
+document.getElementById('paper').innerHTML = `<svg viewBox="0 0 246 84"><g stroke="#1d6a6826" stroke-width="1">${[0, 1, 2, 3, 4, 5].map(v => `<path d="M0 ${Y(v)}H246"/>`).join('')}${[0, 4, 8, 12].map(s => `<path d="M${X(s * 4)} 0V84"/>`).join('')}</g>
+<path d="M0 ${Y(4)}H246" stroke="#17302f" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="0.1 6"/><text x="8" y="${Y(4) - 4}" font-size="12" fill="#17302f" font-family="Atkinson Hyperlegible">4 V: the light goes out</text>
+<path d="M${curve.map((v, i) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('L')}" fill="none" stroke="#c93826" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(last)}" cy="${Y(curve[last])}" r="4.5" fill="#c93826"/>
+<text x="238" y="${Y(curve[last]) + 26}" font-size="23" text-anchor="end" fill="#17302f" font-family="Londrina Solid">2.8 V</text><text x="${X(16)}" y="82" font-size="11" text-anchor="middle" fill="#46605e" font-family="Atkinson Hyperlegible">4 s</text><text x="${X(32)}" y="82" font-size="11" text-anchor="middle" fill="#46605e" font-family="Atkinson Hyperlegible">8 s</text></svg>`;
+
+const tags = document.getElementById('tags'), mid = (a, b) => V(0, 0, 0).lerpVectors(a, b, 0.5);
+const pills = [['100,000', mid(rail(true, 1), at(0, 1)), -29, 0], ['10,000', mid(rail(true, 2), at(0, 2)), 37, 0], ['Bulb', mid(rail(true, 4), at(0, 4)), 2, -34], ['100 \u00b5F', mid(at(3, 2), rail(false, 2)), 42, 4], ['Button', mid(at(3, 1), rail(false, 1)), -39, 4], ['1000', mid(at(3, 3), at(3, 4)), -2, -17], ['Transistor', at(1, 4), -8, 25], ['Battery: on', V(-1.62, 0, rail(true, 0).z - 0.78), 26, -22]].map(([text, p, dx, dy]) => { const b = document.createElement('button'); b.className = 'pill tag'; b.textContent = text; if (/Battery|Button/.test(text)) b.style.background = 'var(--mustard)'; tags.append(b); return { b, p, dx, dy }; });
+const legs = []; for (let i = 0; i < 8; i++) { const s = document.createElement('span'); s.className = 'leg tag'; s.textContent = i + 1; tags.append(s); legs.push({ b: s, p: i < 4 ? at(2, i).add(V(0, 0.4, -0.33)) : at(1, 7 - i).add(V(0, 0.4, 0.36)), dx: 0, dy: 0 }); }
+document.getElementById('tray').innerHTML = [['100 \u00b5F', 'capacitor', '#2f6f9c'], ['470 \u00b5F', 'capacitor', '#2f6f9c'], ['100,000 \u03a9', 'resistor', '#e3c796'], ['Tired', 'pack', '#a08d5c'], ['Bulb', '', '#ffd98a']].map(([a, b, c]) => `<button class="tile"><svg viewBox="0 0 62 54"><rect x="${b === 'resistor' ? 10 : 20}" y="${b === 'resistor' ? 18 : 8}" width="${b === 'resistor' ? 42 : 22}" height="${b === 'resistor' ? 17 : 36}" rx="6" fill="${c}" stroke="#17302f" stroke-width="3"/></svg>${a}<br>${b}</button>`).join('');
+
+function draw() {
+  renderer.setSize(innerWidth, innerHeight, false); const dock = document.getElementById('dock').offsetHeight; document.documentElement.style.setProperty('--card', `${dock}px`); const shelf = document.getElementById('shelf').offsetHeight, top = 150, free = { x: 0, y: top, width: innerWidth, height: innerHeight - top - dock - shelf - 24 };
+  aim(camera, free, { at: V(0, 0, 0.0), yaw: 0, pitch: 1.08, halfWidth: WIDE / 2 + 0.3, halfHeight: (DEEP / 2 + 0.25) * Math.sin(1.08) + 0.12 }, 0.6); renderer.render(scene, camera);
+  for (const { b, p, dx, dy } of [...pills, ...legs]) { const s = onScreen(p.clone().setY(Math.max(p.y, 0.15)), camera); b.style.left = `${s.x + dx}px`; b.style.top = `${s.y + dy}px`; }
+  const a = onScreen(at(1, 1), camera), c = onScreen(at(1, 2), camera), d = onScreen(at(2, 1), camera); window.ready = { across: Math.round(c.x - a.x), down: Math.round(d.y - a.y), free: Math.round(free.height) };
+}
+addEventListener('resize', draw); await document.fonts.ready; draw(); draw();
+</script>
+</body>
+</html>

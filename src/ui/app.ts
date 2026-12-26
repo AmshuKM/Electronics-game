@@ -1,16 +1,19 @@
 // Joins the house, the game, the hands and what's on screen. Every tap and button comes through here.
 import { roomCard, suggested, THINGS, type ThingId } from '../gadgets/house';
 import { play, resume, start, stepOf, type Action, type Game } from '../game/game';
-import type { Part } from '../mat/board';
+import type { Part, Placed } from '../mat/board';
 import { emptySave, merge, pack, type Save } from '../save/record';
 import type { openStore } from '../save/store';
 import type { Rect } from '../scene/camera';
 import type { Spot } from '../scene/matView';
 import type { Stage } from '../scene/stage';
+import { createBars } from './bars';
+import { createGuide } from './guide';
 import { emptyHands, handsAfter, pickUp, tapPart, tapPost } from './hands';
 import { createPanel } from './panel';
 import type { createSound } from './sound';
 import { createTags, createThings } from './tags';
+import { createZoom } from './zoom';
 
 export interface App {
   click(x: number, y: number): void;
@@ -31,6 +34,8 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   let save: Save = stored === 'newer' ? emptySave : stored;
   let open: { id: ThingId; game: Game } | null = null; // what's on the mat, or null in the room
   let picked: ThingId | null = null, hands = emptyHands, said: string | null = null, warned = stored === 'newer', warning = warned ? NEWER : '', flipped = false;
+  let asked = 0; // which choice opened the building page
+  let knob: Placed | null = null; // the trimmer whose slider is open
   sound.on = save.sound;
 
   /** Stores the record, picking up anything another tab has done meanwhile. */
@@ -42,7 +47,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
       hands = emptyHands;
       said = STARTED_OVER;
     }
-    if (result === 'failed' && !warned) { warned = true; warning = WONT_SAVE; }
+    if (result === 'failed' && !warned) { warned = true; warning = store.load() === 'newer' ? NEWER : WONT_SAVE; }
   }
   /** Another tab may have moved things on since this one last looked. */
   function refresh() {
@@ -54,11 +59,14 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   const send = (action: Action) => {
     if (!open) return;
     const was = open.game;
-    if (action.type === 'choose' && stepOf(was).choices?.[action.index]?.leave) return leave();
+    const choice = action.type === 'choose' ? stepOf(was).choices?.[action.index] : undefined;
+    if (choice?.leave) return leave();
+    if (choice?.guide && action.type === 'choose') { asked = action.index; return guide.open(was.board); }
     if (action.type === 'reset-fuse' || action.type === 'undo') flipped = false; // both happen on the front
     const game = play(was, action);
     open = { ...open, game };
     hands = handsAfter(hands, action, game);
+    if (action.type === 'set' && action.held) return showCircuit(game); // nothing is saved, and the card stays as it was, until they let go
     said = null;
     warning = '';
     if (game.board !== was.board || game.aside !== was.aside || game.stepId !== was.stepId || game.did.size !== was.did.size) keepGadget(open.id, game);
@@ -92,8 +100,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   };
 
   function enter(id: ThingId) {
-    const gadget = THINGS.find(t => t.id === id)?.gadget;
-    if (!gadget) return;
+    const { gadget } = THINGS.find(t => t.id === id)!;
     refresh();
     const was = save.gadgets[id];
     open = { id, game: was ? resume(gadget, was) : start(gadget) };
@@ -107,6 +114,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   }
   function move(to: 'room' | 'mat', by?: ThingId) {
     flipped = false;
+    zooming.reset();
     hands = emptyHands; // an original part that was in hand is also in the tray, so nothing is lost
     said = null;
     warning = '';
@@ -141,6 +149,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
   }
   function flip() {
     flipped = !flipped;
+    zooming.reset();
     show();
   }
   function setSound(on: boolean) {
@@ -149,16 +158,30 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
     show();
   }
 
-  const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle, flip }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
+  const panel = createPanel({ send, hold, test, leave, setSound, startOver, open: enter, toggle, flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send), things = createThings(stage, pick);
+  const guide = createGuide(() => panel.focusChoice(asked)), bars = createBars(tell), zooming = createZoom({
+    box: () => (!open || stage.moving ? null : flipped ? panel.back() : stage.mat.box()),
+    free: panel.free,
+    show(zoom) { stage.mat.zoom(zoom); panel.showZoom(zoom); },
+  });
   const isOn = (id: ThingId) => !!save.gadgets[id]?.on;
+  /** The mat, its labels, and the trimmer's slider if that's open. */
+  function showCircuit(game: Game) {
+    stage.mat.show(game);
+    const was = knob;
+    knob = game.board.placed.find(p => p.part.id === hands.selected && p.part.kind === 'trimmer') ?? null;
+    const left = panel.showTurning(game, knob);
+    tags.show(game, hands);
+    if (left && was) tags.focus(was, hands);
+  }
   function show() {
     if (open) {
-      stage.mat.show(open.game);
       panel.showMat(open.game, hands, [said ?? open.game.say, warning].filter(Boolean).join(' '), flipped);
-      tags.show(open.game, hands);
+      showCircuit(open.game);
     } else panel.showRoom(roomCard(save, picked), warning);
+    bars.show(open?.game ?? null);
     const next = suggested(save), ids = THINGS.map(t => t.id);
-    stage.room.show({ on: ids.filter(isOn), next });
+    stage.room.show({ on: ids.filter(isOn), next, ...(save.gadgets.book?.fixed && { made: true as const }) });
     things.show(save, next, picked);
     panel.showSound(sound.on);
     const warmth = open ? open.game.gadget.warmth(open.game) : Math.min(1, +isOn('lamp') + +isOn('lights') * 0.3);
@@ -174,7 +197,7 @@ export function createApp(stage: Stage, sound: ReturnType<typeof createSound>, s
       if (id) pick(id);
     },
     over: (x, y) => !stage.moving && !flipped && !!(open ? stage.mat.pick(x, y) : stage.room.pick(x, y)),
-    escape: () => { if (open) hold(null); },
+    escape: () => { if (guide.isOpen) guide.close(); else if (open) hold(null); },
     free: panel.free,
   };
 }

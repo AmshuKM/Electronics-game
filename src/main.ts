@@ -2,6 +2,7 @@ import '@fontsource/atkinson-hyperlegible/latin-400.css';
 import '@fontsource/atkinson-hyperlegible/latin-700.css';
 import '@fontsource/londrina-solid/latin-400.css';
 import './style.css';
+import './ui/guide.css';
 import { openStore } from './save/store';
 import { createStage, type Stage } from './scene/stage';
 import { createApp } from './ui/app';

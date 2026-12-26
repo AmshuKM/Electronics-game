@@ -89,8 +89,8 @@ test('swapping while lit is allowed, with a nudge', () => {
 });
 
 test('hints go nudge, then answer, and start again on a new step', () => {
-  let g = play(start(lamp), { type: 'stuck' }); expect(g.say).toBe(lamp.steps[0]!.hints[0]);
-  g = run(g, { type: 'stuck' }, { type: 'stuck' }); expect(g.say).toBe(lamp.steps[0]!.hints[1]);
+  let g = play(start(lamp), { type: 'stuck' }); expect(g.say).toBe('The switch is the red rocker at the top.');
+  g = run(g, { type: 'stuck' }, { type: 'stuck' }); expect(g.say).toBe('Tap the label that says Switch: off.');
   expect(play(g, press).hint).toBe(0);
 });
 

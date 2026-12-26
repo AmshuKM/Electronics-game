@@ -1,5 +1,5 @@
 // What a tap means, given what's in hand. Labels and the 3D mat both go through here.
-import type { Action, Game } from '../game/game';
+import { ONE_PACK, tooMany, type Action, type Game } from '../game/game';
 import { canPlace, type Part, type PostId } from '../mat/board';
 
 export interface Hands { holding: Part | null; first: PostId | null; selected: string | null }
@@ -14,6 +14,7 @@ const act = (action: Action): Tap => ({ hands: emptyHands, action, say: null });
 export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
   const { holding, first } = hands;
   if (!holding) return act({ type: 'measure', post: at });
+  if (tooMany(game, holding)) return only({ ...hands, first: null }, ONE_PACK);
   if (first === null) return only({ ...hands, first: at });
   switch (canPlace(game.board, holding, first, at)) {
     case 'ok': return act({ type: 'place', part: holding, a: first, b: at });
@@ -43,6 +44,7 @@ export function handsAfter(hands: Hands, action: Action, game: Game): Hands {
     const lifted = game.before?.board.placed.find(p => p.part.id === action.id)?.part;
     return lifted ? pickUp(hands, lifted) : emptyHands;
   }
+  const turning = ['set', 'measure'].includes(action.type) && game.board.placed.some(p => p.part.id === hands.selected && p.part.kind === 'trimmer'); // its slider stays open, so the leads can go on meanwhile
   const backOnMat = game.board.placed.some(p => p.part.id === hands.holding?.id);
-  return EMPTIES.includes(action.type) || backOnMat ? emptyHands : { ...hands, selected: null };
+  return EMPTIES.includes(action.type) || backOnMat ? emptyHands : { ...hands, selected: turning ? hands.selected : null };
 }

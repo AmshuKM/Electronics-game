@@ -17,6 +17,7 @@
       <div><dt>current</dt><dd id="amps"></dd></div>
       <div><dt>bulb<span class="long"> power</span></dt><dd id="watts"></dd></div>
     </dl>
+    <ul id="bars" data-in="mat" aria-label="How the design measures up"></ul>
     <button type="button" class="chip" id="flip" data-in="mat">Flip</button>
     <button type="button" class="chip" id="sound">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6l4.9 4v-13l-4.9 4z" fill="currentColor"/><path class="waves" d="M15.5 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="muted" d="M16 9.5l5 5m0-5l-5 5"/></svg>
@@ -28,9 +29,11 @@
   </header>
   <main>
     <p id="announce" class="unseen" role="status" aria-live="polite"></p>
+    <p id="told" class="unseen" role="status" aria-live="polite"></p>
     <section id="back-of-mat" aria-label="The back of the mat" hidden></section>
     <section id="things" class="labels" data-in="room" aria-label="The living room"></section>
     <section id="tags" class="labels" data-in="mat" aria-label="The mat"></section>
+    <div id="zoom" data-in="mat"><button type="button" class="chip" id="full" hidden>Full view</button><button type="button" class="chip" id="zoom-out" aria-label="Zoom out" hidden>&minus;</button><button type="button" class="chip" id="zoom-in" aria-label="Zoom in">+</button></div>
     <div id="dock">
       <section id="card" aria-labelledby="title">
         <h2 id="title" tabindex="-1"></h2>
@@ -44,9 +47,16 @@
     </div>
     <section id="shelf" data-in="mat" aria-label="Spare parts">
       <p id="holding" hidden><span id="held"></span><button type="button" id="test">Test it</button><button type="button" id="put-back">Put in the tray</button></p>
+      <div id="turning" role="group" aria-label="Trimmer" hidden>
+        <p id="turned"></p>
+        <button type="button" id="lift-trimmer">Lift off</button>
+        <button type="button" id="done">Done</button>
+        <input type="range" id="slide" min="0" max="5000" step="100" aria-label="Turn the trimmer">
+      </div>
       <div id="tray"></div>
     </section>
   </main>
+  <section id="guide" aria-labelledby="guide-title" hidden></section>
   <dialog id="start-over" aria-labelledby="start-over-title">
     <h2 id="start-over-title">Start the whole house again?</h2>
     <p>Every repair and half-finished mat will be cleared from this browser.</p>
@@ -56,7 +66,7 @@
     <h2 id="about-title">About and privacy</h2>
     <p>The living house is a game about electronics. You learn by opening up broken gadgets, measuring, and mending them.</p>
     <p>Your progress stays in this browser. Nothing about you or what you do here is sent anywhere, and nothing is tracked.</p>
-    <p>The bulbs and batteries here are a little simpler than real ones. Real bulbs change as they warm up, and real batteries fade as they empty.</p>
+    <p>The bulbs and batteries here are a little simpler than real ones. Real bulbs change as they warm up, and real batteries fade as they empty. Real motors take more current while they start.</p>
     <div class="answers"><button type="button" class="choice">Close</button></div>
   </dialog>
   <script type="module" src="/src/main.ts"></script>
