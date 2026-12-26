@@ -19,8 +19,8 @@ test("it agrees with room 1's simulator on thousands of circuits of room 1's par
     if (most > 2) continue; // the fuse would have popped
     compared++;
     const now = live.now, slack = 1 + most * 4; // a wire here has no resistance at all, and there it has a hundredth of an ohm
-    for (const a of posts) for (const b of posts) expect(Math.abs(now.volts(a, b) - old.volts(a, b)), `circuit ${n}, ${a} ${b}: ${now.volts(a, b)} for ${old.volts(a, b)} ${JSON.stringify(parts)}`).toBeLessThan(0.05 * slack);
-    for (const p of parts) expect(Math.abs(now.amps(p.id) - old.amps(p.id)), `circuit ${n}, ${p.id}: ${now.amps(p.id)} for ${old.amps(p.id)} ${JSON.stringify(parts)}`).toBeLessThan(0.001 + 0.01 * most);
+    const wrong = [...posts.flatMap(a => posts.filter(b => Math.abs(now.volts(a, b) - old.volts(a, b)) > 0.05 * slack).map(b => `${a} ${b}: ${now.volts(a, b)} V for ${old.volts(a, b)}`)), ...parts.filter(p => Math.abs(now.amps(p.id) - old.amps(p.id)) > 0.001 + 0.01 * most).map(p => `${p.id}: ${now.amps(p.id)} A for ${old.amps(p.id)}`)];
+    if (wrong.length) expect.fail(`circuit ${n}: ${wrong.join(', ')} ${JSON.stringify(parts)}`);
   }
   expect(compared).toBeGreaterThan(1500);
 });

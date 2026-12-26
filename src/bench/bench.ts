@@ -65,6 +65,7 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     const was = game;
     game = play({ ...game, reading: now() }, action); // the story sees things as they are at this moment
     if (game.leads.red !== was.leads.red || game.leads.black !== was.leads.black) newLine();
+    else if (game.board !== was.board) { shifts = []; heading = 0; } // an average of how it was before says nothing about how it is
     live.watch(gadget.watch?.(game) ?? []);
     return game;
   }

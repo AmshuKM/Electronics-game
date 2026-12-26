@@ -62,8 +62,8 @@ export interface Gadget {
   watch?(g: Game): Line[];
   /** Whether the story wants to be told of this, besides crossed lines and parts that give out. */
   hears?(h: Happening): boolean;
-  /** The level that a chip is waiting for on the paper, once the learner has met it. */
-  dotted?(g: Game): { volts: number; says: string } | null;
+  /** The levels that a chip is waiting for on the paper, once the learner has met them. */
+  dotted?(g: Game): { volts: number; says: string }[];
   /** What the card needs to find out on an imagined copy, by name. One called "mended" says whether it is. Eight at most. */
   trials?(g: Game): Record<string, Trial>;
   /** What the meter says of a part that's off the mat. */

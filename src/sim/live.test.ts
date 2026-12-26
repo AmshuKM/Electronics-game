@@ -178,6 +178,14 @@ describe('changing parts', () => {
     const live = createLive([pack(6), ohms('a', '+', 'x', 100), ohms('b', 'x', '-', 100)]); expect(live.now.volts('x')).toBeCloseTo(3, 2); expect(live.seconds).toBe(0);
     live.change([pack(6), ohms('a', '+', 'x', 100), ohms('b', 'x', '-', 300)]); expect(live.now.volts('x')).toBeCloseTo(4.5, 2); expect(live.seconds).toBe(0);
   });
+  test('a transistor put on a running mat reads as it will settle, before any time has passed', () => {
+    const parts = (q: boolean) => [pack(6), ohms('load', '+', 'c', 60), ohms('base', '+', 'b', 1000), ...(q ? [npn('q', 'c', 'b', '-')] : [])], live = createLive(parts(false)); live.go(0.01);
+    live.change(parts(true)); expect(live.now.amps('load')).toBeGreaterThan(0.09); expect(live.seconds).toBeCloseTo(0.01, 9); live.go(0.01); expect(live.now.amps('load')).toBeGreaterThan(0.09);
+  });
+  test("a chip's supply fades at the right speed once it's cut off", () => {
+    const parts = (on: boolean) => [pack(6), joined('w', '+', 'v', on), timer('u', ['-', 'v', 'out', 'v', 'hold', '-', 'n', 'v'])], at = (finer: number) => { const live = createLive(parts(true), { finer }); live.go(0.1); live.change(parts(false)); return [0.0005, 0.0015].map(t => { live.go(t); return live.now.volts('v'); }); };
+    const [rough, fine] = [at(1), at(30)]; rough.forEach((v, i) => expect(Math.abs(v - fine[i]!), `${rough} for ${fine}`).toBeLessThan(0.05));
+  });
   test('a reading taken earlier does not move', () => {
     const live = createLive(filling()); live.go(1); const then = live.now, was = then.volts('y'); live.go(3); expect(then.volts('y')).toBe(was); expect(live.now.volts('y')).toBeGreaterThan(was + 1);
   });

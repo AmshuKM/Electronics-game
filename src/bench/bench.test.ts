@@ -107,6 +107,7 @@ describe('the meter', () => {
     leads(b, LEG3, '-'); run(b, 1.5); const { text, average } = b.meter(); expect(average).toBe(true); expect(Math.abs(Number(text) - 4.4 * 0.363)).toBeLessThan(0.15);
     b.speed = 0.001; run(b, 1); expect(b.meter().average).toBe(false); // slow enough to follow now
   });
+  test('an average never outlives the pulses it came from', () => { const b = createBench(rig(handMixer)); leads(b, LEG3, '-'); run(b, 1); expect(b.meter().average).toBe(true); b.send({ type: 'press', id: 'pack' }); expect(b.meter()).toMatchObject({ text: '0.0', average: false }); });
   test('it reads the current in a wire, as it is now', () => { const b = createBench(rig(stairLight)); run(b, 0.2); const w = stairLight.find(p => p.part.kind === 'wire' && p.b === '-' && p.a === post(2, 4))!.part.id; b.send({ type: 'current', id: w }); run(b, 0.5); expect(b.meter()).toMatchObject({ text: '0', unit: 'mA' }); b.tap('button'); run(b, 1); expect(Number(b.meter().text)).toBeGreaterThan(95); });
   test('with no path between the leads it reads nothing, whatever the simulator thinks', () => { const b = createBench(rig([...stairLight])); leads(b, post(0, 3), post(3, 0)); run(b, 0.3); expect(b.meter()).toMatchObject({ text: '0.0', unit: 'V' }); });
 });

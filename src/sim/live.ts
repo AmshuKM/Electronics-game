@@ -50,7 +50,7 @@ const CAP_OHMS = 0.05, CHIP_FARADS = 1e-7, CHIP_OHMS = 1, GATE_FARADS = 1e-9;
 const WAKES = 2, SLEEPS = 1.5, WAIT = 0.1, RESET = 1; // the timer's supply volts, seconds, and leg 4's volts
 const THIRD = 1e5, HIGH_OHMS = 200, LOW_OHMS = 25, EMPTY_OHMS = 15, PULL_OHMS = 60, OP_OHMS = 100, OP_GAIN = 1e5, OP_LAG = OP_GAIN / (2 * Math.PI * 1e6), OP_SHY = 0.02;
 const TAKES = { timer: 35000, comparator: 12000, 'op-amp': 45000 }, BLINK = 2e-6; // ohms across the battery, and a chip's shortest rest between flips
-const FIRST = 1e-6, NEAR = 3e-3, TOL_VOLTS = 5e-4, TOL_AMPS = 1e-4, TOL_SPEED = 0.1; // the first step after a jump, how close to land on a chip's line, and the error allowed in a step
+const FIRST = 1e-6, NEAR = 3e-3, TOL_VOLTS = 5e-4, TOL_CHIP = 0.02, TOL_AMPS = 1e-4, TOL_SPEED = 0.1; // the first step after a jump, how close to land on a chip's line, and the error allowed in a step
 
 // Pulses that repeat: how long, or how many, between looks at how things are drifting, and the longest it goes without looking again. Then the slowest pulse worth it, and how far each kind of thing may drift meanwhile
 const LOOK = 0.01, FEW = 8, MANY = 200, AGAIN = 0.5, SLOWEST = 0.02, SLIDE_VOLTS = 0.02, SLIDE_AMPS = 1e-3, SLIDE_SPEED = 0.5, SWINGS = 25; // and how many times that it swings within a pulse, if each pulse sets it afresh
@@ -199,7 +199,8 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
   function solve(still: boolean): boolean {
     based.set(fixed);
     for (const { a, b, farads, ohms, leak, k, fresh, part } of made.caps) {
-      if (still) { if (!ohms && fresh) join(based, a, b, 1 / CAP_OHMS); else if (ohms && !fresh) { join(based, a, b, 1 / ohms); push(based, a, b, -y[k]! / ohms); } }
+      // at the very start transistors are still off. Later on, one that's put in has settled before anyone could look
+      if (still) { if (!ohms && !steps) join(based, a, b, 1 / CAP_OHMS); else if (ohms && !fresh) { join(based, a, b, 1 / ohms); push(based, a, b, -y[k]! / ohms); } }
       else { const g = farads * (part ? c0 : one), i = farads * (part ? rest(k) : -one * y[k]!), under = 1 + g * ohms; join(based, a, b, g / under); push(based, a, b, i / under); }
       if (leak) join(based, a, b, leak);
     }
@@ -265,7 +266,7 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
   function wrong(h: number): number {
     if (!age) return 0;
     let worst = 0;
-    for (const { k, part } of made.caps) if (part) worst = Math.max(worst, off(k, h) / TOL_VOLTS);
+    for (const { k, part, ohms } of made.caps) if (part) worst = Math.max(worst, off(k, h) / TOL_VOLTS); else if (ohms) worst = Math.max(worst, ((h * h) / (h + before)) * Math.abs((next[k]! - y[k]!) / h - (y[k]! - y1[k]!) / before) / TOL_CHIP);
     for (const { k } of made.coils) worst = Math.max(worst, off(k, h) / TOL_AMPS, off(k + 1, h) / TOL_SPEED);
     return worst * finer;
   }
