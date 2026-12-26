@@ -44,6 +44,7 @@ export const handMixer: Gadget = {
   note: 'It has a dial. The dial does nothing. There is batter on the ceiling.',
   speeds: [0.001],
   fine: true,
+  walks: true,
   labels: { [A]: 'A', [B]: 'B' },
   start: found.handMixer,
   spares: [

@@ -51,6 +51,7 @@ export const fridgeAlarm: Gadget = {
   name: 'fridge alarm',
   note: "It's supposed to beep if someone leaves the door open. It doesn't beep. It gibbers.",
   fine: true,
+  walks: true,
   air: wobble,
   slider: { least: 0, most: 20, step: 0.2 },
   labels: { [A]: 'A', [B]: 'B' },

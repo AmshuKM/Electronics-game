@@ -83,6 +83,8 @@ export interface Gadget {
   air?(seconds: number): number;
   /** Where its sensor's slider begins and ends, if that isn't as far as a sensor can go. */
   slider?: { least: number; most: number; step: number };
+  /** Anyone who's lost can be walked through it. */
+  walks?: true;
   /** What the learner has found out so far, as it's written in the notebook. */
   notebook?(g: Game): string[];
   /** Circuits worth another look, by name. */
@@ -187,7 +189,7 @@ export const stepOf = (g: Game): Step =>
 /** What stands beside "Stuck?": an offer to be walked through the rest, or a way out of that again. Nothing, if it's neither the time nor the place. */
 export function helpFor(g: Game): { walk: boolean; says: string } {
   const { steps } = g.gadget, step = stepOf(g), i = steps.indexOf(step), walked = g.did.has(WALKED), before = i >= 0 && i < steps.findIndex(s => s.id === 'works');
-  return walked ? { walk: false, says: before ? "I'll take it from here" : '' } : { walk: true, says: before && step.open && g.hint >= step.hints.length ? 'Walk me through the rest' : '' };
+  return walked ? { walk: false, says: before ? "I'll take it from here" : '' } : { walk: true, says: before && g.gadget.walks && g.hint >= step.hints.length ? 'Walk me through the rest' : '' };
 }
 
 export function play(game: Game, action: Action): Game {

@@ -64,6 +64,7 @@ export const deskFan: Gadget = {
   note: "It works once. I switch it off, and it won't stay off. I've put three new transistors in it.",
   speeds: [0.001],
   fine: true,
+  walks: true,
   labels: { [A]: 'A', [B]: 'B' },
   start: START,
   spares: [

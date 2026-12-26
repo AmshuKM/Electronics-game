@@ -23,9 +23,9 @@ export function honest(value: number, places: number, least: number, most = Infi
 
 /** "A", "the plus rail", or "row 2, column 3". */
 export const spot = (g: Game, p: PostId): string => { const [row, col] = rowCol(p); return isRail(p) ? `the ${p === PLUS ? 'plus' : 'minus'} rail` : g.gadget.labels[p] ?? `row ${row + 1}, column ${col + 1}`; };
-const ends = (g: Game, { a, b, part }: Placed) => (part.kind === 'transistor' ? `${spot(g, a)} for its middle leg, then ${spot(g, b)}` : part.kind === 'chip' ? `${spot(g, a)} for its leg 1` : `${spot(g, a)}, then ${spot(g, b)}`);
+export const ends = (g: Game, { a, b, part }: Placed) => (part.kind === 'transistor' ? `${spot(g, a)} for its middle leg, then ${spot(g, b)}` : part.kind === 'chip' ? `${spot(g, a)} for its leg 1` : `${spot(g, a)}, then ${spot(g, b)}`);
 const ROWS_COUNT = ' Rows count down from the top.';
-const counted = (words: string) => (/row \d/.test(words) ? words + ROWS_COUNT : words);
+export const counted = (words: string) => (/row \d/.test(words) ? words + ROWS_COUNT : words);
 /** Whether the red lead is on one of these and the black on the other, going by wires. */
 export function on(g: Game, red: PostId, black: PostId): boolean {
   const same = wired(g.board), { leads } = g;
@@ -33,10 +33,10 @@ export function on(g: Game, red: PostId, black: PostId): boolean {
 }
 
 /** Whether a part sits where one of its kind was at the start, either way round. */
-const isHome = (p: Placed, s: Placed): boolean => p.part.kind === s.part.kind && (p.part.kind === 'transistor' ? p.a === s.a && (p.b === s.b || legsOf(p)[2] === s.b) : between(p, s.a, s.b));
-const isTurned = (p: Placed, s: Placed): boolean => (p.part.kind === 'transistor' ? p.b !== s.b : (p.part.kind === 'led' || p.part.kind === 'diode' || hasPlus(p.part)) && p.a !== s.a);
+export const isHome = (p: Placed, s: Placed): boolean => p.part.kind === s.part.kind && (p.part.kind === 'transistor' ? p.a === s.a && (p.b === s.b || legsOf(p)[2] === s.b) : between(p, s.a, s.b));
+export const isTurned = (p: Placed, s: Placed): boolean => (p.part.kind === 'transistor' ? p.b !== s.b : (p.part.kind === 'led' || p.part.kind === 'diode' || hasPlus(p.part)) && p.a !== s.a);
 /** Its ohms, farads or volts, wherever it's turned to. Two parts of a kind with the same are as good as each other, whatever they're called. */
-const sizeOf = (part: Part): number => (part.kind === 'trimmer' ? part.most ?? 0 : 'ohms' in part ? part.ohms : part.kind === 'capacitor' ? part.farads : part.kind === 'pack' ? part.volts : 0);
+export const sizeOf = (part: Part): number => (part.kind === 'trimmer' ? part.most ?? 0 : 'ohms' in part ? part.ohms : part.kind === 'capacitor' ? part.farads : part.kind === 'pack' ? part.volts : 0);
 const at = (g: Game, s: Placed) => g.board.placed.find(p => isHome(p, s));
 const first = (g: Game, id: string) => g.gadget.start.find(s => s.part.id === id)!;
 

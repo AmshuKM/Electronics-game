@@ -53,6 +53,7 @@ export const kitchenScale: Gadget = {
   name: 'kitchen scale',
   note: 'A bag of flour and a feather weigh the same.',
   fine: true,
+  walks: true,
   labels: { [A]: 'A', [B]: 'B', [C]: 'C' },
   start: found.kitchenScale,
   spares: [
