@@ -16,6 +16,10 @@ const what = (all: Happening[], id: string) => all.filter(h => h.id === id).map(
 const until = (live: Live, seconds: number, is: () => boolean) => { let when: number | null = null; live.go(seconds, () => { if (when === null && is()) when = live.seconds; }); return when as number | null; };
 
 describe('sums known in advance', () => {
+  test('a chip notices at once when a sensor has changed, however long nothing had happened before', () => {
+    const parts = (sensor: number) => [pack(6), ohms('top', '+', 'x', 1e4), ohms('sensor', 'x', '-', sensor), cap('c', '+', 'y', 1e-6), ohms('r', 'y', '-', 1e5), timer('t', ['-', 'x', 'out', '+', 'ctl', 'x', 'dis', '+'])];
+    const live = createLive(parts(1e5)); live.go(60); live.change(parts(100)); const from = live.seconds; expect(live.go(2).find(h => h.what === 'high')!.at - from).toBeLessThan(0.02);
+  });
   test('a capacitor fills on its curve, and empties on it', () => {
     const live = createLive([pack(6), joined('switch', '+', 'x', true), ohms('r', 'x', 'y', 1e4), cap('c', 'y', '-', 220e-6)]);
     for (const at of [1.1, 2.2, 4.4, 8.8]) { live.go(at - live.seconds); expect(live.now.volts('y')).toBeCloseTo(6 * (1 - Math.exp(-at / 2.2)), 2); expect(Math.abs(live.now.volts('y') - 6 * (1 - Math.exp(-at / 2.2)))).toBeLessThan(0.005); }

@@ -28,3 +28,7 @@ test('a bigger resistor only takes longer with a good capacitor, and what is sai
   expect(gets(good)).toBeGreaterThan(3.9); expect(gets(found.stairLight)).toBeLessThan(3); // on the mat as it's found, a bigger one leaves it further short
   const blame = stairLight.steps.find(s => s.id === 'blame')!; expect(blame.choices!.find(c => c.label === 'The resistor is too big')!.reply).toMatch(/^Not the resistor\. With a good capacitor, a bigger one only takes longer\.$/);
 });
+test('a press after the button was held until the capacitor was full does start it over, so nothing is said of the last one', () => {
+  const g = open(stairLight).swap('capacitor', 'c100').wait(); g.do({ type: 'hold', id: 'button', down: true }); g.bench.speed = 60; g.wait(0.3); g.bench.speed = 1; expect(g.amps('bulb')).toBeGreaterThan(0.09); g.do({ type: 'hold', id: 'button', down: false }, { type: 'hold', id: 'button', down: true }); expect(g.say).not.toMatch(/doesn't start it over/);
+  const h = open(stairLight).swap('capacitor', 'c100').wait().tap('button').wait(3).do({ type: 'hold', id: 'button', down: true }); expect(h.say).toMatch(/doesn't start it over/);
+});

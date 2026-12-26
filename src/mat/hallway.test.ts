@@ -96,7 +96,7 @@ describe('porch light', () => {
     return { spells, nights: 2000 / ((charge / 3.6) / 2) };
   }
   for (const [name, change, at, minutes, nights] of [
-    ['33,000 ohms with the sensor', { top: { ohms: 33_000 } }, 44, 4.6, 182], ['47,000', {}, 26, 4.6, 206], ['68,000', { top: { ohms: 68_000 } }, 15, 4.6, 227],
+    ['33,000 ohms with the sensor', { top: { ohms: 33_000 } }, 44, 4.6, 182], ['47,000', {}, 26, 4.6, 206], ['68,000', { top: { ohms: 68_000 } }, 16, 4.6, 227],
     ['560,000 and 470 \u00b5F', { timing: { ohms: 560_000 }, capacitor: { farads: 470e-6 } }, 27, 4.5, 206], ['2,700,000 and 100 \u00b5F', { timing: { ohms: 2_700_000 }, capacitor: { farads: 100e-6 } }, 27, 4.6, 205],
     ['a 4.5 V pack and 68 ohms', { pack: { volts: 4.5 }, 'for-led': { ohms: 68 } }, 17, 4.6, 259], ['10,000 fails: too early', { top: { ohms: 10_000 } }, 240, 4.6, 99],
     ['100,000 fails: too late', { top: { ohms: 100_000 } }, 9, 4.6, 245], ['10,000 holding up the first transistor fails', { 'pull-up': { ohms: 10_000 } }, 22, 4.6, 125],

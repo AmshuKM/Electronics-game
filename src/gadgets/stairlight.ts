@@ -1,6 +1,6 @@
 // The stair light: a timer chip that waits for a push its leaking capacitor never reaches.
 import { isFixed, type Gadget, type Game } from '../game/game';
-import { MINUS, post, type Part } from '../mat/board';
+import { MINUS, PLUS, post, type Part } from '../mat/board';
 import { found } from '../mat/circuits';
 import { blocked, changed, early, ending, fitting, guess, on, or, railed, saw, seeing, story, testing, untouched, usual } from './hall';
 import { LIT, stairJob } from './jobs';
@@ -73,8 +73,8 @@ export const stairLight: Gadget = {
     ending('The stair light works again', "A resistor, a capacitor, and a chip that waits for a line to be crossed: that's a timer. The chip was fine. It was waiting for something that never came."),
   ],
   early: early(g => seeing(g, OLD, 'capacitor')),
-  remark(g, action) { // the light can be on because of this very press. A capacitor that has begun to fill shows that it was on before
-    if (action.type === 'hold' && action.down && isLit(g) && push(g) > 0.06 && plain(g) && !blocked(g)) return "It's still on from the last press, and pressing again doesn't start it over.";
+  remark(g, action) { // the light can be on because of this very press. A capacitor that has begun to fill shows that it was on before, and one that's full, that its time was up
+    if (action.type === 'hold' && action.down && isLit(g) && push(g) > 0.06 && push(g) < Math.abs(g.reading!.volts(PLUS, MINUS)) * 0.65 && plain(g) && !blocked(g)) return "It's still on from the last press, and pressing again doesn't start it over.";
     return remarks(g, action);
   },
 };

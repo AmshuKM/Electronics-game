@@ -126,7 +126,7 @@ export const eveningJob: Trial = function* (mat) {
     for (let at = from; at < to && !trouble && !t.gone;) { const step = Math.min(changes ? every(luxAt(at)) : calm ? 600 : 15, to - at); sky(luxAt(Math.max(0, at + step / 2))); yield* go(step); at += step; }
   };
   yield* pass(-FIRST, 0, false);
-  if (!trouble && !t.gone) { spells.length = 0; most = waits = burns = starts = 0; if (on) spells.push({ from: 0, to: null, lux: luxAt(0) }); }
+  if (!trouble && !t.gone) { spells.length = 0; most = waits = burns = starts = 0; on = level() > 1; if (on) spells.push({ from: 0, to: null, lux: luxAt(0) }); }
   for (let day = 0; day < DAYS; day++) for (let i = 1; i < DAY.length; i++) yield* pass(DAY[i - 1]![0], DAY[i]![0], DAY[i - 1]![1] !== DAY[i]![1]);
   if (trouble || t.gone) return t.end(false, { spells, nights: 0, waits: 0, lights: 0, most, ...(trouble && { trouble }) });
   const a_day = (ampSeconds: number) => ampSeconds / 3.6 / DAYS, e = { spells, nights: HOLDS / a_day(waits + burns), waits: a_day(waits), lights: a_day(burns), most }, { dusk, minutes, dark, winter } = verdict(e);

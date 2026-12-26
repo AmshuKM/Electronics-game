@@ -277,4 +277,6 @@ export const ALWAYS: RegExp[] = [
   /^A resistor, a capacitor, and a chip that waits for a line to be crossed: that's a timer\.$/,
   /^The chip was fine\.$/,
   /^It was waiting for something that never came\.$/,
+  /^Make sure something will hold the current back\.$/,
+  /^Then swap it for a new one from the tray\.$/,
 ];
