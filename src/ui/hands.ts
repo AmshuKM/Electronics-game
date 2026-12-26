@@ -2,7 +2,7 @@
 import { ONE_PACK, tooMany, type Action, type Game } from '../game/game';
 import { canPlace, chipAt, type Part, type PostId } from '../mat/board';
 
-export interface Hands { holding: Part | null; first: PostId | null; selected: string | null }
+export interface Hands { holding: Part | null; first: PostId | null; selected: string | null; lead?: true } // lead: the blue one is in hand
 export interface Tap { hands: Hands; action: Action | null; say: string | null }
 
 export const emptyHands: Hands = { holding: null, first: null, selected: null };
@@ -13,6 +13,7 @@ const act = (action: Action): Tap => ({ hands: emptyHands, action, say: null });
 
 export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
   const { holding, first } = hands;
+  if (hands.lead) return act({ type: 'blue', post: at });
   if (!holding) return act({ type: 'measure', post: at });
   if (tooMany(game, holding)) return only({ ...hands, first: null }, ONE_PACK);
   if (holding.kind === 'chip') { // one tap does it, since it only goes in one way round
@@ -38,6 +39,7 @@ export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
 export const swaps = (game: Game, holding: Part, kind: Part['kind'] | undefined): boolean => holding.kind === kind && !(kind === 'wire' && !!game.gadget.rails);
 export function tapPart(game: Game, hands: Hands, id: string): Tap {
   const kind = game.board.placed.find(p => p.part.id === id)?.part.kind;
+  if (hands.lead) return only(hands, 'Tap a post for the blue lead.');
   if (hands.holding) {
     if (swaps(game, hands.holding, kind)) return act({ type: 'swap', id, part: hands.holding });
     return only(hands, kind === 'wire' && hands.holding.kind === 'wire' ? 'Pick two posts for this wire.' : 'Pick two posts for this, or tap a part of the same kind to swap them.');
@@ -46,7 +48,7 @@ export function tapPart(game: Game, hands: Hands, id: string): Tap {
   return only({ ...emptyHands, selected: hands.selected === id ? null : id });
 }
 
-const EMPTIES: Action['type'][] = ['place', 'swap', 'turn', 'undo', 'again'];
+const EMPTIES: Action['type'][] = ['place', 'swap', 'turn', 'undo', 'again', 'blue'];
 /** What's in hand after an action. A lifted part stays there. Asking for help or answering a question shouldn't take a part away. */
 export function handsAfter(hands: Hands, action: Action, game: Game): Hands {
   if (action.type === 'lift') {

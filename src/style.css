@@ -83,6 +83,7 @@ body[data-room]:has(#back[hidden]) #card #choices:not(:empty)::before { content:
 .choice.main { border-color: var(--teal); background: var(--teal); color: #fff; font-weight: 700; }
 .choice.main:hover { background: #144f4e; }
 .choice { min-height: 46px; padding: 9px 16px; text-align: left; border: 2px solid var(--ink); border-radius: 12px 10px 13px 9px; background: #fff; }
+#help { display: contents; }
 #stuck { min-height: 44px; margin: -8px 0 -8px -8px; padding: 0 8px; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
 
 /* spare parts */

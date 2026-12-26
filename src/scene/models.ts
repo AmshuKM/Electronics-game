@@ -338,7 +338,7 @@ export function fuseModel(): { group: Group; popped(is: boolean): void } {
 
 const SEGMENTS: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g' };
 
-export function meterModel(): { group: Group; show(text: string, unit: 'V' | 'mA' | 'ohm' | ''): void } {
+export function meterModel(): { group: Group; show(text: string, unit: string): void } {
   const group = new Group();
   add(group, softBox(1.2, 1.75, 0.3, 0.09, 0.18), mustard(), 0, 0.13, 0).rotation.x = -Math.PI / 2;
   add(group, rod(0.24, 0.26, 0.09, 32), charcoal(), 0, 0.32, 0.36);
@@ -347,7 +347,7 @@ export function meterModel(): { group: Group; show(text: string, unit: 'V' | 'mA
   const panel = add(group, new PlaneGeometry(0.98, 0.45), new MeshStandardMaterial({ map: screen, roughness: 0.35, emissive: '#fff', emissiveMap: screen, emissiveIntensity: 0.4 }), 0, 0.286, -0.46);
   panel.rotation.x = -Math.PI / 2;
   panel.castShadow = false;
-  const show = (text: string, unit: 'V' | 'mA' | 'ohm' | '') => {
+  const show = (text: string, unit: string) => {
     const g = (screen.image as HTMLCanvasElement).getContext('2d')!;
     g.fillStyle = '#c5d3b0';
     g.fillRect(0, 0, 256, 112);
@@ -374,7 +374,7 @@ export function meterModel(): { group: Group; show(text: string, unit: 'V' | 'mA
       x += w + gap;
     }
     g.font = `700 ${unit === 'mA' ? 27 : 32}px sans-serif`;
-    g.fillText({ V: 'V', mA: 'mA', ohm: '\u03a9', '': '' }[unit], 208, 92);
+    g.fillText(unit === 'ohm' ? '\u03a9' : unit, 208, 92);
   };
   show('--', '');
   return { group, show };

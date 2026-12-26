@@ -14,6 +14,8 @@ const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 export interface Symbols {
   /** For a tile in the tray, in a box 62 wide and 54 tall. ink is how lines are drawn. */
   icon(part: Part, ink: string): string;
+  /** The same for the blue lead. */
+  lead(ink: string): string;
   symbol(placed: Placed, pen: Pen): string;
   name(part: Part): string;
 }

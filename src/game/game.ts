@@ -12,6 +12,8 @@ export type Action =
   | { type: 'meter' } // swaps one meter for the other
   // these are for a mat with rails, where time passes
   | { type: 'hold'; id: string; down: boolean } | { type: 'sense'; id: string; level: number; held?: true }
+  | { type: 'blue'; post: PostId | null } // the second pen's lead goes here, or comes off
+  | { type: 'walk'; on: boolean } // being shown what to do, one step at a time, or not any more
   | { type: 'happened'; what: readonly Happening[]; board: Board; reading: Reading | null; say: string; event: GameEvent | null } // from the bench, never from a tap
   | { type: 'found'; found: Found }
   | { type: 'stuck' } | { type: 'reset-fuse' } | { type: 'undo' } | { type: 'again' };
@@ -33,7 +35,8 @@ export interface Choice {
   evening?: true; // plays an evening in the room; the app handles that too
   guide?: true; // opens the page for building it; the app handles that too
 }
-export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
+/** open: whether its card is only the note and what's been found out so far. After its last hint comes an offer to be walked through the rest. */
+export interface Step { id: string; title: Text; body: Text; hints: [Text, Text, ...Text[]]; choices?: Choice[]; done(g: Game): boolean; open?(g: Game): boolean }
 export interface Spare { id: string; label: string; make(): Part }
 /** How a design measures up to one thing its note asks for. fill runs from 0 to 1, with what's needed in the middle. says is what's on the bar, and full is the whole sentence. */
 export interface Bar { id: string; name: string; short: string; is: 'pass' | 'fail' | 'waiting'; fill: number; says: string; full: string; flat?: true; quiet?: true } // flat: there's nothing to fill. quiet: it's only waiting for an answer, so it isn't read out
@@ -72,13 +75,21 @@ export interface Gadget {
   trials?(g: Game): Record<string, Trial>;
   /** How a design brief measures up, if it isn't the book light. */
   bars?(g: Game): Bar[];
+  /** A finer meter, with a second pen. */
+  fine?: true;
+  /** How far the air round its sensor is from what its slider says, in degrees, after so many seconds. */
+  air?(seconds: number): number;
+  /** Where its sensor's slider begins and ends, if that isn't as far as a sensor can go. */
+  slider?: { least: number; most: number; step: number };
+  /** What the learner has found out so far, as it's written in the notebook. */
+  notebook?(g: Game): string[];
   /** Circuits worth another look, by name. */
   reminders?: { name: string; says: string; placed: Placed[] }[];
   /** What the meter says of a part that's off the mat. */
   test?(part: Part): string;
 }
 
-interface Leads { red: PostId | null; black: PostId | null }
+interface Leads { red: PostId | null; black: PostId | null; blue?: PostId } // blue: the second pen's. It shares the black one
 const OFF: Leads = { red: null, black: null };
 export const OLD_METER_OHMS = 1e4;
 
@@ -99,7 +110,7 @@ export interface Game {
   did: ReadonlySet<string>;
   stepId: string;
   say: string;
-  hint: 0 | 1 | 2;
+  hint: number; // how many have been asked for on this step
   event: GameEvent | null;
   happened: readonly Happening[]; // what has just happened by itself
   found: Found;
@@ -108,6 +119,7 @@ export interface Game {
 }
 /** What a trial has found when a chip flips so fast that it can't be doing anything useful. */
 export const FLAPS = 'flaps';
+export const WALKED = 'walked'; // the fact that someone has asked to be walked through
 
 const FUSE_POPPED = "The fuse popped. Something let the battery's push straight round with nothing to slow it down. Take that away, then press the fuse.";
 const FUSE_AGAIN = "It popped again. Whatever lets the push straight round is still on the mat. Take that away first.";
@@ -170,6 +182,12 @@ const isBroken = (g: Game): boolean => (g.gadget.rails ? 'mended' in g.found && 
 export const stepOf = (g: Game): Step =>
   (g.stepId === 'works' || g.stepId === 'end') && isBroken(g) ? CHANGED : (g.stepId === 'works' || g.stepId === 'end') && g.gadget.rails && !isFixed(g) ? TRYING : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early ?? g.gadget.steps[0]!;
 
+/** What stands beside "Stuck?": an offer to be walked through the rest, or a way out of that again. Nothing, if it's neither the time nor the place. */
+export function helpFor(g: Game): { walk: boolean; says: string } {
+  const { steps } = g.gadget, step = stepOf(g), i = steps.indexOf(step), walked = g.did.has(WALKED), before = i >= 0 && i < steps.findIndex(s => s.id === 'works');
+  return walked ? { walk: false, says: before ? "I'll take it from here" : '' } : { walk: true, says: before && step.open && g.hint >= step.hints.length ? 'Walk me through the rest' : '' };
+}
+
 export function play(game: Game, action: Action): Game {
   const next = act(game, action);
   // one step of a design brief has many cards, and each new one starts with its nudge
@@ -230,8 +248,10 @@ function act(game: Game, action: Action): Game {
       if (choice.adds) return finish(addAll(g, choice.adds), action);
       if (choice.lays) { const laid: Game = { ...change(g, { placed: choice.lays, fuse: 'ok' }, 'place', []), wiped: true }; return finish(choice.did ? did(laid, choice.did) : laid, action); }
       return finish(choice.did ? did(g, choice.did) : { ...g, say: choice.reply ?? '', event: 'wrong' }, action);
+    case 'blue': return g.gadget.fine && g.reading ? finish({ ...connect(g, { red: g.leads.red, black: g.leads.black, ...(action.post && { blue: action.post }) }), tested: null, through: null, event: 'probe' }, action) : game;
+    case 'walk': return finish((action.on ? did : undid)(g, WALKED), action);
     case 'stuck': {
-      const hint = g.hint === 0 ? 1 : 2;
+      const hint = Math.min(g.hint + 1, stepOf(g).hints.length);
       return finish({ ...g, hint, say: read(stepOf(g).hints[hint - 1]!, g) }, action);
     }
   }
@@ -287,7 +307,8 @@ function measure(g: Game, at: PostId): Game {
   const next: Game = { ...g, tested: null, through: null, event: 'probe' };
   if (g.gadget.meter === 'one lead') return { ...next, shown: { ...g.shown, [at]: g.reading.volts(at) }, probe: at };
   const { red, black } = g.leads;
-  return connect(next, red === null || black !== null ? { red: at, black: null } : red === at ? OFF : { red, black: at });
+  const { blue } = g.leads, both = red === null || black !== null ? { red: at, black: null } : red === at ? OFF : { red, black: at };
+  return connect(next, blue ? { ...both, blue } : both);
 }
 
 /** Puts a lifted part on the meter. Its leads come off the mat to do it, and only the modern one reads ohms. */
@@ -325,7 +346,7 @@ function addAll(g: Game, parts: Placed[]): Game {
 }
 
 /** What the meter's screen says. */
-export function meterShows(g: Game): { text: string; unit: 'V' | 'mA' | 'ohm' | '' } {
+export function meterShows(g: Game): { text: string; unit: 'V' | 'mV' | 'mA' | 'ohm' | '' } {
   if (g.tested && g.gadget.rails && !/^[\d,.]+ ohms$/.test(g.tested.text)) return { text: g.tested.text, unit: '' };
   if (g.tested) {
     const ohms = parseFloat(g.tested.text.replaceAll(',', ''));
@@ -335,7 +356,7 @@ export function meterShows(g: Game): { text: string; unit: 'V' | 'mA' | 'ohm' | 
   if (g.through) return { text: showMilliamps(g.through.amps), unit: 'mA' };
   const { red, black } = g.leads, volts = g.probe ? g.shown[g.probe] : red && black ? g.reading?.volts(red, black) : undefined;
   const stuck = g.meter === 'old' && volts !== undefined ? (volts <= -0.05 ? 'below 0' : volts > 10 ? 'past 10' : '') : ''; // a needle stops at each end of its dial
-  return volts === undefined ? { text: '--', unit: '' } : stuck ? { text: stuck, unit: '' } : { text: showVolts(volts), unit: 'V' };
+  return volts === undefined ? { text: '--', unit: '' } : stuck ? { text: stuck, unit: '' } : inVolts(volts, g.gadget.fine);
 }
 
 /** Moves the story on, then decides what to say. */
@@ -383,6 +404,12 @@ export function readouts(g: Game): { battery: string; current: string; power: st
 
 /** One decimal place, and never "-0.0". */
 export const showVolts = (volts: number): string => (Math.abs(volts) < 0.05 ? 0 : volts).toFixed(1);
+/** As this gadget's meter shows it. The finer one has two decimal places, and goes over to thousandths of a volt below a tenth of one. */
+export function inVolts(volts: number, fine?: true): { text: string; unit: 'V' | 'mV' } {
+  if (!fine) return { text: showVolts(volts), unit: 'V' };
+  const small = (volts * 1000).toFixed(1), none = Math.abs(volts) < 5e-5;
+  return none || Math.abs(Number(small)) >= 100 ? { text: (none ? 0 : volts).toFixed(2), unit: 'V' } : { text: small, unit: 'mV' };
+}
 /** "6800", then "10,000". */
 export const showOhms = (ohms: number): string => (ohms < 10_000 ? String(ohms) : ohms.toLocaleString('en'));
 export const showMilliamps = (amps: number): string => String(Math.round(Math.abs(amps) * 1000));

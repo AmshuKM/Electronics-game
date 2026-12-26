@@ -65,6 +65,7 @@ export const steel = new MeshStandardMaterial({ color: '#c9ced0', roughness: 0.3
 export const copper = new MeshStandardMaterial({ color: '#e08a4a', roughness: 0.35, metalness: 0.65 });
 export const redWire = new MeshStandardMaterial({ color: '#d63f2b', roughness: 0.4 });
 export const darkWire = new MeshStandardMaterial({ color: '#1c3038', roughness: 0.45 });
+export const blueWire = new MeshStandardMaterial({ color: '#2a6fbf', roughness: 0.4 });
 
 export function add(parent: Object3D, geometry: BufferGeometry, material: Material | Material[], x = 0, y = 0, z = 0): Mesh {
   const mesh = new Mesh(geometry, material);

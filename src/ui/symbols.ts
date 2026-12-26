@@ -52,6 +52,7 @@ function symbol(p: Parameters<Symbols['symbol']>[0], { at, to, line, path, legs,
 
 export const symbols: Symbols = {
   icon, symbol,
+  lead: ink => `<g ${ink}><path d="M8 48q-3-20 12-22t14 8 10 6" fill="none" stroke-width="8"/><path d="M8 48q-3-20 12-22t14 8 10 6" fill="none" stroke="#2a6fbf" stroke-width="4"/><path d="M40 36l9-9 7 7-9 9z" fill="#2a6fbf"/><path d="M53 30l5-14" stroke-width="3.2"/></g>`,
   name(part) {
     switch (part.kind) {
       case 'capacitor': return `${showFarads(part.farads)} capacitor${isBlown(part) ? ', burst' : ''}${hasPlus(part) ? ', plus side first' : ''}`;

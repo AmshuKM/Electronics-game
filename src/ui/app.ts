@@ -137,6 +137,14 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     said = null;
     show();
   };
+  /** Takes the blue lead in hand, or off the mat. */
+  const pen = () => {
+    if (!open) return;
+    if (open.game.leads.blue) return send({ type: 'blue', post: null });
+    hands = hands.lead ? emptyHands : { ...emptyHands, lead: true };
+    said = null;
+    show();
+  };
   const test = () => {
     if (open?.game.gadget.meter !== 'two leads') return;
     if (hands.holding) send({ type: 'test', part: hands.holding });
@@ -281,7 +289,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     show();
   }
 
-  const panel = createPanel({ send, hold, test, leave, setSound, startOver, act: (does, thing) => ({ open: enter, toggle, go: (to: string) => void visit(to, room.doors.find(d => d.to === to)?.id), play: (id: string) => { sound.play('press'); playing.set(id, room.things.find(t => t.id === id)!.plays!.seconds ?? Infinity); show(); }, stop: (id: string) => { sound.play('press'); playing.delete(id); show(); }, mat: enter, again: () => { evening!.at = 0; evening!.shown = -1; pass(0); } })[does](thing), flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send, finger), things = createThings(stage, pick);
+  const panel = createPanel({ send, hold, test, leave, pen, setSound, startOver, act: (does, thing) => ({ open: enter, toggle, go: (to: string) => void visit(to, room.doors.find(d => d.to === to)?.id), play: (id: string) => { sound.play('press'); playing.set(id, room.things.find(t => t.id === id)!.plays!.seconds ?? Infinity); show(); }, stop: (id: string) => { sound.play('press'); playing.delete(id); show(); }, mat: enter, again: () => { evening!.at = 0; evening!.shown = -1; pass(0); } })[does](thing), flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send, finger), things = createThings(stage, pick);
   const guide = createGuide(() => panel.focusChoice(asked)), bars = createBars(tell), zooming = createZoom({
     box: () => (!open || stage.moving ? null : flipped ? panel.back() : stage.mat.box()),
     free: panel.free,
@@ -374,7 +382,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     tick,
     down(x, y) {
       handled = false;
-      if (!open?.bench || stage.moving || flipped || hands.holding) return;
+      if (!open?.bench || stage.moving || flipped || hands.holding || hands.lead) return;
       const spot = stage.mat.pick(x, y), part = spot && 'part' in spot ? open.game.board.placed.find(p => p.part.id === spot.part)?.part : null;
       if (part?.kind === 'button') { handled = true; pressing = part.id; finger.down(part.id); }
     },

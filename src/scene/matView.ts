@@ -9,7 +9,7 @@ import { COLS, crossesFromA, FLOWING, isBlown, isRail, mostOf, post, rowCol, ROW
 import { aim, onScreen, type Rect, type View } from './camera';
 import { steady } from './flash';
 import { fuseModel, matModel, meterModel, modelFor, oldMeterModel, postModel, probeModel, REACH, type Hand, type Model, type MoreModels } from './models';
-import { ball, canvasTexture, darkWire, redWire, through, tube } from './paint';
+import { ball, blueWire, canvasTexture, darkWire, redWire, through, tube } from './paint';
 import { shift, WHOLE, type Zoom } from './zoom';
 
 export type Spot = { post: PostId } | { part: string } | { fuse: true } | { meter: true };
@@ -102,7 +102,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     scene.add(probe.group, wire);
     return { probe, wire, rest, tip: rest.clone(), goal: rest.clone(), from: '', side };
   }
-  const red = lead(redWire, -1), black = lead(darkWire, 1);
+  const red = lead(redWire, -1), black = lead(darkWire, 1), blue = beside ? null : lead(blueWire, 0), leads = blue ? [red, black, blue] : [red, black];
   const clip = new Mesh(undefined, darkWire); // the black lead when it's fixed to the battery
   clip.castShadow = true;
   scene.add(clip);
@@ -142,7 +142,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     if (game.gadget.id !== gadget?.id) { // a different gadget: clear the mat rather than turning one into the other
       for (const s of shown.values()) remove(s);
       shown.clear();
-      for (const l of [red, black]) l.tip.copy(l.rest);
+      for (const l of leads) l.tip.copy(l.rest);
     }
     gadget = game.gadget;
     warmth = gadget.warmth(game);
@@ -190,7 +190,8 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     onto(inLoop?.b ?? game.leads.black, black);
     lamplight.color.set(game.board.placed.some(p => p.part.kind === 'led') ? '#dbeaff' : '#ffb768');
     black.probe.group.visible = black.wire.visible = two;
-    if (!beside) for (const [l, on] of [[red, inLoop?.a ?? game.leads.red], [black, inLoop?.b ?? game.leads.black]] as const) l.probe.group.visible = l.wire.visible = !!on;
+    if (blue) onto(game.leads.blue ?? null, blue);
+    if (blue) for (const [l, on] of [[red, inLoop?.a ?? game.leads.red], [black, inLoop?.b ?? game.leads.black], [blue, game.leads.blue]] as const) l.probe.group.visible = l.wire.visible = !!on;
 
     const pack = game.board.placed.find(p => p.part.kind === 'pack');
     clip.visible = !!pack && !two;
@@ -317,7 +318,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     const flowing = !calm && clock > 0 && [...shown.values()].some(s => Math.abs(s.amps) >= TRICKLE || s.model.legs?.some(({ leg }) => Math.abs(s.flow[leg] ?? 0) >= TRICKLE));
     if (settled && !flowing && !nudged) return 'still';
     nudged = false;
-    settled = [red, black].every(l => l.tip.distanceTo(l.goal) < 0.002);
+    settled = leads.every(l => l.tip.distanceTo(l.goal) < 0.002);
 
     const pace = clock > 0 ? Math.max(0.2, Math.min(1, clock)) : 0; // on a slowed mat the marks go slower too, but never so slow that they look stopped
     flow += dt * DOT_SPEED * pace;
@@ -352,7 +353,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     sky.color.lerpColors(cool, warm, warmed);
     sky.intensity = 1.15 + warmed * 0.5;
 
-    for (const l of [red, black]) follow(l, ease(11));
+    for (const l of leads) follow(l, ease(11));
     if (!calm || !lively || stale) placeMarks();
     stale = false;
     return wasSettled ? 'lively' : 'moving';

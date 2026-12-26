@@ -113,10 +113,10 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
 
   function show(g: Game, h: Hands) {
     const active = document.activeElement, had = [...parts.values()].find(t => t.root.contains(active));
-    layer.classList.toggle('placing', !!h.holding);
+    layer.classList.toggle('placing', !!h.holding || !!h.lead);
     rails = !!g.gadget.rails;
     brief = !g.gadget.early || rails;
-    full = !!h.holding;
+    full = !!h.holding || !!h.lead;
     waiting = !!g.leads.red && !g.leads.black;
     scale = 0;
     for (const { p, main, pill } of posts) {
@@ -126,10 +126,11 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
       unit.className = 'unit';
       unit.textContent = ' V';
       const number = volts === undefined ? '' : showVolts(volts);
-      const lead = g.leads.red === p ? 'red' : g.leads.black === p ? 'black' : '';
-      pill.replaceChildren(lead ? `${label ? `${label} ` : ''}${{ red: '+', black: '\u2212' }[lead]}` : label && number ? `${label} ${number}` : label || number, ...(number ? [unit] : []));
+      const lead = g.leads.red === p ? 'red' : g.leads.black === p ? 'black' : g.leads.blue === p ? 'blue' : '', second = lead !== 'blue' && g.leads.blue === p;
+      pill.replaceChildren(lead ? `${label ? `${label} ` : ''}${{ red: '+', black: '\u2212', blue: '2' }[lead]}${second ? ' 2' : ''}` : label && number ? `${label} ${number}` : label || number, ...(number ? [unit] : []));
       main.classList.toggle('red', lead === 'red');
       main.classList.toggle('black', lead === 'black');
+      main.classList.toggle('blue', lead === 'blue');
       pill.hidden = !pill.textContent;
       main.classList.toggle('labelled', !!label);
       main.classList.toggle('live', !!reading && Math.abs(volts!) >= 0.05);
@@ -143,7 +144,7 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
       main.classList.toggle('below', above && !both);
       main.classList.toggle('left', both);
       main.classList.remove('right');
-      main.setAttribute('aria-label', `${nameOf(g, p)}${legAt(g, p)}${reading ? `, ${reading}` : ''}${lead ? `, ${lead} lead` : ''}${h.first === p ? ', chosen' : ''}`);
+      main.setAttribute('aria-label', `${nameOf(g, p)}${legAt(g, p)}${reading ? `, ${reading}` : ''}${lead ? `, ${lead} lead` : ''}${second ? ', blue lead' : ''}${h.first === p ? ', chosen' : ''}`);
     }
 
     const seen = new Set(g.board.placed.map(p => p.part.id));
@@ -265,7 +266,7 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
   const toSide = (post: HTMLElement, side: string) => { post.classList.remove('below', 'left', 'right'); if (side) post.classList.add(side); };
   /** Puts each lead's mark on a side of its post where it covers no label, or as little as it can. */
   function placeLeads() {
-    const leads = posts.filter(({ main }) => main.classList.contains('red') || main.classList.contains('black'));
+    const leads = posts.filter(({ main }) => ['red', 'black', 'blue'].some(lead => main.classList.contains(lead)));
     if (!leads.length) return;
     const labels = [...parts.values()].filter(t => t.placed.part.kind !== 'wire' || t.root.classList.contains('spanned')).flatMap(t => (t.move.hidden ? [t.main] : [t.main, t.move])).map(boxOf);
     const sides = leads.map(({ main }) => { const usual = ['below', 'left'].find(side => main.classList.contains(side)) ?? ''; return [usual, ...['', 'below', 'left', 'right'].filter(side => side !== usual)]; });
