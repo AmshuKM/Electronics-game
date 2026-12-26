@@ -2,6 +2,8 @@
 
 A small house full of broken gadgets. You learn electronics by opening them up, measuring, and bringing them back to life.
 
+**Play it:** https://amshukm.github.io/Electronics-game/
+
 Two stages are built. Stage 1 is the reading lamp: a circuit you can take apart, rewire and measure, with every reading worked out by a real circuit simulator. Stage 2 is the living room around it: the lamp and the fairy lights can both be mended and come alive in the room, the mat flips over to show the circuit in symbols, and progress is kept in the browser. The torch and the toy train are there to see, but can't be opened yet.
 
 ## Run it

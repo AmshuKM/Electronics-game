@@ -11,7 +11,7 @@ concurrency:
   group: pages
 jobs:
   publish:
-    if: github.event.repository.name == 'Embedded-game' # Electronics-game shares this branch, and has no website
+    if: github.event.repository.name == 'Embedded-game' # Electronics-game shares this branch, and house.yml publishes there
     runs-on: ubuntu-latest
     environment:
       name: github-pages
