@@ -50,7 +50,7 @@ const CAP_OHMS = 0.05, CHIP_FARADS = 1e-7, CHIP_OHMS = 1, GATE_FARADS = 1e-9;
 const WAKES = 2, SLEEPS = 1.5, WAIT = 0.1, RESET = 1; // the timer's supply volts, seconds, and leg 4's volts
 const THIRD = 1e5, HIGH_OHMS = 200, LOW_OHMS = 25, EMPTY_OHMS = 15, PULL_OHMS = 60, OP_OHMS = 100, OP_GAIN = 1e5, OP_LAG = OP_GAIN / (2 * Math.PI * 1e6), OP_SHY = 0.02;
 const TAKES = { timer: 35000, comparator: 12000, 'op-amp': 45000 }, BLINK = 2e-6; // ohms across the battery, and a comparator's shortest rest between flips
-const FIRST = 1e-6, NEAR = 3e-3, TOL_VOLTS = 5e-4, TOL_AMPS = 3e-4, TOL_SPEED = 0.1; // the first step after a jump, how close to land on a chip's line, and the error allowed in a step
+const FIRST = 1e-6, NEAR = 3e-3, TOL_VOLTS = 5e-4, TOL_AMPS = 1e-4, TOL_SPEED = 0.1; // the first step after a jump, how close to land on a chip's line, and the error allowed in a step
 
 // one rounded corner: no current below the knee, and a plain resistance above it
 let bentAmps = 0, bentSlope = 0;
