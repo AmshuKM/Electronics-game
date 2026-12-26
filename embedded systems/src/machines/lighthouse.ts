@@ -1,0 +1,93 @@
+// What's on each floor, in the order it's best to mend things, and what the lighthouse's card says about it.
+import { canPress, type Machine, type MachineId } from '../game/game';
+import type { Save } from '../save/record';
+import { bell } from './bell';
+import { buoys } from './buoys';
+import { chart } from './chart';
+import { clock } from './clock';
+import { counter } from './counter';
+import { crane } from './crane';
+import { egg } from './egg';
+import { foghorn } from './foghorn';
+import { hoist } from './hoist';
+import { lantern } from './lantern';
+import { link } from './link';
+import { log } from './log';
+import { logbook } from './logbook';
+import { mooring } from './mooring';
+import { motor } from './motor';
+import { pump } from './pump';
+import { radio } from './radio';
+import { reading } from './reading';
+import { signal } from './signal';
+import { slipway } from './slipway';
+import { station } from './station';
+import { thermometer } from './thermometer';
+import { tide } from './tide';
+import { winch } from './winch';
+import { wind } from './wind';
+
+export type Floor = 'boathouse' | 'clock room' | 'weather room' | 'engine room' | 'radio room';
+/** From the ground up. */
+export const FLOORS: Record<Floor, Machine[]> = {
+  boathouse: [lantern, bell, slipway, foghorn, mooring], 'clock room': [tide, signal, clock, counter, egg], 'weather room': [reading, thermometer, log, wind, station],
+  'engine room': [winch, motor, pump, crane, hoist], 'radio room': [radio, chart, link, logbook, buoys],
+};
+export const STOREYS = Object.keys(FLOORS) as Floor[];
+export const MACHINES: Machine[] = Object.values(FLOORS).flat();
+export const machine = (id: MachineId): Machine => MACHINES.find(m => m.id === id)!;
+export const floorOf = (id: MachineId): Floor => STOREYS.find(f => FLOORS[f].some(m => m.id === id))!;
+/** The floor above this one, or below it, if there is one. */
+export const nextTo = (floor: Floor, way: 1 | -1): Floor | undefined => STOREYS[STOREYS.indexOf(floor) + way];
+
+const isMended = (save: Save, m: Machine) => save.machines[m.id]?.mended !== undefined;
+/** The first thing on a floor that's still broken. */
+export const suggested = (save: Save, floor: Floor): MachineId | null => FLOORS[floor].find(m => !isMended(save, m))?.id ?? null;
+/** Where to begin: the lowest floor with something left to mend, or the top one. */
+export const startsOn = (save: Save): Floor => STOREYS.find(f => suggested(save, f)) ?? STOREYS.at(-1)!;
+export const stairs = (from: Floor, to: Floor) => `${STOREYS.indexOf(to) > STOREYS.indexOf(from) ? 'Up' : 'Down'} to the ${to}`;
+/** Another floor that still has something to mend: the nearest one above, or else the lowest. */
+export const elsewhere = (save: Save, floor: Floor): Floor | undefined => {
+  const left = STOREYS.filter(f => f !== floor && suggested(save, f));
+  return left.find(f => STOREYS.indexOf(f) > STOREYS.indexOf(floor)) ?? left[0];
+};
+
+const ASLEEP: Record<Floor, { title: string; body: string }> = {
+  boathouse: { title: 'The lighthouse is asleep', body: 'Every machine here has a small chip inside, and every chip has been given the wrong orders. Open one up, find out why, and it wakes.' },
+  'clock room': { title: 'The clock room has stopped', body: 'These machines count, tell the time and answer the door. To mend them, you have to go further into the chip.' },
+  'weather room': { title: 'The weather room is all at sea', body: 'So far a pin has only been on or off. Up here the chips have to dim, measure, write things down, and talk to each other.' },
+  'engine room': { title: 'The engine room has seized up', body: "These machines move things, and the things push back. From here on nobody will tell you where to look, but the hints are there if you want them." },
+  'radio room': { title: 'The radio room is full of noise', body: "Up here things keep arriving, whether the chip is ready for them or not. Some of them are wrong. And the power can't be trusted either." },
+};
+
+export type Does = 'open' | 'power' | 'press' | 'restart' | 'stairs';
+export interface RoomCard { title: string; body: string; note?: string; buttons: { label: string; does: Does; machine: MachineId }[] } // the stairs lead to the floor that machine is on
+
+export function roomCard(save: Save, picked: MachineId | null, floor: Floor): RoomCard {
+  const here = FLOORS[floor], next = suggested(save, floor), working = here.filter(m => isMended(save, m)).length, other = elsewhere(save, floor), below = STOREYS.slice(0, STOREYS.indexOf(floor)).find(f => suggested(save, f));
+  if (!picked) {
+    if (!next) {
+      return {
+        title: `The ${floor} is awake`,
+        body: `Everything here is running your programs. ${other ? `The ${other} still needs you.` : "The two floors above are still asleep. They haven't been built yet."}`,
+        buttons: other ? [{ label: stairs(floor, other), does: 'stairs', machine: suggested(save, other)! }] : [],
+      };
+    }
+    const { name, brief } = machine(next), early = below && !working ? ` It's easier once the ${below} is awake.` : '';
+    const { title, body } = working ? { title: working === 1 ? 'One machine is awake' : `${['', '', 'Two', 'Three', 'Four'][working]} machines are awake`, body: brief ? `One thing is still missing: ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}. This one is yours to design.` : `Next, the ${name}.` } : ASLEEP[floor];
+    return { title, body: body + early, buttons: [{ label: `${brief ? 'Design' : 'Open'} the ${name}`, does: 'open', machine: next }] };
+  }
+  const { id, name, note, parts, brief, endsForGood } = machine(picked), saved = save.machines[id];
+  if (saved?.mended !== undefined) {
+    return {
+      title: `The ${name} works`, body: "It's running your program.",
+      buttons: [
+        parts.some(canPress) ? { label: parts.find(canPress)!.verb ?? 'Press its button', does: 'press', machine: id } : { label: saved.on ? 'Turn it off' : 'Turn it on', does: 'power', machine: id },
+        ...(endsForGood ? [{ label: 'Start it again', does: 'restart' as const, machine: id }] : []),
+        { label: 'Open it again', does: 'open', machine: id },
+      ],
+    };
+  }
+  const first = next && here.findIndex(m => m.id === next) < here.findIndex(m => m.id === id) ? machine(next) : null;
+  return { title: `The ${name}`, body: first ? (brief ? "This one's easier once everything else works." : `This one's easier after the ${first.name}.`) : '', note, buttons: [{ label: brief ? 'Design it' : 'Open it', does: 'open', machine: id }] };
+}

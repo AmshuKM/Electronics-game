@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The sleeping lighthouse</title>
+  <meta name="description" content="Wake up a sleeping lighthouse and learn embedded systems by mending the programs in its machines.">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <canvas id="mat" aria-hidden="true"></canvas>
+  <header id="top">
+    <h1>The sleeping lighthouse</h1>
+    <button type="button" class="chip" id="back" data-in="mat" aria-label="Back to the lighthouse"><span class="long">Back to the lighthouse</span><span class="short">Back</span></button>
+    <dl id="readouts" data-in="mat">
+      <div><dt>chip's clock</dt><dd id="clock"></dd></div>
+      <div><dt>lines run</dt><dd id="lines"></dd></div>
+    </dl>
+    <button type="button" class="chip" id="sound">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6l4.9 4v-13l-4.9 4z" fill="currentColor"/><path class="waves" d="M15.5 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="muted" d="M16 9.5l5 5m0-5l-5 5"/></svg>
+      <span>Sound on</span>
+    </button>
+    <button type="button" class="chip" id="again" data-in="mat">Reset</button>
+    <button type="button" class="chip" id="ask-about" data-in="room">About and privacy</button>
+    <button type="button" class="chip" id="ask-start-over" data-in="room">Start over</button>
+  </header>
+  <main>
+    <p id="announce" class="unseen" role="status" aria-live="polite"></p>
+    <section id="things" class="labels" data-in="room" aria-label="The lighthouse"></section>
+    <section id="tags" class="labels" data-in="mat" aria-label="The mat"></section>
+    <section id="strip" data-in="mat" aria-label="The strip"></section>
+    <div id="dock">
+      <section id="card" aria-labelledby="title">
+        <h2 id="title" tabindex="-1"></h2>
+        <p id="note"></p>
+        <p id="body"></p>
+        <ul id="checks" data-in="mat" aria-label="Your program so far"></ul>
+        <p id="message" role="status" aria-live="polite"></p>
+        <div id="choices"></div>
+        <button type="button" id="stuck" data-in="mat">Stuck?</button>
+      </section>
+      <section id="sheet" data-in="mat" aria-labelledby="sheet-title">
+        <div id="sheet-bar">
+          <h2 id="sheet-title">The program</h2>
+          <button type="button" class="tool" id="run">Run</button>
+          <button type="button" class="tool" id="step">One line</button>
+          <button type="button" class="tool" id="load">Load</button>
+          <button type="button" class="tool" id="stop" hidden>Stop here</button>
+          <p id="echo" aria-hidden="true"></p>
+        </div>
+        <div id="paper">
+          <pre id="ink" aria-hidden="true"></pre>
+          <textarea id="code" aria-labelledby="sheet-title" aria-describedby="status" maxlength="20000" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+        </div>
+        <p id="status"></p>
+        <dl id="memory" aria-label="The chip's memory"></dl>
+        <figure id="register" role="img" hidden>
+          <figcaption>The register <code>gpio_out</code>, pins 15 to 0</figcaption>
+          <div id="bits"></div>
+        </figure>
+        <figure id="plan" role="img" hidden>
+          <figcaption>The plan</figcaption>
+          <svg viewBox="0 0 420 142" aria-hidden="true"></svg>
+        </figure>
+        <figure id="stack" hidden>
+          <figcaption id="stack-says"></figcaption>
+          <div id="stack-bar" aria-hidden="true"></div>
+          <ol id="stack-calls"></ol>
+        </figure>
+        <figure id="letters" role="img" hidden>
+          <figcaption id="letters-say"></figcaption>
+          <div id="cells" aria-hidden="true"></div>
+        </figure>
+        <figure id="chart" role="img" hidden>
+          <figcaption>The chart, as it has been drawn</figcaption>
+          <svg viewBox="0 0 640 256" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+        </figure>
+        <figure id="messages" hidden>
+          <figcaption>The last few messages, as they were heard</figcaption>
+          <ol id="message-list"></ol>
+        </figure>
+        <figure id="flash" hidden>
+          <figcaption>The flash, which lasts without power</figcaption>
+          <ol id="flash-list"></ol>
+        </figure>
+        <figure id="counter" role="img" hidden>
+          <figcaption id="counter-says"></figcaption>
+          <svg viewBox="0 0 300 122" preserveAspectRatio="none" aria-hidden="true"><path id="count-line"/><path id="level-line"/><path id="pin-line"/></svg>
+        </figure>
+        <figure id="bus" role="img" hidden>
+          <figcaption>The bus: its clock, its data, and what was said</figcaption>
+          <div id="said">
+            <div hidden><svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path/><path/></svg><p></p></div>
+            <div hidden><svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path/><path/></svg><p></p></div>
+          </div>
+          <p id="bus-quiet"></p>
+        </figure>
+        <section id="printout" hidden aria-label="The printer's paper"><pre id="printed" tabindex="0"></pre></section>
+        <details id="manual" hidden>
+          <summary>The chip's manual</summary>
+          <p id="manual-about"></p>
+          <dl id="manual-entries"></dl>
+        </details>
+      </section>
+    </div>
+  </main>
+  <dialog id="start-over" aria-labelledby="start-over-title">
+    <h2 id="start-over-title">Start the whole lighthouse again?</h2>
+    <p>Every program you've changed will be cleared from this browser.</p>
+    <div class="answers"><button type="button" class="choice">Keep my progress</button><button type="button" class="choice">Start over</button></div>
+  </dialog>
+  <dialog id="about" aria-labelledby="about-title">
+    <h2 id="about-title">About and privacy</h2>
+    <p>The sleeping lighthouse is a game about embedded systems: the small chips inside everyday machines, and the programs that run them. You learn by watching what a program really does, and mending it.</p>
+    <p>Your progress stays in this browser. Nothing about you or what you do here is sent anywhere, and nothing is tracked.</p>
+    <h3>What's simplified</h3>
+    <p>The chip here is a pretend one, modelled on the Raspberry Pi Pico. It runs far slower than a real one, and knows only the parts of C that these five floors need. Real buttons chatter as they're pressed. The ones in the boathouse are perfect, but some of the ones upstairs aren't.</p>
+    <p>A real pin can't drive a bell or a foghorn by itself. On the mat, each of those has a small board under it that does the heavy work.</p>
+    <p>The temperature sensor behaves like a real one, a TMP36. The wind sensor and its datasheet are made up, but it's spoken to just as a real one would be. The oil gauge works like a common one, the HC-SR04, that has been made for the Pico's 3.3 volts.</p>
+    <p>In the engine room, things that ought to take a week or an hour take a few seconds. And when this chip runs out of memory it stops and says so. A real one usually carries on for a while, and goes wrong somewhere else.</p>
+    <p>In the radio room, the noise always follows the same pattern, so you can go back and look again. Loading a program leaves the flash blank. On a real chip, whatever was saved there would still be there.</p>
+    <div class="answers"><button type="button" class="choice">Close</button></div>
+  </dialog>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

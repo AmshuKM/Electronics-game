@@ -15,6 +15,10 @@ npm test         # check the simulator, the mat's rules, both stories and saving
 npm run build    # make the finished files in dist/
 ```
 
+## The sleeping lighthouse
+
+A second course lives in [`embedded systems`](embedded%20systems/README.md): a lighthouse whose machines have the wrong programs in them. It shares this one's look, its install and some of its code. Play it with `npm run lighthouse`.
+
 ## Find your way around
 
 - `src/sim` works out circuits. It knows nothing about gadgets or drawing.

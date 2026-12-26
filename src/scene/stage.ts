@@ -1,16 +1,16 @@
 // Owns the canvas and the frame loop. Shows the room or the mat, and moves between them.
 import { ACESFilmicToneMapping, MathUtils, WebGLRenderer } from 'three';
 import type { ThingId } from '../gadgets/house';
-import type { Rect } from './camera';
+import type { Rect, View } from './camera';
 import { createMatView, type MatView } from './matView';
 import { createRoomView, type RoomView } from './roomView';
 
-export interface Stage {
-  mat: MatView;
-  room: RoomView;
+export interface Stage<Mat = MatView, Room = RoomView, Thing = ThingId> {
+  mat: Mat;
+  room: Room;
   /** True from the moment something is opened or closed until it has arrived. */
   readonly moving: boolean;
-  go(to: 'room' | 'mat', by?: ThingId): void;
+  go(to: 'room' | 'mat', by?: Thing): void;
   /** Fits whichever is showing into this part of the window. */
   frame(free: Rect): void;
   /** Runs after each drawn frame. */
@@ -21,14 +21,17 @@ const TRIP = 1.1, CUT = 0.55; // seconds between room and mat, and how far along
 const { smoothstep } = MathUtils;
 
 /** Throws if the browser has no WebGL. */
-export function createStage(canvas: HTMLCanvasElement, calm: boolean): Stage {
+export const createStage = (canvas: HTMLCanvasElement, calm: boolean): Stage => stageFor(canvas, calm, createMatView(calm), createRoomView(calm));
+
+/** The same stage for any two views, so the lighthouse can share it. */
+export function stageFor<Mat extends View, Thing, Room extends View & { towards(thing: Thing): void; approach(near: number): void }>(canvas: HTMLCanvasElement, calm: boolean, mat: Mat, room: Room): Stage<Mat, Room, Thing> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false; // only when shapes move, or a phone would redraw every shadow for a twinkle
   renderer.toneMapping = ACESFilmicToneMapping;
 
-  const mat = createMatView(calm), room = createRoomView(calm), listeners: (() => void)[] = [];
+  const listeners: (() => void)[] = [];
   let trip = 0, goal = 0; // 0 is the room, 1 is the mat
   let free: Rect | null = null, want: Rect | null = null, sized = '', last = performance.now(), awake = true, fade = 1;
   const wake = () => { awake = true; };
