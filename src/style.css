@@ -74,6 +74,9 @@ h2 { margin: 0 0 8px; font: 31px/1.04 var(--letters); outline: none; }
 #choices, #fixes { display: grid; gap: 8px; }
 #choices:not(:empty), #fixes:not(:empty) { margin-bottom: 14px; }
 #card:has(#stuck[hidden]) #choices { margin-bottom: 0; }
+/* in a room, a card that's too long for the screen scrolls behind its buttons, and fades out where it goes under. They're as deep as the card's own edge, and stick that far below it since sticking is counted from inside the edge, so nothing moves when it all fits */
+body[data-room]:has(#back[hidden]) #card #choices { position: sticky; bottom: -20px; margin: 0 -12px -20px; padding: 0 12px 20px; background: var(--paper); }
+body[data-room]:has(#back[hidden]) #card #choices:not(:empty)::before { content: ''; position: absolute; inset: -10px 0 auto; height: 10px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; }
 #note { font: 17px/1.45 'Segoe Print', 'Bradley Hand', 'Chalkboard SE', 'Comic Sans MS', cursive; }
 #card #note { margin: 4px -4px 16px; padding: 12px 16px; border-radius: 3px 5px 4px 6px; background: #ffefb8; box-shadow: 0 2px 0 #0002; transform: rotate(-1.2deg); }
 #card #note:empty, #card #body:empty { display: none; }
@@ -196,6 +199,7 @@ dialog p { margin: 0 0 14px; }
   h2 { font-size: 25px; margin-bottom: 5px; }
   #card p { margin-bottom: 10px; line-height: 1.4; }
   #choices { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+  body[data-room]:has(#back[hidden]) #card #choices { bottom: -13px; margin-bottom: -13px; padding-bottom: 13px; }
   .choice { min-height: 44px; padding: 6px 12px; line-height: 1.25; }
   #tray { padding: 4px 10px; gap: 8px; scrollbar-width: none; }
   .tile { width: 74px; min-height: 62px; font-size: 15px; padding: 5px 4px 6px; border-radius: 15px 13px 16px 12px; }

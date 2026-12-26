@@ -241,10 +241,10 @@ Built on 26 December 2026. Everything here was measured in Chrome on one compute
 
 | | Limit in the design | Now |
 |---|---|---|
-| The hallway's download, compressed | 40 KB | 25.2 KB |
+| The hallway's download, compressed | 40 KB | 25.3 KB |
 | Shapes in the hallway | 250 | 89 |
 | Triangles in the hallway | 100,000 | 39,594 |
-| The living room's script | shouldn't grow | 226.9 KB, from 221.8 after step 1 |
+| The living room's script | shouldn't grow | 227.0 KB, from 221.8 after step 1 |
 
 The living room's script grew by 5 KB. The dim lamp, the doors, the floor plan and the words for a room that didn't arrive are all needed there.
 
@@ -305,5 +305,13 @@ One picture is held up for 0.2 to 1 second on each trip, while the new room's pa
 It also showed that the hunt's judge asked the story's own memory about the past, and never read the bars. It now keeps a memory of its own, reads all four bars, and begins from the porch lights that people are likely to build first.
 
 **After the review,** a last hunt over all five found two more, both mended with a test that failed first: the dotted line on the paper was drawn from when something last happened, which showed in slow motion, and a wire moved to A was called off the mat. The living room's tray no longer shows at the ends of the banner for a part in hand on a phone, which step 1 had noted.
+
+**After a second check,** three more were mended, each with a test that failed first:
+
+- Time alone could make a remark untrue. The stair light's "It's still on from the last press" stayed up after the light had gone out. The hunt now judges what is on show again after time has passed.
+- The door alarm said "It has forgotten" when the player had silenced it before the battery went off.
+- On small screens the button on a room's card could be out of sight, with nothing to say so. It stays in view now, and the note fades out behind it. All 28 cards were checked at 740 by 360, 667 by 375, 568 by 320 and 320 by 568. At 360 by 740 and 1280 by 800 they look as they did.
+
+The hunt could also wait for ever on a mat whose timer flips without a rest. That was in the hunt's own stopwatch, and the game plays such a mat without stopping.
 
 **Not checked:** real parts, a real phone, a beginner or a teacher.

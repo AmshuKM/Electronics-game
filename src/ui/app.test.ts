@@ -501,8 +501,14 @@ test('"Build it for real" opens the building page, and closing it comes back to 
 test('the building page is for the light on the mat now, not one that passed before', () => {
   three(); hit('Switch: off', 'LED 3', 'Lift off LED 3'); expect(title()).toBe('Not enough to read by yet'); expect(find('Build it for real')).toBeUndefined();
 });
+/** An imported style sheet comes empty in a test, so it's read from its file. */
+const css = (globalThis as unknown as { process: { getBuiltinModule(id: 'fs'): { readFileSync(file: string, as: 'utf8'): string } } }).process.getBuiltinModule('fs').readFileSync('src/style.css', 'utf8');
 test('on a phone, the style that hides the tray behind a part in hand is one that the page can match', () => {
-  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); // an imported style sheet comes empty in a test, so it's read from its file
-  const { process } = globalThis as unknown as { process: { getBuiltinModule(id: 'fs'): { readFileSync(file: string, as: 'utf8'): string } } }, css = process.getBuiltinModule('fs').readFileSync('src/style.css', 'utf8'), rule = /^\s*(#holding:not\(\[hidden\]\)[^{]*#tray) \{([^}]*)\}/m.exec(css)!;
+  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); const rule = /^\s*(#holding:not\(\[hidden\]\)[^{]*#tray) \{([^}]*)\}/m.exec(css)!;
   expect(document.querySelector(rule[1]!)).toBeNull(); document.getElementById('holding')!.hidden = false; expect(document.querySelector(rule[1]!)).toBe(document.getElementById('tray')); expect(rule[2]).toMatch(/opacity: 0;.*pointer-events: none;/); // unseen, it would still lie over the banner's buttons
+});
+test("in a room the card's buttons stay in view while its words scroll, and on a mat they scroll with them", () => {
+  const rule = /^(body\[data-room\][^{]*#choices) \{([^}]*)\}/m.exec(css)!, choices = () => document.getElementById('choices')!; expect(rule[2]).toMatch(/position: sticky; bottom: -20px; margin: 0 -12px -20px; padding: 0 12px 20px;/); /* the three go together, or the buttons move on a card that fits */ expect(rule[2]).toMatch(/background: var\(--paper\)/);
+  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); createApp(stage, { on: true, play() {} }, openStore({ getItem: () => null, setItem() {} } as unknown as Storage), () => ++clock);
+  expect(choices().matches(rule[1]!)).toBe(true); [...document.querySelectorAll('button')].find(b => b.textContent === 'Open the reading lamp')!.click(); expect(document.getElementById('back')!.hidden).toBe(false); expect(choices().matches(rule[1]!)).toBe(false);
 });
