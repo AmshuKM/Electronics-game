@@ -1,6 +1,6 @@
 # Hallway and kitchen (rooms 2 and 3): design
 
-Status: waiting for the owner's approval, 26 December 2026. Nothing here is built.
+Status: approved by the owner on 26 December 2026 ("Go for it. And merge it as well."). The lighthouse has been joined into `main`, at cbf488c. Step 1 is being built.
 
 Companions: the [course map](../../course-map.md), the [living room design](2026-12-25-living-room-design.md) for everything these rooms inherit, and three pictures from throwaway mockups: the [hallway](../../../mockups/hallway.jpg), the [kitchen](../../../mockups/kitchen.jpg) and the [new mat on a phone](../../../mockups/timer-mat.jpg).
 
@@ -629,7 +629,7 @@ It also borrows the paints, the camera, the mat's board, the glow and the button
 10. No printed page is shown until someone has built from it.
 11. The lighthouse is joined into `main` before this starts.
 
-**Needed from the owner:** a yes to this design, and a yes to joining the two branches. Before the public sees it: a teacher, and someone willing to build the porch light.
+**Given by the owner:** a yes to this design, and a yes to joining the two branches, which is done. **Still needed before the public sees it:** a teacher, and someone willing to build the porch light.
 
 ## The exact circuits
 
