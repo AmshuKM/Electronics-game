@@ -66,14 +66,20 @@ function railSpots(p: Placed, w: number, wide: number, tall: number): [x: number
 export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: Spot) => void, send: (a: Action) => void, finger: Finger) {
   const layer = document.getElementById('tags')!, view = { where: (spot: Spot) => stage.mat.where(spot) }; // the mat changes from room to room
   const posts = [PLUS, ...Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS)), MINUS].map(p => {
-    const main = button('', isRail(p) ? 'post rail' : 'post', () => tap({ post: p })), pill = document.createElement('span');
+    const main = button('', isRail(p) ? 'post rail' : 'post', e => tap(meant(p, e))), pill = document.createElement('span');
     pill.className = 'pill';
     main.append(pill);
     layer.append(main);
     return { p, main, pill };
   });
   const parts = new Map<string, PartTag>();
-  let brief = false, rails = false, full = false, scale = 0, chosen = new Map<string, [x: number, y: number]>(); // on a design brief, where each label goes, chosen again when the mat or its size changes
+  let brief = false, rails = false, full = false, waiting = false, clear = 0, scale = 0, chosen = new Map<string, [x: number, y: number]>(); // on a design brief, where each label goes, chosen again when the mat or its size changes
+
+  /** On a small screen the posts of a mat with rails leave its wires no room of their own. So a tap that's off a post's middle and right on a wire means the wire, unless a post is being waited for. */
+  function meant(p: PostId, { detail, clientX: x, clientY: y }: MouseEvent): Spot {
+    const at = view.where({ post: p }), wire = rails && !full && !waiting && detail && at && (isRail(p) ? Math.abs(y - at.y) : Math.hypot(x - at.x, y - at.y)) > clear ? stage.mat.wireAt(x, y) : null;
+    return wire ? { part: wire } : { post: p };
+  }
 
   function makePart(placed: Placed): PartTag {
     const id = placed.part.id, root = document.createElement('div'), tools = document.createElement('span');
@@ -111,6 +117,7 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
     rails = !!g.gadget.rails;
     brief = !g.gadget.early || rails;
     full = !!h.holding;
+    waiting = !!g.leads.red && !g.leads.black;
     scale = 0;
     for (const { p, main, pill } of posts) {
       if (isRail(p)) main.hidden = !rails;
@@ -188,6 +195,7 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
     if (layer.hidden || !first || !across || !down) return;
     const wide = across.x - first.x, tall = down.y - first.y;
     layer.classList.toggle('tight', rails && tall < TIGHT);
+    clear = 0.3 * Math.min(wide, tall);
     layer.style.setProperty('--post', `${Math.max(32, Math.min(44, wide * 0.8, tall * 0.9))}px`);
     for (const { p, main } of posts) if (isRail(p)) { if (rails) placeRail(p, main, wide); } else setPlace(main, view.where({ post: p }));
     const fresh = Math.abs(wide - scale) > 0.5;

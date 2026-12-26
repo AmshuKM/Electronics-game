@@ -35,6 +35,8 @@ h1 { margin: 0; padding: 8px 16px 9px; border-radius: 6px 14px 7px 13px; backgro
 #readouts dd { margin: 0; min-width: 3.1ch; font: 25px/1.05 var(--letters); font-variant-numeric: tabular-nums; }
 .chip { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--paper); box-shadow: 0 3px 0 #0004; }
 #sound, #ask-rooms { display: flex; align-items: center; gap: 8px; }
+#back:not([hidden]) ~ #ask-rooms span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* only its picture on a mat, where the row is full */
+@media (max-width: 1000px) { #back:not([hidden]) ~ #ask-rooms + #sound span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 #sound svg, #ask-rooms svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #sound:not(.off) .muted, #sound.off .waves { display: none; }
 .chip:hover, .choice:hover, .tile:hover, .pill:hover { background: #fff1c9; }

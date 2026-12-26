@@ -12,7 +12,7 @@ import { schematic, type Symbols } from './schematic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-export function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
+export function button(label: string, className: string, onClick: (e: MouseEvent) => void): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = className;

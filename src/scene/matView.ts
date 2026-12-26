@@ -20,6 +20,8 @@ export interface MatView {
   /** Where something is, in window pixels. */
   where(spot: Spot): { x: number; y: number } | null;
   pick(x: number, y: number): Spot | null;
+  /** The wire that's drawn here, or near enough for a finger to have meant it. */
+  wireAt(x: number, y: number): string | null;
   zoom(to: Zoom): void;
   /** Where the whole mat sits when it isn't zoomed, in window pixels. */
   box(): Rect | null;
@@ -267,6 +269,19 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     return null;
   }
 
+  function wireAt(x: number, y: number): string | null {
+    let best = 9, id: string | null = null; // pixels
+    for (const [wire, { placed, model }] of shown) if (placed.part.kind === 'wire') {
+      model.group.updateMatrixWorld();
+      const line = Array.from({ length: 17 }, (_, i) => onScreen(model.group.localToWorld(model.path.getPointAt(i / 16, v)), camera));
+      line.slice(1).forEach((b, i) => {
+        const a = line[i]!, dx = b.x - a.x, dy = b.y - a.y, along = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))), far = Math.hypot(a.x + along * dx - x, a.y + along * dy - y);
+        if (far < best) { best = far; id = wire; }
+      });
+    }
+    return id;
+  }
+
   function placeMarks() {
     let n = 0;
     const along = ({ model: { group } }: Shown, path: Model['path'], amps: number, backwards: boolean) => {
@@ -357,7 +372,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
       : tube(through([l.rest.x, 0.3, l.rest.z], [l.rest.x * 0.7 + e.x * 0.3, 0.62, l.rest.z * 0.6 + e.z * 0.4], [e.x, e.y, e.z]), 0.024, 40);
   }
 
-  return { show, live, where, pick, scene, camera, point, tick, box: () => box, zoom(to) { zoom = to; nudged = true; } };
+  return { show, live, where, pick, wireAt, scene, camera, point, tick, box: () => box, zoom(to) { zoom = to; nudged = true; } };
 }
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);

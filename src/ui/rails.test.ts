@@ -11,12 +11,12 @@ import { isRail, post, rowCol, type Placed } from '../mat/board';
 import { createApp, type App } from './app';
 import type { Spot } from '../scene/matView';
 
-let stored: string | null, clock: number, app: App, at: string, entered: string[], picked: Spot | null;
+let stored: string | null, clock: number, app: App, at: string, entered: string[], picked: Spot | null, near: string | null;
 let spread: [number, number] = [50, 44];
 const place = (spot: Spot) => { if (!('post' in spot)) return { x: 100, y: 100 }; const [r, c] = rowCol(spot.post); return { x: 90 + spread[0] * (Number.isNaN(c) ? 2.5 : c), y: 100 + spread[1] * r }; };
 const middleOf = ({ part, a, b }: Placed) => { if (part.kind === 'transistor') return place({ post: a }); const [p, q] = [place({ post: a }), place({ post: b })]; return isRail(a) ? { x: q.x, y: (p.y + q.y) / 2 } : isRail(b) ? { x: p.x, y: (p.y + q.y) / 2 } : { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
 const stage = {
-  mat: { show() {}, live() {}, zoom() {}, box: () => ({ x: 0, y: 0, width: 300, height: 300 }), where: place, pick: () => picked },
+  mat: { show() {}, live() {}, zoom() {}, box: () => ({ x: 0, y: 0, width: 300, height: 300 }), where: place, pick: () => picked, wireAt: () => near },
   room: { show() {}, where: () => ({ x: 0, y: 0 }), pick: () => null }, moving: false, go(to: string) { at = to; }, frame() {}, onFrame() {}, enter(room: { id: string }) { entered.push(room.id); },
 } as unknown as HouseStage;
 const storage = { getItem: () => stored, setItem(_: string, to: string) { stored = to; } } as unknown as Storage, saved = () => openStore(storage).load() as Save;
@@ -31,7 +31,7 @@ const reads = () => $('reads').textContent!;
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false })); HTMLCanvasElement.prototype.getContext = (() => new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: () => true })) as never;
-  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); stored = null; clock = 0; at = ''; entered = []; picked = null;
+  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); stored = null; clock = 0; at = ''; entered = []; picked = near = null;
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { const e = this as HTMLElement, shows = e.classList.contains('part') ? [...e.children].filter(c => c.classList.contains('pill') && !(c as HTMLElement).hidden) : [e]; return shows.reduce((sum, c) => sum + 14 + 7 * c.textContent!.length, 0); } }); // about as wide as what shows on it Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { return 24; } });
   app = createApp(stage, { on: true, play() {} }, openStore(storage), () => ++clock, tryOutRoom, async () => living); run(0.2);
 });
@@ -120,3 +120,9 @@ test('the way back leads to the living room, which works as it always has', asyn
   hit('Open the reading lamp', 'Switch: off'); expect(find('Plus rail')).toBeUndefined(); expect(saved().gadgets.lamp!.step).toBe('measure');
 });
 test('with a wire in hand, no other wire gets between a finger and a post', () => { tile('wire'); expect(document.querySelectorAll('#tags .part.match')).toHaveLength(0); expect($('held').textContent).not.toMatch(/swap/); hit('Put in the tray'); tile('r1000'); expect(document.querySelectorAll('#tags .part.match').length).toBeGreaterThan(0); });
+test('a tap that is off the middle of a post and right on a wire means the wire, but not while a post is being waited for', () => {
+  const tap = (col: number, dx: number) => { const { x, y } = place({ post: post(0, col) }); find(new RegExp(`^Post, row 1, column ${col + 1}`))!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x + dx, clientY: y })); }, tools = () => [...document.querySelectorAll('.part.wire .tools')].filter(t => !(t as HTMLElement).hidden).length;
+  near = 'wire-1'; tap(3, 4); expect(tools()).toBe(0); expect(find(/^Post, row 1, column 4.*red lead/)).toBeDefined(); tap(4, 17); expect(tools()).toBe(0); expect(find(/^Post, row 1, column 5.*black lead/)).toBeDefined();
+  tap(3, 17); expect(tools()).toBe(1); expect(find('Lift off wire')).toBeDefined(); near = null; tap(3, 17); expect(tools()).toBe(0);
+  near = 'wire-1'; tile('wire'); tap(3, 17); expect($('held').textContent).toMatch(/second post/); hit('Put in the tray', /^Post, row 1, column 4/); expect(tools()).toBe(0);
+});
