@@ -263,3 +263,39 @@ In `trial.ts`: `type Trial = (mat: Imagined) => Generator<void, unknown>`, `Imag
 ### Task 12: A fresh review
 
 - [ ] One fresh reviewer reads the design, this plan and the branch, and tries to make it say something untrue. Fix what it finds, test first. Update `README.md`. Record the figures and rulings here. Commit. Merge nothing.
+
+---
+
+## As built
+
+**The speed target is met.** In Chrome on this computer, with the built game:
+
+| | Here | Slowed 4 times | Slowed 6 times |
+|---|---|---|---|
+| One second of the hand mixer. The target is 0.25 s at 4 times | 0.06 s | 0.22 s | 0.31 s |
+| Twenty seconds of the stair light | 0.0007 s | 0.0027 s | 0.0040 s |
+| Pictures a second with the mixer running | 166 | about 60 | about 20, at 90% of real time |
+
+Two days of the porch light, in steps of 15 seconds, took 0.1 s here and 0.8 s slowed 4 times with the engine alone.
+
+**The living room's download grew by 7.6 KB,** from 213.8 to 221.4 KB of script. The design says it doesn't grow. The labels, the board, the mat's drawing and the app are shared, so the new mat's share of them comes along. Hooks through all of them would cost more than they save. The try-out mat, with the bigger simulator, is 24.8 KB of its own, and is only fetched at its address.
+
+**What changed in the design:** the hand mixer's battery column, a value the two-comparator fan needs, the cooker fan at 20 °C with 1000 ohms, two of the doorbell's times, and the sentence about slamming the scale's needle. Each says so where it stands.
+
+**Decisions made while building:**
+
+- A coil with nowhere at all to go is stopped at 200 V, as if it sparked.
+- A timer rests 2 millionths of a second between flips, as a comparator does. Nothing in the design is near that fast.
+- A meter sees through a transistor if it could pass a trickle, as a real one would.
+- Each game carries its own way of settling a board, `Game.settle`. Stories stay plain functions.
+- A gadget says which chips it wants to hear about, `hears`. A mixer flips 800 times a second.
+- The kitchen's notebook has no field in the record. `did` already keeps short facts. If step 3 needs more, that's version 6.
+- The number a leg waits for is only named when nothing but the battery can move it.
+- A light that would flash more than three times a second shows its steady average.
+- With reduced motion, the arrows, the needles and the paper change once a second.
+- After slowing the clock, the paper shows the older, coarser part as a band from lowest to highest.
+- On an upright phone the paper folds to one line before the mat gets smaller. A message takes the tray's place until it's tapped away, so the mat stays still between two taps.
+- While one finger holds a button, another can't tap a post. Browsers make no click for it. Put the leads on first.
+- `#try` stays in the address after going to the living room, so a reload comes back to the mat.
+
+**Known and left:** at 360 wide, the hand mixer's "Dial" and one "Diode" label overlap by 14 by 22 pixels. Held sideways at 812 by 375, some labels cover posts until you zoom in. A wire's own tap spot is small on a phone, as in the living room, until you zoom in.
