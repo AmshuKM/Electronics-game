@@ -4,7 +4,9 @@ import page from '../index.html?raw';
 
 const fail = { stage: false, app: false };
 vi.mock('./scene/stage', () => ({ createStage: () => { if (fail.stage) throw new Error('no WebGL'); return { onFrame() {}, frame() {}, moving: false }; } }));
-vi.mock('./ui/app', () => ({ createApp: () => { if (fail.app) throw new Error('a bug of ours'); return { free: () => ({}) }; } }));
+const opened: string[] = [], fetched = { tryout: 0 };
+vi.mock('./ui/app', () => ({ createApp: (_: unknown, __: unknown, ___: unknown, ____: unknown, room: { id: string }) => { if (fail.app) throw new Error('a bug of ours'); opened.push(room.id); return { free: () => ({}), tick() {}, up() {}, down() {} }; } }));
+vi.mock('./rooms/tryout', () => { fetched.tryout++; return { tryOutRoom: { id: 'try' } }; });
 
 const open = async (what: Partial<typeof fail>) => {
   Object.assign(fail, { stage: false, app: false }, what);
@@ -24,3 +26,5 @@ test('any other fault while opening is owned up to', async () => {
   const text = await open({ app: true });
   expect(text).toContain('Something went wrong'); expect(text).not.toContain('3D');
 });
+test('an ordinary address opens the living room, and never fetches the try-out mat', async () => { location.hash = ''; opened.length = 0; await open({}); expect(opened).toEqual(['living']); expect(fetched.tryout).toBe(0); });
+test('the try-out mat opens at its own address', async () => { location.hash = '#try'; opened.length = 0; await open({}); expect(opened).toEqual(['try']); expect(fetched.tryout).toBe(1); location.hash = ''; });
