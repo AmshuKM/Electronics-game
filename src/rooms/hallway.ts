@@ -22,7 +22,10 @@ const evening: Room['evening'] = (found, at) => {
   if (typeof e !== 'object' || !e?.spells || e.trouble || e.ends || !e.nights) return null;
   const now = timeAt(at), begun = e.spells.filter(s => s.from <= now), lit = begun.some(s => s.to === null || s.to > now), over = at >= EVENING;
   const title = over ? 'One evening and one night' : now < 4800 ? 'Dusk' : now < 40_800 ? 'The middle of the night' : 'Dawn', outside = now < 4800 ? "It's getting dark outside." : now < 40_800 ? 'The hours go by.' : "It's getting light again.";
-  const light = !begun.length ? (over ? 'The light never came on.' : "The light hasn't come on yet.") : lit ? (over ? 'The light is still on.' : begun.length > 1 ? 'The light has come on again.' : 'The light has come on.') : `The light ${over ? '' : 'has '}${over ? 'came' : 'come'} on ${times(begun.length)}, and ${over ? 'went' : 'gone'} out by itself.`;
+  const already = begun[0]?.from === 0, more = begun.length - +already, gone = over ? 'went out' : 'has gone out';
+  const light = !begun.length ? (over ? 'The light never came on.' : "The light hasn't come on yet.")
+    : lit ? (over ? 'The light is still on.' : begun.length > 1 ? 'The light has come on again.' : already ? 'The light was on already.' : 'The light has come on.')
+    : already ? `The light was on already, and it ${gone} by itself.${more ? ` Then it came on again ${times(more)}, and went out.` : ''}` : `The light ${over ? 'came' : 'has come'} on ${times(more)}, and ${over ? 'went' : 'gone'} out by itself.`;
   return { lux: luxAt(now), lit, card: { title, body: over ? light : `${outside} ${light}` } };
 };
 

@@ -91,3 +91,9 @@ test('the lamp comes back dim: the plan says so, it can be opened and mended, an
 test('a finished porch light has nothing to turn off, since it comes on by itself', async () => {
   const { hallwayRoom } = await import('../rooms/hallway'); load(hallwayRoom, fixed('porch-light')); hit('Porch light'); expect(title()).toBe('The porch light works'); expect(find('Turn it')).toBeUndefined(); hit('Let it be dusk'); expect(state.playing).toEqual(['porch-light']); expect(find('Let it be dusk')).toBeUndefined();
 });
+test('an evening says of a light that was on from the start that it was on already', async () => {
+  const { hallwayRoom } = await import('../rooms/hallway'), says = (spells: { from: number; to: number | null }[], at: number) => hallwayRoom.evening!({ works: false, spells: spells.map(s => ({ ...s, lux: 300 })), nights: 9, waits: 1, lights: 1, most: 1 }, at)!.card.body;
+  const always = [{ from: 0, to: null }], day = [{ from: 0, to: 2000 }, { from: 43_000, to: null }], noon = [{ from: 0, to: 2000 }];
+  expect(says(always, 6)).toMatch(/The light was on already\.$/); expect(says(always, 20)).toBe('The light is still on.'); expect(says(noon, 1)).toMatch(/was on already\.$/); expect(says(noon, 14)).toMatch(/The light was on already, and it has gone out by itself\.$/); expect(says(noon, 20)).toBe('The light was on already, and it went out by itself.');
+  expect(says(day, 19)).toMatch(/The light has come on again\.$/); expect(says([...day.slice(0, 1), { from: 43_000, to: 43_100 }], 20)).toBe('The light was on already, and it went out by itself. Then it came on again once, and went out.');
+});
