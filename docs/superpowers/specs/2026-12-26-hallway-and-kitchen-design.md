@@ -1,6 +1,6 @@
 # Hallway and kitchen (rooms 2 and 3): design
 
-Status: approved by the owner on 26 December 2026 ("Go for it. And merge it as well."). The lighthouse has been joined into `main`, at cbf488c. Step 1 is being built.
+Status: approved by the owner on 26 December 2026 ("Go for it. And merge it as well."). The lighthouse has been joined into `main`, at cbf488c. Step 1 is built and merged. Step 2 is being built.
 
 Companions: the [course map](../../course-map.md), the [living room design](2026-12-25-living-room-design.md) for everything these rooms inherit, and three pictures from throwaway mockups: the [hallway](../../../mockups/hallway.jpg), the [kitchen](../../../mockups/kitchen.jpg) and the [new mat on a phone](../../../mockups/timer-mat.jpg).
 
@@ -318,6 +318,8 @@ Four bars show how it does. They come from a trial of two whole evenings, with a
 
 - **The sensor goes straight to the timer's legs.** The light stays on for 9 minutes at dusk, and comes on again at dawn.
 - **The night light's transistor powers the timer.** The chip gets its power so gradually that it restarts again and again while the dusk makes up its mind. In the trials the light then stayed on for only 1 to 3 minutes. The makers don't promise what a real chip does there, so it might do anything.
+
+**Both have been worked out a second time,** on 26 December 2026, from hand-written balances of current with no circuit engine. The first is on for 8.8 minutes at dusk and comes on again at dawn. The second starts about 340 times with 33,000 ohms above the sensor, and 360 with 47,000, before its power holds. Its light then lasts 2.6 minutes or 1.1. They agree with what's said here.
 
 The design that works joins them with the timing capacitor itself, which passes on the change and not the level. The second hint says exactly that.
 
