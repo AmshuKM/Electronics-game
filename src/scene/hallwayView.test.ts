@@ -23,8 +23,13 @@ test('every thing in it, and the way on, can be seen and tapped', () => {
   const view = build(); view.point({ x: 0, y: 0, width: innerWidth, height: innerHeight }); view.scene.updateMatrixWorld();
   for (const id of [...ALL, 'kitchen-door'] as HallSpot[]) { const { x, y } = view.where(id)!; expect(x, id).toBeGreaterThan(0); expect(x, id).toBeLessThan(innerWidth); expect(y, id).toBeGreaterThan(0); expect(y, id).toBeLessThan(innerHeight); } expect(view.pick(2, 2)).toBeNull();
 });
+test('it is nowhere for something from another room, whose labels stay a moment longer', () => { expect(build().where('lamp' as HallSpot)).toBeNull(); expect(finish(createRoomView(true)).where('doorbell' as never)).toBeNull(); });
 test('nothing glows until it is mended, and with reduced motion one look is enough', () => {
   const bright = (state: Partial<RoomState>) => { const view = build(state), all: number[] = []; view.scene.traverse(o => { if (o instanceof Mesh && 'emissiveIntensity' in o.material) all.push(o.material.emissiveIntensity); }); expect(view.tick(1)).toBe('still'); return Math.max(...all); };
   expect(bright({})).toBeLessThanOrEqual(1); expect(bright({ on: ['stair-light'], next: null })).toBeLessThanOrEqual(1); expect(bright({ on: ALL, playing: ['stair-light'] })).toBeGreaterThan(1.5);
+});
+test('the porch light waits in the dark, as the note asks, until it is dusk', () => {
+  const glass = (state: Partial<RoomState>) => { const view = build({ on: ALL, made: true, ...state }), all: number[] = []; view.scene.traverse(o => { if (o instanceof Mesh && 'emissiveIntensity' in o.material) all.push(o.material.emissiveIntensity); }); return Math.max(...all); };
+  expect(glass({})).toBeLessThan(1.5); expect(glass({ playing: ['porch-light'] })).toBeGreaterThan(2);
 });
 test('leaving frees every shape', () => { const { scene } = build({ on: ALL }); let left = 0; scene.traverse(o => { if (o instanceof Mesh) { left++; o.geometry.addEventListener('dispose', () => { left--; }); } }); expect(left).toBeGreaterThan(50); freeScene(scene); expect(left).toBe(0); });

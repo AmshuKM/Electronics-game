@@ -88,3 +88,6 @@ test('the lamp comes back dim: the plan says so, it can be opened and mended, an
   load(living, fixed(...LIVING, ...HOUSE[1]!.things.map(t => t.id))); expect(state).toMatchObject({ dim: true, ready: true, next: 'lamp' }); expect(find('Reading lamp')!.getAttribute('aria-label')).toMatch(/dim/); hit('Rooms'); expect($('plan').textContent).toMatch(/The reading lamp needs another look/); hit('Close');
   hit('Open the reading lamp'); expect(at).toBe('mat'); expect(title()).toBe('The lamp by the armchair again'); hit('New switch', 'Switch: off', 'Switch: off'); hit('Back to the room'); expect(state.dim).toBeUndefined(); expect(saved().gadgets['lamp-dim']!.fixed).toBe(true); expect(saved().gadgets.lamp!.fixed).toBe(true); hit('Reading lamp', 'The snapped wire', 'Reset'); expect(title()).toBe('Three parts and some wire');
 });
+test('a finished porch light has nothing to turn off, since it comes on by itself', async () => {
+  const { hallwayRoom } = await import('../rooms/hallway'); load(hallwayRoom, fixed('porch-light')); hit('Porch light'); expect(title()).toBe('The porch light works'); expect(find('Turn it')).toBeUndefined(); hit('Let it be dusk'); expect(state.playing).toEqual(['porch-light']); expect(find('Let it be dusk')).toBeUndefined();
+});

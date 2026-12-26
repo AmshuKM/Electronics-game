@@ -33,7 +33,7 @@ export const hallwayRoom: Room = {
     { id: 'doorbell', name: doorbell.name, gadget: doorbell, plays: { label: 'Ring the bell', seconds: 4, voice: 'chime' } },
     { id: 'stair-light', name: stairLight.name, gadget: stairLight, plays: { label: 'Press the button', seconds: 30 } }, // longer than on the mat, where nobody wants to wait that long
     { id: 'door-alarm', name: doorAlarm.name, gadget: doorAlarm, plays: { label: 'Open the cupboard', stop: 'Shut the door and press quiet', voice: 'buzzer' } },
-    { id: 'porch-light', name: porchLight.name, brief: true, gadget: porchLight },
+    { id: 'porch-light', name: porchLight.name, brief: true, gadget: porchLight, plays: { label: 'Let it be dusk', seconds: 8 } },
   ],
   doors: [{ id: 'kitchen-door', to: 'kitchen' }],
   first: { title: 'The middle of the night', body: "The cat has followed you out here, and it has noticed a mouse. Nothing in the hallway does its job. Open something up, and find out why." },

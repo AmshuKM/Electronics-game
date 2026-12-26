@@ -17,7 +17,7 @@ const FLOOR = at(0.98, 0.075, -2.35), SLOT = at(0.75, 1.33, -2.72); // where the
 const SMALL = 0.66, { lerp, clamp, smoothstep } = MathUtils;
 const MOON = new Color('#9fc3e6'), AMBER = new Color('#ffc983'), DAYLIGHT = new Color('#fff3dc');
 /** How light it looks, from 0 in the dark to 1 in full daylight. */
-const dayness = (lux: number) => clamp((Math.log10(lux) + 1.3) / 4.3, 0, 1);
+const dayness = (lux: number) => clamp((Math.log10(lux) + 1.3) / 4.3, 0, 1), DUSK = 26; // lux, about when a good porch light comes on
 
 export function* createHallwayView(calm: boolean): Generator<void, RoomScene<HallSpot>> {
   const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), hall = yield* buildHallway(), { cat, kitchen, toadstool, stair, lantern, alarm, chime, card, mouse, sky } = hall, seat = cat.body.parent!;
@@ -53,8 +53,8 @@ export function* createHallwayView(calm: boolean): Generator<void, RoomScene<Hal
     const is = (id: HallSpot) => +state.on.includes(id), plays = (id: HallSpot) => +!!state.playing?.includes(id), next = state.next as HallSpot | null; // the kitchen door doesn't beckon, since it leads nowhere yet
     night = towards(night, is('night-light'), 3);
     lit = towards(lit, plays('stair-light'), lit < plays('stair-light') ? 6 : 9);
-    outside = towards(outside, sky_ ? +sky_.lit : is('porch-light'), 5);
-    day = towards(day, sky_ ? dayness(sky_.lux) : 0, 8);
+    outside = towards(outside, sky_ ? +sky_.lit : plays('porch-light'), 5); // dark until it's dusk, or it wouldn't be doing its job
+    day = towards(day, sky_ ? dayness(sky_.lux) : plays('porch-light') * dayness(DUSK), 8);
     sounding = towards(sounding, plays('door-alarm'), 9);
     open = towards(open, plays('door-alarm'), 6);
     fled = towards(fled, plays('door-alarm'), fled < plays('door-alarm') ? 2.6 : 1.4);

@@ -27,7 +27,7 @@ export function createEyes<Id extends string>(camera: PerspectiveCamera, whole: 
       look.halfHeight = lerp(whole.halfHeight, 1.5, near);
       aim(camera, free, look);
     },
-    where: (thing: Id) => onScreen(v.copy(spots[thing].label), camera),
+    where: (thing: Id) => (thing in spots ? onScreen(v.copy(spots[thing].label), camera) : null), // the labels of the last room stay a moment longer than it does
     pick(x: number, y: number): Id | null {
       ray.setFromCamera(pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
       const hit = ray.intersectObjects(Object.values<Mesh>(balls))[0]?.object;
