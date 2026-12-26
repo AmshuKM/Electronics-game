@@ -81,6 +81,9 @@ export function base(group: Group, material = charcoal(), ends = ENDS, wide = 1.
   for (const { x, z } of ends) { add(group, rod(0.06 * thin, 0.075 * thin, 0.12), brass, x, 0.22, z + 0.06); add(group, ball(0.06 * thin, 12), brass, x, 0.29, z + 0.06); }
 }
 
+/** Whether a part is a lamp, which must never be shown flashing too fast. */
+export const isLamp = (kind: Part['kind']) => ['lamp', 'board', 'signal', 'buoy'].includes(kind);
+
 export function deviceFor({ kind, pins, scale }: Part): Device {
   switch (kind) {
     case 'lamp': return lamp();

@@ -89,6 +89,7 @@ const both = (more = '') => program.replace(MAIN, `  int half = 0;
   }`);
 
 const LEAP = 7; // more than the sea can move between one reading and the next
+export const stepsIn = (dots: number[]) => dots.filter((d, i) => i && Math.abs(d - dots[i - 1]!) > LEAP).length;
 
 export const chart: Machine = {
   id: 'chart',
@@ -115,7 +116,7 @@ export const chart: Machine = {
     if (chip.stopped?.crashed) return 'crashes';
     if (dots.length < 20) return 'blank';
     if (Math.max(...dots) - Math.min(...dots) < 60) return 'flat';
-    const leaps = dots.filter((d, i) => i && Math.abs(d - dots[i - 1]!) > LEAP).length;
+    const leaps = stepsIn(dots);
     if (leaps < 2) return dots.length < 300 * SECONDS ? 'few' : 'works';
     return dots.length > 750 * SECONDS ? 'torn' : 'steps';
   },

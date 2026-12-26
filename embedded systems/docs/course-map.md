@@ -158,4 +158,12 @@ Facts about pins come from the [Pico's own software kit](https://github.com/rasp
 
 **And the lamp room** ([design](superpowers/specs/2026-12-26-lamp-room-design.md)), which is the last. The chip can now hand over to another program in its flash, and seal and check messages. Tests run on the sheet. The great lamp shines over the sea, and the last machine is the learner's own, with a page about building it for real.
 
+**It has been checked for access** (26 December 2026): the first machine was played from start to finish by keyboard alone, and all 35 were opened to check that everything has a name and that all the words can be read against what's behind them. It was also tried with reduced motion, a high-contrast theme, wide text spacing, and windows down to 320 pixels wide. Three rules came out of it, for anything that's added later:
+
+- **No lamp is shown flashing more than three times a second,** whatever the learner's program does. `isLamp` in `src/scene/models.ts` says which parts that covers, and `src/scene/flash.ts` in the living house does the work.
+- **A line is never only a number.** A screen reader is told the words of the next line, and which line the cursor is on.
+- **A picture's words say what's wrong with it,** not just what it is.
+
+It hasn't been tried with a real screen reader, or by anybody who uses one.
+
 That's the whole map. Still to do from it: an earlier machine coming back with a different fault, which was planned as the way to revise. And nobody has yet built a real machine from it, tried it as a beginner, or reviewed it as a teacher.

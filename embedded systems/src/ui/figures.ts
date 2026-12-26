@@ -3,6 +3,7 @@ import { STACK, type Chip } from '../chip/chip';
 import type { Message } from '../chip/world';
 import { wavesOf } from '../chip/world';
 import { outputsOf, type Game, type Machine } from '../game/game';
+import { stepsIn } from '../machines/chart';
 
 const $ = (id: string) => document.getElementById(id)!;
 const put = (el: Element, text: string) => { if (el.textContent !== text) el.textContent = text; };
@@ -117,7 +118,8 @@ export function createFigures() {
     dots = total;
     const from = 640 - drawn.length;
     chart.querySelector('path')!.setAttribute('d', drawn.map((v, i) => `${i ? 'L' : 'M'}${from + i} ${250 - Math.round(v * 0.95)}`).join(''));
-    chart.setAttribute('aria-label', total ? 'The chart. Waves, one after another.' : 'The chart. Nothing has been drawn yet.');
+    const steps = stepsIn(drawn);
+    chart.setAttribute('aria-label', `The chart. ${!total ? 'Nothing has been drawn yet.' : Math.max(...drawn) - Math.min(...drawn) < 60 ? 'A line that hardly moves.' : steps ? `Waves, with ${steps === 1 ? 'a sudden step' : `${steps} sudden steps`} in them.` : 'Smooth waves, with no steps in them.'}`);
   }
   const row = (pieces: [string, string][], words: string) => {
     const el = document.createElement('li'), boxes = document.createElement('span'), says = document.createElement('small');

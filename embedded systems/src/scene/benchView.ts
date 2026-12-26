@@ -2,10 +2,11 @@
 import { DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Raycaster, Scene, SpotLight, Vector2, Vector3 } from 'three';
 import { aim, onScreen, type Rect, type View } from '../../../src/scene/camera';
 import { matModel } from '../../../src/scene/models';
+import { steady } from '../../../src/scene/flash';
 import { add, canvasTexture, darkWire, redWire, through, tube } from '../../../src/scene/paint';
 import { share } from '../chip/chip';
 import { canPress, type Game, type MachineId, type Part } from '../game/game';
-import { boardModel, deviceFor, leg, widthOf, type Device } from './models';
+import { boardModel, deviceFor, isLamp, leg, widthOf, type Device } from './models';
 
 export interface BenchView extends View {
   show(game: Game): void;
@@ -28,7 +29,7 @@ function places(kinds: Part['kind'][]): number[] {
 const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist', 'radio', 'swell', 'recorder', 'buoy', 'screen', 'channel', 'daylight', 'battery', 'heat', 'eye']; // these change without any of their pins doing so
 /** What a part's look depends on: its pins, or a finger if it hasn't any. */
 const linesOf = (part: Part) => (part.pins.length || !canPress(part) ? part.pins : [-1]);
-interface Placed { part: Part; device: Device; power: number[]; middle: Vector3 }
+interface Placed { part: Part; device: Device; power: number[]; shown: number[]; steadied: ReturnType<typeof steady>[]; middle: Vector3 } // shown is the power, except that a lamp is never shown flashing too fast
 
 export function createBenchView(calm: boolean): BenchView {
   const scene = new Scene(), camera = new PerspectiveCamera(26, 1, 0.5, 60), parts = new Group(), board = boardModel();
@@ -78,7 +79,7 @@ export function createBenchView(calm: boolean): BenchView {
       const ends = device.ends.map(e => e.clone().add(at).add(new Vector3(0, 0.19, 0.06))), many = pins.length > 1;
       const middles = legs.map((name, i) => wire(leg(name), ends[i]!, redWire, !pins.length || pins[i]! > 15 ? 0.45 : part.kind === 'button' || (canPress(part) && nth === 0 && !many) ? 0.36 : 0.14, many ? 0.024 : undefined));
       if (legs.length) wire(leg('GND', pins[0]! < 10 ? 2 : Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
-      return { part, device, power: linesOf(part).map(() => 0), middle: middles[Math.floor(pins.length / 2)] ?? at };
+      return { part, device, power: linesOf(part).map(() => 0), shown: linesOf(part).map(() => 0), steadied: linesOf(part).map(steady), middle: middles[Math.floor(pins.length / 2)] ?? at };
     });
     lit = placed.find(p => ['lamp', 'board', 'signal'].includes(p.part.kind));
     if (lit) lamplight.position.x = lit.device.group.position.x;
@@ -91,7 +92,7 @@ export function createBenchView(calm: boolean): BenchView {
     changed = false;
     const { chip, world, running, held } = game;
     if (running) still = time;
-    for (const { part, power, device } of placed) {
+    for (const { part, power, shown, steadied, device } of placed) {
       const { kind } = part, button = canPress(part);
       linesOf(part).forEach((pin, i) => {
         const goal = button ? +held : running ? share(chip, pin, LOOKBACK) : chip.level(pin), was = power[i]!, near = Math.abs(goal - was) < 0.003;
@@ -99,11 +100,14 @@ export function createBenchView(calm: boolean): BenchView {
         power[i] = near ? goal : was + (goal - was) * (1 - Math.exp(-dt * (button ? 26 : 11)));
         if (!near || (was > 0 && (kind === 'bell' || kind === 'horn') && !calm && running)) busy = true;
         if (!near && button) moved = true;
+        const shows = isLamp(kind) ? steadied[i]!(power[i]!, dt) : power[i]!;
+        if (shows !== shown[i]) busy = true;
+        shown[i] = shows;
       });
       if (MOVES.includes(kind) && running) busy = true;
-      device.show(power, still, chip, world);
+      device.show(shown, still, chip, world);
     }
-    lamplight.intensity = lit ? (lit.power.reduce((a, b) => a + b, 0) / lit.power.length) * (lit.power.length > 1 ? 1.4 : 4) : 0; // a row of lamps mustn't light up its own unlit ones
+    lamplight.intensity = lit ? (lit.shown.reduce((a, b) => a + b, 0) / lit.shown.length) * (lit.shown.length > 1 ? 1.4 : 4) : 0; // a row of lamps mustn't light up its own unlit ones
     return moved ? 'moving' : busy ? 'lively' : 'still';
   }
 

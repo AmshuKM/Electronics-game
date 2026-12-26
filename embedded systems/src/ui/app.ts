@@ -199,6 +199,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       stage.mat.show(game);
       sheet.show(game);
       panel.showMat(game, [said ?? game.say, warning].filter(Boolean).join(' ')); // last, so a new card is brought into view
+      sheet.tell(game); // after the card, so a screen reader hears what a line did and then what's next
       live(game);
     } else {
       wake();

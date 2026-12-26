@@ -53,6 +53,8 @@
           <textarea id="code" aria-labelledby="sheet-title" aria-describedby="status" maxlength="20000" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
         </div>
         <p id="status"></p>
+        <p id="told" class="unseen" role="status"></p>
+        <p id="where" class="unseen" role="status"></p>
         <dl id="memory" aria-label="The chip's memory"></dl>
         <figure id="register" role="img" hidden>
           <figcaption>The register <code>gpio_out</code>, pins 15 to 0</figcaption>
@@ -114,11 +116,12 @@
     <div class="answers"><button type="button" class="choice">Keep my progress</button><button type="button" class="choice">Start over</button></div>
   </dialog>
   <dialog id="about" aria-labelledby="about-title">
-    <h2 id="about-title">About and privacy</h2>
+    <h2 id="about-title" tabindex="-1" autofocus>About and privacy</h2>
     <p>The sleeping lighthouse is a game about embedded systems: the small chips inside everyday machines, and the programs that run them. You learn by watching what a program really does, and mending it.</p>
     <p>Your progress stays in this browser. Nothing about you or what you do here is sent anywhere, and nothing is tracked.</p>
     <h3>What's simplified</h3>
     <p>The chip here is a pretend one, modelled on the Raspberry Pi Pico. It runs far slower than a real one, and knows only the parts of C that this lighthouse needs. Real buttons chatter as they're pressed. The ones in the boathouse are perfect, but some of the ones upstairs aren't.</p>
+    <p>No lamp here is shown flashing more than three times a second, because faster flashing can harm some people. It glows steadily instead, and the strip still draws what the pin really does.</p>
     <p>A real pin can't drive a bell or a foghorn by itself. On the mat, each of those has a small board under it that does the heavy work.</p>
     <p>The temperature sensor behaves like a real one, a TMP36. The wind sensor and its datasheet are made up, but it's spoken to just as a real one would be. The oil gauge works like a common one, the HC-SR04, that has been made for the Pico's 3.3 volts.</p>
     <p>In the engine room, things that ought to take a week or an hour take a few seconds. And when this chip runs out of memory it stops and says so. A real one usually carries on for a while, and goes wrong somewhere else.</p>
@@ -128,7 +131,7 @@
     <div class="answers"><button type="button" class="choice">Close</button></div>
   </dialog>
   <dialog id="board" aria-labelledby="board-title">
-    <h2 id="board-title">Build it for real</h2>
+    <h2 id="board-title" tabindex="-1" autofocus>Build it for real</h2>
     <p>This is always optional. Everything here runs from a USB lead or ordinary batteries. Never join any of it to the mains.</p>
     <h3>What you need</h3>
     <p>A Raspberry Pi Pico with its pins on, and a USB lead that carries data. A breadboard and some wires. A push button, an LED, a 330 ohm resistor, a light-dependent resistor and a 10,000 ohm one. For the bell, a small buzzer that works at 3 volts and takes no more than 10 milliamps.</p>

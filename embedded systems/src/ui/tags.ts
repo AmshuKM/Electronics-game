@@ -51,7 +51,10 @@ export function createTags(stage: LightStage, finger: Finger) {
   let handled = false;
   const down = () => { handled = true; finger.down(); };
   press.addEventListener('pointerdown', e => { if (e.button === 0) { press.setPointerCapture(e.pointerId); down(); } });
-  press.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(); });
+  press.addEventListener('keydown', e => {
+    if (e.repeat) { if (e.key === 'Enter') e.preventDefault(); } // or the browser clicks again and again, for as long as it's held
+    else if (e.key === ' ' || e.key === 'Enter') down();
+  });
   press.addEventListener('pointerup', finger.up);
   for (const end of ['pointercancel', 'blur']) press.addEventListener(end, () => { handled = false; finger.up(); }); // no click follows these
   press.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') finger.up(); });

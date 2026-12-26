@@ -13,7 +13,8 @@ import { floorOf, FLOORS, MACHINES, STOREYS, type Floor } from '../machines/ligh
 import { clockRoom } from './clockRoom';
 import { engineRoom } from './engineRoom';
 import { lampRoom } from './lampRoom';
-import { glowing, soundRings } from './models';
+import { steady } from '../../../src/scene/flash';
+import { glowing, isLamp, soundRings } from './models';
 import { radioRoom } from './radioRoom';
 import { towerRoom, type Show } from './towerRoom';
 import { watchRoom } from './watchRoom';
@@ -295,7 +296,8 @@ export function createTowerView(calm: boolean): TowerView {
 
   let state: TowerState = { floor: 'boathouse', next: null, awake: [], chips: {}, worlds: {} }, near = 0, by: MachineId = 'lantern', time = 0, saved = 0, first = true, changing = true, beckon = 0, up = 0, climb = 0; // climb is how far up the stairs the view has got: 0 is outside, 1 is the first room, and so on
   const warmth = STOREYS.map(() => 0); // how awake each floor is
-  const pins = Object.fromEntries(MACHINES.map(m => [m.id, outputsOf(m).flatMap(p => p.pins)])) as Record<MachineId, number[]>, power = Object.fromEntries(IDS.map(id => [id, pins[id].map(() => 0)])) as Record<MachineId, number[]>;
+  const pins = Object.fromEntries(MACHINES.map(m => [m.id, outputsOf(m).flatMap(p => p.pins)])) as Record<MachineId, number[]>, power = Object.fromEntries(IDS.map(id => [id, pins[id].map(() => 0)])) as Record<MachineId, number[]>, shown = Object.fromEntries(IDS.map(id => [id, pins[id].map(() => 0)])) as Record<MachineId, number[]>;
+  const calmed = Object.fromEntries(MACHINES.map(m => [m.id, outputsOf(m).flatMap(p => p.pins.map(() => (isLamp(p.kind) ? steady() : null)))])) as Record<MachineId, (ReturnType<typeof steady> | null)[]>; // a lamp is never shown flashing too fast, whatever the learner has made it do
   const awakeOn = (floor: Floor) => state.awake.filter(id => floorOf(id) === floor).length / FLOORS[floor].length;
 
   function tick(dt: number): ReturnType<View['tick']> {
@@ -320,15 +322,17 @@ export function createTowerView(calm: boolean): TowerView {
         const goal = chip ? share(chip, pin, LOOKBACK) : 0, was = power[id][i]!, gap = goal - was;
         // eased even with reduced motion, so a lamp told to flicker fast glows evenly and nothing flashes hard
         const is = power[id][i] = Math.abs(gap) < 0.003 ? goal : was + gap * (1 - Math.exp(-passed * 11));
-        if (is !== was) seen = true;
-        if (is !== goal) settled = false;
+        const shows = calmed[id][i]?.(is, passed) ?? is;
+        if (is !== was || shows !== shown[id][i]) seen = true;
+        if (is !== goal || shows !== is) settled = false;
+        shown[id][i] = shows;
       });
-      show[id](power[id], calm ? 0.1 : time, chip, state.worlds[id]);
+      show[id](shown[id], calm ? 0.1 : time, chip, state.worlds[id]);
     }
     if (calm && !changing && !seen) return 'still';
     changing = !settled;
 
-    for (const { id, light } of lamps) light.intensity = power[id][0]! * 5;
+    for (const { id, light } of lamps) light.intensity = shown[id][0]! * 5;
     inside.emissiveIntensity = warm * 0.9;
     hearth.intensity = warm * 7;
     upstairs.rooms.forEach((room, i) => {

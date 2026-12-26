@@ -474,3 +474,37 @@ test('a machine of your own can be taken away and built', () => {
   type('#include "hardware/adc.h"', '#include "hardware/adc.h"\n#include "pico/sleep.h"'); hit('Load'); hit('Build it for real'); expect($('board-also').hidden).toBe(false); expect($('board-also').textContent).toContain('pico-extras'); expect($('board-kit').textContent).toContain('hardware_adc hardware_sleep'); hit('Close');
   expect(buildFile('#include "pico/stdlib.h"')).toMatch(/pico_sdk_init\(\)\n\nadd_executable\(my_machine main\.c\)\ntarget_link_libraries\(my_machine pico_stdlib\)\npico_add_extra_outputs\(my_machine\)\n$/);
 });
+
+// for a screen reader, and for somebody who can't use a mouse
+const told = () => $('told').textContent, where = () => $('where').textContent;
+test('what a screen reader hears after each line: what the line did, and then the words of the next one', async () => {
+  hit('Open the door lantern'); expect(told()).toBe('Next is line 6: gpio_init(LANTERN);');
+  const order: string[] = []; for (const id of ['message', 'told']) new MutationObserver(() => order.push(id)).observe($(id), { childList: true, characterData: true, subtree: true });
+  hit('One line'); await new Promise(r => setTimeout(r)); expect(order).toEqual(['message', 'told']); expect(message()).toBe('Line 6 ran, and nothing changed.'); expect(told()).toBe('Next is line 7: gpio_set_dir(LANTERN, GPIO_OUT);');
+  hit('Run'); expect(told()).toBe(''); wait(1.2); hit('Pause'); expect(told()).toMatch(/^Next is line \d+: \S/);
+  type('500', '400'); expect(told()).toBe(status()); expect(told()).toContain('The chip still has the old program');
+});
+test("a choice that's only a line number says what is on that line", () => {
+  hit('Open the door lantern', 'Run'); wait(2.5); hit(...Array(6).fill('One line')); expect(title()).toBe('Which line is wrong?');
+  expect(nameOf(find('Line 12')!)).toBe('Line 12: gpio_put(LANTERN, 1);  // off'); expect(find('Line 12')!.textContent).toBe('Line 12'); expect($('announce').textContent).toMatch(/^Which line is wrong\? /);
+});
+test('the sheet opens at its first line, and says which line the cursor is on whenever that changes', () => {
+  hit('Open the door lantern'); expect(code().selectionStart).toBe(0);
+  const go = (line: number, by: string) => { const at = code().value.split('\n').slice(0, line - 1).join('\n').length + +(line > 1); code().setSelectionRange(at, at); code().dispatchEvent(new Event(by)); };
+  go(1, 'focus'); expect(where()).toBe('Line 1'); go(9, 'keyup'); expect(where()).toBe('Line 9');
+  code().dispatchEvent(new Event('blur')); expect(where()).toBe(''); go(9, 'focus'); expect(where()).toBe('Line 9');
+});
+test('holding Enter on the button keeps it down, as holding Space does', () => {
+  hit('Doorbell', 'Open it', 'Run'); const press = find('Button')!, key = (kind: string, repeat = false) => !press.dispatchEvent(new KeyboardEvent(kind, { key: 'Enter', repeat, cancelable: true })), down = () => press.getAttribute('aria-pressed');
+  expect(key('keydown')).toBe(false); press.click(); expect(down()).toBe('true');
+  for (let i = 0; i < 5; i++) { if (!key('keydown', true)) press.click(); wait(0.05); expect(down()).toBe('true'); } // a browser clicks again for each repeat, unless it's told not to
+  key('keyup'); wait(0.3); expect(down()).toBe('false');
+});
+test('the long pages open at their beginning', () => {
+  for (const id of ['about-title', 'board-title']) { expect($(id).hasAttribute('autofocus'), id).toBe(true); expect($(id).getAttribute('tabindex'), id).toBe('-1'); }
+});
+test("the chart's words say whether there are steps in it", () => {
+  const says = () => $('chart').getAttribute('aria-label');
+  radioRoom(); hit('Chart recorder', 'Open it', 'Run'); wait(3); expect(says()).toMatch(/^The chart\. Waves, with \d+ sudden steps in them\.$/);
+  hit('Back to the lighthouse'); tune('chart'); wait(3); expect(says()).toBe('The chart. Smooth waves, with no steps in them.');
+});

@@ -21,8 +21,11 @@ function inkLine(text: string): HTMLElement {
   return row;
 }
 
+/** What's on one line of the program that the chip has. */
+export const lineOf = (g: Game, line: number) => g.loaded.split('\n')[line - 1]?.trim() ?? '';
+
 export function createSheet(send: (a: Action) => void) {
-  const code = $<HTMLTextAreaElement>('code'), ink = $('ink'), run = $('run'), load = $('load'), status = $('status'), memory = $('memory'), register = $('register'), manual = $<HTMLDetailsElement>('manual'), stopAt = $('stop');
+  const code = $<HTMLTextAreaElement>('code'), ink = $('ink'), run = $('run'), load = $('load'), status = $('status'), memory = $('memory'), register = $('register'), manual = $<HTMLDetailsElement>('manual'), stopAt = $('stop'), told = $('told'), where = $('where');
   let shown: string | null = null, marked = -1, wrong = -1, boxes = '', running = false, page = '', bits = -1, canStop = false, stops: ReadonlySet<number> = new Set();
   const cells = Array.from({ length: SHOWN }, (_, i) => { const cell = document.createElement('span'); cell.dataset.pin = String(SHOWN - 1 - i); return cell; });
   $('bits').append(...cells);
@@ -33,6 +36,9 @@ export function createSheet(send: (a: Action) => void) {
   const cursor = () => code.value.slice(0, code.selectionStart).split('\n').length;
   stopAt.addEventListener('click', () => send({ type: 'stop at', line: cursor() }));
   code.addEventListener('click', e => { if (canStop && e.offsetX < GUTTER) send({ type: 'stop at', line: cursor() }); });
+  // a screen reader can't see the numbers down the side, so it's told which line the cursor is on
+  for (const e of ['focus', 'keyup', 'click']) code.addEventListener(e, () => put(where, `Line ${cursor()}`));
+  code.addEventListener('blur', () => put(where, ''));
   code.addEventListener('input', () => send({ type: 'write', sheet: code.value }));
   code.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing) return;
@@ -58,7 +64,7 @@ export function createSheet(send: (a: Action) => void) {
     canStop = !!g.machine.canStop;
     stopAt.hidden = !canStop;
     $('sheet-bar').classList.toggle('four', canStop);
-    if (code.value !== g.sheet) code.value = g.sheet; // setting it loses the cursor, so only when it has to
+    if (code.value !== g.sheet) { code.value = g.sheet; code.setSelectionRange(0, 0); } // setting it loses the cursor, so only when it has to
     if (g.sheet !== shown) {
       shown = g.sheet;
       ink.replaceChildren(...g.sheet.split('\n').map(inkLine));
@@ -124,5 +130,10 @@ export function createSheet(send: (a: Action) => void) {
     now.forEach(({ shows }, i) => put(memory.children[i]!.lastElementChild as HTMLElement, shows));
   }
 
-  return { show, live };
+  /** The line that's marked, in words, for a screen reader. */
+  function tell(g: Game) {
+    put(told, isEdited(g) ? status.textContent! : g.running || marked < 1 ? '' : `Next is line ${marked}: ${lineOf(g, marked)}`);
+  }
+
+  return { show, live, tell };
 }
