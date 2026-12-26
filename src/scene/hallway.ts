@@ -25,7 +25,7 @@ export interface Hallway {
   group: Group; kitchen: Door; cat: Cat;
   sky: MeshBasicMaterial; // the same garden by day, over the one by night
   lantern: Lit & { group: Group }; stair: Lit & { at: Vector3 }; toadstool: Lit & { at: Vector3 };
-  alarm: Lit & { leaf: Group; group: Group }; chime: { group: Group; tubes: Group[] }; card: Mesh; mouse: Group;
+  alarm: Lit & { leaf: Group; shelf: Group; group: Group }; chime: { group: Group; tubes: Group[] }; card: Mesh; mouse: Group;
 }
 
 export function* buildHallway(): Generator<void, Hallway> {
@@ -121,8 +121,9 @@ function cupboard(room: Group): Hallway['alarm'] {
   inside.position.set(0, 1.12, 0.004);
   c.add(inside);
   join(c, white(), [...[-0.66, 0.66].map((s): Piece => [softBox(0.12, 2.36, 0.1, 0.03), s, 1.18, 0.02]), [softBox(1.44, 0.13, 0.12, 0.03), 0, 2.36, 0.02]]);
-  add(c, softBox(1.1, 0.06, 0.3, 0.02), wood(), 0, 1.02, 0.02);
-  add(c, rod(0.2, 0.2, 0.34), tomato(), 0.27, 1.22, 0.06); add(c, rod(0.21, 0.21, 0.07), cream(), 0.27, 1.42, 0.06);
+  const shelf = set(c, 0, 0, 0); // there's no room behind the door, so it only shows once that's open
+  add(shelf, softBox(1.1, 0.06, 0.3, 0.02), wood(), 0, 1.02, 0.02);
+  add(shelf, rod(0.2, 0.2, 0.34), tomato(), 0.27, 1.22, 0.06); add(shelf, rod(0.21, 0.21, 0.07), cream(), 0.27, 1.42, 0.06);
   const leaf = set(c, -0.6, 0, 0.1);
   add(leaf, softBox(1.18, 2.2, 0.08, 0.03), mustard(), 0.59, 1.12, 0);
   join(leaf, paint('#cf9720', { contrast: 0.03 }), [1.62, 0.62].map((y): Piece => [softBox(0.8, 0.8, 0.05, 0.02), 0.59, y, 0.04]));
@@ -131,7 +132,7 @@ function cupboard(room: Group): Hallway['alarm'] {
   add(group, softBox(0.5, 0.26, 0.16, 0.05), cream());
   add(group, ball(0.08), glass, 0.1, 0.02, 0.09).castShadow = false;
   add(group, rod(0.05, 0.05, 0.03), mustard(), -0.12, 0.02, 0.09).rotation.x = Math.PI / 2;
-  return { leaf, group, glass: [glass], halo: halo(group, 0.1, 0.02, 0.19, '#ff5a35') };
+  return { leaf, shelf, group, glass: [glass], halo: halo(group, 0.1, 0.02, 0.19, '#ff5a35') };
 }
 /** A toadstool, standing where the bottom step is. */
 function nightLight(room: Group): Hallway['toadstool'] {

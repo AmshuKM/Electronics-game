@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import page from '../../index.html?raw';
 import { HOUSE, type Place } from '../gadgets/house';
 import { nightLight } from '../gadgets/nightlight';
+import type { Placed } from '../mat/board';
+import { porchLight as design } from '../mat/circuits';
 import { living } from '../rooms/living';
 import { kit } from '../rooms/kit';
 import type { Room } from '../rooms/rooms';
@@ -58,3 +60,26 @@ test('"Remind me" shows two circuits, closes, and gives the focus back', async (
   const { porchLight } = await import('../gadgets/porch'); load({ ...hall, things: [{ id: 'porch-light', name: 'porch light', brief: true, gadget: porchLight }] } as Place & Room); hit('Open the porch light', 'Remind me'); const dialog = $('remind') as HTMLDialogElement; expect(dialog.open).toBe(true); expect(dialog.querySelectorAll('svg')).toHaveLength(2); expect(dialog.textContent).toMatch(/Night light.*Stair light/s);
   hit('Back to the mat'); expect(dialog.open).toBe(false); expect(document.activeElement).toBe(find('Remind me')); expect($('bars').children).toHaveLength(4);
 });
+
+// what mended things do in the hallway, and an evening in twenty seconds
+const run = (seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += 0.05) app.tick(0.05); };
+const inHall = async (...ids: string[]) => { const { hallwayRoom } = await import('../rooms/hallway'); let heard: string[] = []; const hums = { ...hallwayRoom, kit: { ...kit, hum: () => ({ play(voices: ReadonlyMap<string, { kind: string }>) { heard = [...voices.values()].map(v => v.kind); } }) } } as Room; load(hums, fixed(...ids)); return { heard: () => heard }; };
+test('the bell rings for a few seconds, and can be heard', async () => { const { heard } = await inHall('doorbell'); hit('Doorbell', 'Ring the bell'); run(1); expect(state.playing).toEqual(['doorbell']); expect(heard()).toEqual(['chime']); expect(find('Ring the bell')).toBeUndefined(); run(4); expect(state.playing).toBeUndefined(); expect(heard()).toEqual([]); expect(find('Ring the bell')).toBeDefined(); });
+test('the stair light goes out by itself, later than on the mat', async () => { await inHall('stair-light'); hit('Stair light', 'Press the button'); run(20); expect(state.playing).toEqual(['stair-light']); run(11); expect(state.playing).toBeUndefined(); });
+test('the alarm goes on until quiet is pressed, or until they go somewhere else', async () => {
+  const { heard } = await inHall('door-alarm', 'doorbell'); hit('Door alarm', 'Open the cupboard'); run(60); expect(state.playing).toEqual(['door-alarm']); expect(heard()).toEqual(['buzzer']); hit('Shut the door and press quiet'); expect(state.playing).toBeUndefined(); run(0.1); expect(heard()).toEqual([]);
+  hit('Open the cupboard', 'Open it again'); run(0.2); expect(heard()).toEqual([]); hit('Back to the room'); expect(state.playing).toBeUndefined();
+});
+test('with the sound off nothing is heard, but it still shows', async () => { const { heard } = await inHall('doorbell'); hit('Doorbell', 'Ring the bell'); run(0.2); expect(heard()).toEqual(['chime']); hit('Sound on'); run(0.2); expect(heard()).toEqual([]); expect(state.playing).toEqual(['doorbell']); });
+test('something that was only just mended does its thing once, on the way back', async () => { await inHall('night-light'); hit('Open the doorbell'); run(0.2); const spare = [...document.querySelectorAll<HTMLElement>('#tray button')].find(b => b.dataset.id === 'c220')!; spare.click(); hit('220'); run(0.3); hit('Back to the room'); expect(state.playing).toEqual(['doorbell']); run(6); hit('Doorbell', 'Open it again', 'Back to the room'); expect(state.playing).toBeUndefined(); });
+
+const sky: ({ lux: number; lit: boolean } | null)[] = [], evening = async (placed: Placed[]) => {
+  const { hallwayRoom } = await import('../rooms/hallway'), { porchLight } = await import('../gadgets/porch'); sky.length = 0; (stage.room as { evening?: (as: (typeof sky)[number]) => void }).evening = as => { sky.push(as); };
+  load({ ...hallwayRoom, things: [{ id: 'porch-light', name: 'porch light', brief: true, gadget: { ...porchLight, start: placed } }] }); hit('Open the porch light');
+};
+test('"Run an evening" shows in the room what the trial saw, can be run again, and leads back to the mat', async () => {
+  await evening(design); for (let i = 0; i < 40 && !/There's a light on the porch/.test(title()!); i++) app.tick(0.02); hit('Run an evening'); expect(at).toBe('room'); expect(title()).toBe('Dusk'); expect(body()).toMatch(/hasn't come on yet/); const seen = new Set<string>(); for (let t = 0; t < 21; t += 0.1) { app.tick(0.1); seen.add(`${title()}: ${body()}`); }
+  expect([...seen].some(s => /^Dusk: .*The light has come on\./.test(s))).toBe(true); expect([...seen].some(s => /^Dawn: /.test(s))).toBe(true); expect(title()).toBe('One evening and one night'); expect(body()).toMatch(/came on once/); const on = sky.flatMap(s => (s ? [s.lit] : [])); expect(on.filter((is, i) => is && !on[i - 1])).toHaveLength(1); expect(sky[0]!.lux).toBeGreaterThan(300); expect(Math.min(...sky.flatMap(s => (s ? [s.lux] : [])))).toBeLessThan(0.1);
+  hit('Run it again'); expect(title()).toBe('Dusk'); hit('Back to the mat'); expect(at).toBe('mat'); expect(sky.at(-1)).toBeNull(); for (let i = 0; i < 40 && !find('Run an evening'); i++) app.tick(0.02); hit('Run an evening', 'Kitchen'); expect(sky.at(-1)).toBeNull(); expect(title()).toBe('The kitchen');
+});
+test('before there is a whole evening to show, it says so', async () => { await evening(design.slice(0, 2)); hit('Run an evening'); expect(at).toBe('mat'); expect(message()).toBe("There's no whole evening to show yet."); await evening(design); hit('Run an evening'); expect(message()).toMatch(/^There's no whole evening to show yet\. It's still being worked out/); });

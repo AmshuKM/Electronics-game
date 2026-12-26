@@ -4,7 +4,7 @@ import { finished, HOUSE, isFixed, roomCard, suggested } from '../gadgets/house'
 import { play, resume, start, stepOf, type Action, type Game } from '../game/game';
 import type { Part, Placed } from '../mat/board';
 import { living } from '../rooms/living';
-import { roomCalled, type Room } from '../rooms/rooms';
+import { EVENING, roomCalled, type Room } from '../rooms/rooms';
 import { emptySave, merge, pack, type Save } from '../save/record';
 import type { openStore } from '../save/store';
 import type { Rect } from '../scene/camera';
@@ -47,6 +47,7 @@ const LATE = (room: string) => `The ${called(room)} didn't arrive, so you're sti
 const MISSING = (room: string) => `The ${called(room)} didn't arrive, so this is the living room. Nothing is lost. Check your connection, and reload the page to try again.`;
 const FETCHING = 0.6; // seconds before it's said that a room is still on its way
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BUDGET = 9; // milliseconds of each frame that a mat with a clock may spend on working itself out
 
 export function createApp(stage: HouseStage, sound: ReturnType<typeof createSound>, store: ReturnType<typeof openStore>, now: () => number = Date.now, first: Room = living, fetchRoom = roomCalled, missing?: string): App { // missing: the room they were in, if it couldn't be fetched
@@ -58,6 +59,9 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
   let timing: (() => string | null) | null = null;
   let picked: string | null = null, hands = emptyHands, said: string | null = null, warned = stored === 'newer', warning = warned ? NEWER : missing ? MISSING(missing) : '', flipped = false;
   let going = false; // on the way to another room
+  const playing = new Map<string, number>(); // what's doing its thing in the room, and for how many more seconds. Infinity: until it's told to stop
+  let fresh = false; // whether what's on the mat was still broken when it was opened
+  let evening: { id: string; found: unknown; at: number; shown: number } | null = null; // an evening that's going by in the room, and how far it has got
   const ahead = new Set<string>(); // rooms that have been sent for before anyone asked
   let asked = 0; // which choice opened the building page
   let pressing = ''; // the painted button that a finger is on
@@ -89,6 +93,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     if (choice?.leave) return leave();
     if (choice?.guide && action.type === 'choose') { asked = action.index; return guide.open(was.board); }
     if (choice?.remind) { const { index } = action as Action & { type: 'choose' }; return room.kit!.remind(was.gadget.reminders ?? [], () => panel.focusChoice(index)); }
+    if (choice?.evening) return watch(was);
     if (choice?.times) { timing = room.kit!.timing(); return tell('Timing it. This takes a few seconds.'); }
     if (action.type === 'reset-fuse' || action.type === 'undo') flipped = false; // both happen on the front
     after(was, open.bench ? open.bench.send(action) : play(was, action), action);
@@ -150,6 +155,8 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
   function enter(id: string) {
     if (going) return;
     refresh();
+    fresh = !save.gadgets[id]?.fixed;
+    settle();
     open = begin(id);
     move('mat', id);
   }
@@ -168,6 +175,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
       await stage.enter(to, by);
       there = true;
       open = null; picked = null; timing = null;
+      settle();
       hum?.play(new Map());
       room = to;
       if (save.room !== to.id) keep({ ...save, room: to.id });
@@ -195,6 +203,8 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     timing = null;
     hum?.play(new Map());
     if (room.only) return void visit(room.only.back);
+    const plays = room.things.find(t => t.id === id)?.plays;
+    if (id && fresh && plays && save.gadgets[id]?.fixed) playing.set(id, plays.seconds ?? 4); // it shows that it works now, once
     move('room', id);
   }
   function move(to: 'room' | 'mat', by?: string) {
@@ -210,7 +220,34 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     panel.focus();
   }
 
+  /** Everything in the room stops what it was doing. */
+  function settle() {
+    playing.clear();
+    if (evening) { evening = null; stage.room.evening?.(null); }
+  }
+  /** An evening in the room, from what the trial has seen of the design on the mat. */
+  function watch(game: Game) {
+    if (!room.evening?.(game.found.mended, 0)) return tell(`There's no whole evening to show yet.${!('mended' in game.found) && Object.keys(game.gadget.trials?.(game) ?? {}).length ? " It's still being worked out, so try again in a moment." : ''}`);
+    const { id } = open!, { found } = game;
+    leave();
+    settle();
+    evening = { id, found: found.mended, at: 0, shown: -1 };
+    pass(0);
+    panel.focus();
+  }
+  /** Lets the evening go on. With reduced motion the sky changes once a second. */
+  function pass(seconds: number) {
+    const e = evening!, over = e.at >= EVENING;
+    e.at = Math.min(EVENING, e.at + seconds);
+    const at = calm && e.at < EVENING ? Math.floor(e.at) : e.at;
+    if ((over && e.shown >= EVENING) || at === e.shown) return;
+    e.shown = at;
+    const now = room.evening!(e.found, at)!;
+    stage.room.evening?.(now);
+    panel.showRoom({ ...now.card, buttons: [{ label: 'Back to the mat', does: 'mat', thing: e.id }, { label: 'Run it again', does: 'again', thing: e.id }] }, warning);
+  }
   function pick(id: string) {
+    if (evening) settle();
     picked = id;
     warning = '';
     show();
@@ -243,7 +280,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     show();
   }
 
-  const panel = createPanel({ send, hold, test, leave, setSound, startOver, act: (does, thing) => ({ open: enter, toggle, go: (to: string) => void visit(to, room.doors.find(d => d.to === to)?.id), play: () => {}, stop: () => {} })[does](thing), flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send, finger), things = createThings(stage, pick);
+  const panel = createPanel({ send, hold, test, leave, setSound, startOver, act: (does, thing) => ({ open: enter, toggle, go: (to: string) => void visit(to, room.doors.find(d => d.to === to)?.id), play: (id: string) => { sound.play('press'); playing.set(id, room.things.find(t => t.id === id)!.plays!.seconds ?? Infinity); show(); }, stop: (id: string) => { sound.play('press'); playing.delete(id); show(); }, mat: enter, again: () => { evening!.at = 0; evening!.shown = -1; pass(0); } })[does](thing), flip, step: times => zooming.step(times), whole: () => zooming.reset() }), tags = createTags(stage, tap, send, finger), things = createThings(stage, pick);
   const guide = createGuide(() => panel.focusChoice(asked)), bars = createBars(tell), zooming = createZoom({
     box: () => (!open || stage.moving ? null : flipped ? panel.back() : stage.mat.box()),
     free: panel.free,
@@ -268,11 +305,12 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     if (open) {
       panel.showMat(asItIs(open.game), hands, [said ?? open.game.say, warning].filter(Boolean).join(' '), flipped, room.kit?.symbols);
       showCircuit(open.game);
-    } else if (!room.only) panel.showRoom(roomCard(save, picked, room), warning);
+    } else if (evening) { evening.shown = -1; pass(0); } else if (!room.only) panel.showRoom(roomCard(save, picked, room, new Set(playing.keys())), warning);
+    if (!open && !playing.size) hum?.play(new Map());
     strip?.show(open?.bench ?? null);
     bars.show(open?.game ?? null);
     const next = suggested(save, room), ids = room.things.map(t => t.id), ready = finished(save, room.id);
-    stage.room.show({ on: ids.filter(isOn), next, ...(room.things.some(t => t.brief && isFixed(save, t)) && { made: true as const }), ...(ready && { ready }) });
+    stage.room.show({ on: ids.filter(isOn), next, ...(room.things.some(t => t.brief && isFixed(save, t)) && { made: true as const }), ...(ready && { ready }), ...(playing.size && { playing: [...playing.keys()] }) });
     if (ready) for (const { to } of room.doors) if (HOUSE.some(r => r.id === to && r.built) && !ahead.has(to)) { ahead.add(to); void fetchRoom(to).catch(() => ahead.delete(to)); } // its door has just begun to glow
     document.getElementById('ask-rooms')!.hidden = !!room.only;
     document.body.dataset.room = room.id;
@@ -291,7 +329,18 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     }
     return all;
   }
+  /** The room's own clock, for whatever is doing something in it. */
+  function rest(passed: number) {
+    if (evening) return pass(passed);
+    const was = playing.size;
+    for (const [id, left] of [...playing]) if (left <= passed) playing.delete(id); else playing.set(id, left - passed);
+    if (playing.size !== was) show();
+    if (!was) return;
+    hum ??= room.kit?.hum() ?? null;
+    hum?.play(new Map(!sound.on ? [] : [...playing].flatMap(([id, left]) => { const plays = room.things.find(t => t.id === id)?.plays, kind = plays?.voice; return kind ? [[id, { kind, level: Math.min(1, left / 2), hertz: kind === 'chime' ? 523 : 410 }] as const] : []; })));
+  }
   function tick(passed: number) {
+    if (!open && !stage.moving && !going) return rest(passed);
     if (!open?.bench || stage.moving) return;
     const { bench } = open, was = open.game, from = performance.now(), enough = (share = 1) => performance.now() - from > BUDGET * share;
     if (timing) { // the mat waits, so that the two don't get in each other's way

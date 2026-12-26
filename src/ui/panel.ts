@@ -183,7 +183,7 @@ export function createPanel({ send, hold, test, leave, act, startOver, setSound,
       showPlace('room');
       showBack(null, false);
       showTurning(null, null);
-      showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => act(b.does, b.thing), ['open', 'go', 'play'].includes(b.does)]));
+      showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => act(b.does, b.thing), ['open', 'go', 'play', 'mat'].includes(b.does)]));
       fixes.replaceChildren();
       fixes.dataset.for = '';
       tell(say);

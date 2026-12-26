@@ -22,7 +22,7 @@ const dayness = (lux: number) => clamp((Math.log10(lux) + 1.3) / 4.3, 0, 1);
 export function* createHallwayView(calm: boolean): Generator<void, RoomScene<HallSpot>> {
   const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), hall = yield* buildHallway(), { cat, kitchen, toadstool, stair, lantern, alarm, chime, card, mouse, sky } = hall, seat = cat.body.parent!;
   scene.add(hall.group);
-  const ambient = new HemisphereLight('#8fb6d6', '#2b3a3a', 0), fill = new DirectionalLight('#8fb8d8', 0), low = new PointLight('#ffb98a', 0, 0, 1.6), lamp = new PointLight('#ffbe78', 0, 0, 2), bounce = new PointLight('#ffc98a', 0, 0, 1.4), porch = new SpotLight('#9fc3e6', 0, 14, 0.62, 0.5, 1.6);
+  const ambient = new HemisphereLight('#a6bfd8', '#3a4240', 0), fill = new DirectionalLight('#a9c0dc', 0), low = new PointLight('#ffb98a', 0, 0, 1.6), lamp = new PointLight('#ffbe78', 0, 0, 2), bounce = new PointLight('#ffc98a', 0, 0, 1.4), porch = new SpotLight('#9fc3e6', 0, 14, 0.62, 0.5, 1.6);
   fill.position.set(6, 8, 9);
   low.position.copy(toadstool.at).add(at(0, 0.24, 0.45));
   lamp.position.copy(stair.at).add(at(0.12, -0.05, 0));
@@ -66,14 +66,14 @@ export function* createHallwayView(calm: boolean): Generator<void, RoomScene<Hal
     first = false;
 
     shine(toadstool, night, 0.85, 1.5);
-    low.intensity = night * 1.1;
+    low.intensity = night * 1.8;
     shine(stair, lit, 1.7, 2);
     lamp.intensity = lit * 17;
     bounce.intensity = lit * 13;
     lantern.group.visible = !!state.made || !!sky_;
     shine(lantern, outside, 2.6, 2);
-    ambient.intensity = 0.95 + lit * 0.35 + night * 0.08 + outside * 0.1 + day * 0.9;
-    fill.intensity = 0.62 + lit * 0.15 + day * 0.6;
+    ambient.intensity = 1.55 + lit * 0.35 + night * 0.12 + outside * 0.15 + day * 0.7;
+    fill.intensity = 0.95 + lit * 0.15 + day * 0.5;
     porch.color.copy(MOON).lerp(AMBER, outside).lerp(DAYLIGHT, day * (1 - outside));
     porch.intensity = 16 + outside * 48 + day * 70;
     sky.opacity = day;
@@ -81,6 +81,7 @@ export function* createHallwayView(calm: boolean): Generator<void, RoomScene<Hal
     shine(alarm, sounding * (calm ? 0.8 : 0.65 + 0.35 * Math.sin(time * 5)), 1.8, 0.8); // less than once a second
     alarm.group.position.x = calm ? 0 : Math.sin(time * 9) * 0.012 * sounding;
     alarm.leaf.rotation.y = -0.95 * open;
+    alarm.shelf.visible = open > 0.1;
     chime.tubes.forEach((t, i) => { t.rotation.z = calm ? 0 : Math.sin(time * (3.1 + i * 0.7)) * 0.13 * ringing; });
     card.visible = posted > 0.01;
     card.position.lerpVectors(SLOT, FLOOR, posted);

@@ -58,8 +58,8 @@ export function suggested(save: Save): ThingId | null;
 export function suggested(save: Save, place: Place): string | null;
 export function suggested(save: Save, { things } = LIVING): string | null { return things.find(t => !isFixed(save, t))?.id ?? null; }
 
-/** go: through a door, to the room that's named. play and stop: something that looks after itself. */
-export interface RoomCard { title: string; body: string; note?: string; buttons: { label: string; does: 'open' | 'toggle' | 'go' | 'play' | 'stop'; thing: string }[] }
+/** go: through a door, to the room that's named. play and stop: something that looks after itself. again and mat: once an evening has gone by. */
+export interface RoomCard { title: string; body: string; note?: string; buttons: { label: string; does: 'open' | 'toggle' | 'go' | 'play' | 'stop' | 'again' | 'mat'; thing: string }[] }
 
 const UNBUILT = "The kitchen isn't built yet. That's as far as the house goes for now.";
 /** What a door says. One is never locked, only easier later. */

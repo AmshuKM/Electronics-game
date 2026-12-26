@@ -3,13 +3,28 @@ import { doorAlarm } from '../gadgets/alarm';
 import { doorbell } from '../gadgets/doorbell';
 import { nightLight } from '../gadgets/nightlight';
 import { porchLight } from '../gadgets/porch';
+import type { Evenings } from '../gadgets/jobs';
 import { stairLight } from '../gadgets/stairlight';
+import { luxAt } from '../mat/evening';
 import { createHallwayView } from '../scene/hallwayView';
 import { createMatView } from '../scene/matView';
 import { RAILS } from '../scene/railMat';
 import type { RoomScene } from '../scene/roomView';
 import { kit } from './kit';
-import type { Room } from './rooms';
+import { EVENING, type Room } from './rooms';
+
+const CLOCK = [[0, 900], [13, 3600], [15, 39_600], [EVENING, 47_500]] as const; // seconds of watching, and what they show of a day. Dusk gets the most, and the middle of the night goes by at a rush
+const timeAt = (at: number) => { const i = Math.max(1, CLOCK.findIndex(([t]) => t >= at)), [a, x] = CLOCK[i - 1]!, [b, y] = CLOCK[i]!; return x + ((Math.min(at, EVENING) - a) / (b - a)) * (y - x); };
+const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+/** What the trial saw of its first evening and night. */
+const evening: Room['evening'] = (found, at) => {
+  const e = found as Evenings | null;
+  if (typeof e !== 'object' || !e?.spells || e.trouble || e.ends || !e.nights) return null;
+  const now = timeAt(at), begun = e.spells.filter(s => s.from <= now), lit = begun.some(s => s.to === null || s.to > now), over = at >= EVENING;
+  const title = over ? 'One evening and one night' : now < 4800 ? 'Dusk' : now < 40_800 ? 'The middle of the night' : 'Dawn', outside = now < 4800 ? "It's getting dark outside." : now < 40_800 ? 'The hours go by.' : "It's getting light again.";
+  const light = !begun.length ? (over ? 'The light never came on.' : "The light hasn't come on yet.") : lit ? (over ? 'The light is still on.' : begun.length > 1 ? 'The light has come on again.' : 'The light has come on.') : `The light ${over ? '' : 'has '}${over ? 'came' : 'come'} on ${times(begun.length)}, and ${over ? 'went' : 'gone'} out by itself.`;
+  return { lux: luxAt(now), lit, card: { title, body: over ? light : `${outside} ${light}` } };
+};
 
 export const hallwayRoom: Room = {
   id: 'hallway', name: 'hallway',
@@ -26,5 +41,5 @@ export const hallwayRoom: Room = {
   done: { title: 'The hallway is finished', body: "It's the middle of the night, and everything here looks after itself. The kitchen door has opened a crack, but the kitchen isn't built yet. That's as far as the house goes for now." },
   view: calm => createHallwayView(calm) as Generator<void, RoomScene<string>>, mat: calm => createMatView(calm, RAILS),
   warmth: () => 0, // it stays night
-  kit,
+  kit, evening,
 };
