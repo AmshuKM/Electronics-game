@@ -24,7 +24,7 @@ function known(g: Game): string | null {
 }
 
 function moving(g: Game): Card {
-  const title = 'Move one end of one wire', nudge = 'Only the end on the plus rail has to move.', links = g.board.placed.filter(isLink), old = links.find(p => p.part.id === WIRE), other = changed({ ...g, board: { ...g.board, placed: g.board.placed.filter(p => !links.includes(p)) } }, [WIRE]);
+  const title = 'Move one end of one wire', nudge = 'Only the end on the plus rail has to move.', links = g.board.placed.filter(isLink), old = links.find(p => [p.a, p.b].includes(PLUS)), other = changed({ ...g, board: { ...g.board, placed: g.board.placed.filter(p => !links.includes(p)) } }, [WIRE]);
   if (other) return other;
   if (old && links.length === 1) return { title, nudge, body: 'Lift off the wire that goes from A to the plus rail. Then use it, or a new one, to join A to B.', hint: 'Tap the wire that goes up from A, then Lift off. Then tap A, then B.' };
   if (links.length) return { title, nudge: "There's a wire on A that wasn't there before.", body: 'The only new wire it needs is the one from A to B. Lift off any other wire that you put on A.', hint: 'Tap the wire that goes from A, then Lift off. Then tap Wire, then A, then B.' };

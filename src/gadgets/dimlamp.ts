@@ -21,7 +21,7 @@ function card(g: Game): Card {
       swap: () => ({ body: '', hint: 'Tap New switch, then tap the old one. Then turn it on.' }), join: () => ({ body: '', hint: 'Tap New switch, then tap A, then B. Then turn it on.' }),
       blown: { body: '', hint: 'Tap New bulb, then tap the blown one.' }, other: { body: '', hint: 'Press Reset to put everything back where it was.' },
     });
-    return { title, body, nudge: g.did.has('found') ? "A closed switch shouldn't take any of the push for itself." : 'Something is different from how you found it. The tray has what came off.', hint };
+    return { title, body, nudge: g.did.has('found') ? "A closed switch shouldn't take any of the push for itself." : `Something is different from how you found it.${g.aside.length ? ' The tray has what came off.' : ''}`, hint };
   }
   return { title, body, nudge: "The bulb isn't getting the whole push of the battery. So where does the rest of it go?", hint: 'Turn the switch on, and measure from A to B, right across it. What should there be across a closed switch?' };
 }

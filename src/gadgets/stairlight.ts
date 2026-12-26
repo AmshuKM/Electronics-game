@@ -57,7 +57,7 @@ export const stairLight: Gadget = {
     {
       id: 'blame', title: 'It never gets there', body: "The capacitor filled as far as 3 V, and there it stopped. The chip is waiting for 4, so it goes on waiting. What would keep a capacitor from filling up?",
       hints: ['It stops where it loses as much as it gains.', 'It loses its charge as fast as the resistor can fill it. It leaks.'],
-      choices: [{ label: 'The resistor is too big', reply: 'Not the resistor. A bigger one only fills it more slowly. It would still get there.' }, { label: 'The capacitor leaks', did: 'blamed' }, { label: 'The chip is broken', reply: "Not the chip. It's still waiting for its 4 V, just as it should." }],
+      choices: [{ label: 'The resistor is too big', reply: 'Not the resistor. With a good capacitor, a bigger one only takes longer.' }, { label: 'The capacitor leaks', did: 'blamed' }, { label: 'The chip is broken', reply: "Not the chip. It's still waiting for its 4 V, just as it should." }],
       done: g => g.did.has('blamed') || g.did.has('found'),
     },
     { id: 'test', ...story(or([OLD], g => testing(g, OLD, 'Is that what it is?', 'capacitor', 'The meter can tell a leak.'))), done: g => g.did.has('found') },

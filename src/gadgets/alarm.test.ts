@@ -13,6 +13,7 @@ test('every card, in order, from the note to the end', () => {
   g.choose('What if the battery is switched off and on?'); look().choose('It stays quiet'); look(); expect(g.body).toMatch(/It's sounding, and the door is shut/); g.press('pack').wait(); expect(g.body).toMatch(/The battery is off/); g.press('pack').wait(); look(); expect(g.title).toMatch(/You called it/); g.choose('Finish'); look();
   expect(seen).toEqual(['try', 'measure', 'blame', 'mend', 'works', 'guess', 'power', 'answer', 'end']); expect(g.title).toBe('The door alarm works again');
 });
+test('a new wire where the wrong one was is still the wire to move', () => { const g = upTo.mend().swap('wire-4', 'wire'); expect(g.body).toMatch(/^Lift off the wire that goes from A to the plus rail\./); });
 test('the wrong places for the wire do just what their answers say', () => {
   const g = upTo.blame(); g.choose('To the minus rail'); expect(g.say).toMatch(/sound all the time/); g.choose('Nowhere. Take it off'); expect(g.say).toMatch(/sound all the time/);
   for (const put of [() => {}, (h: typeof g) => h.put('wire', A, '-')]) { const h = open(doorAlarm).lift('wire-4'); put(h); h.wait(); expect(h.amps('buzzer')).toBeGreaterThan(0.02); h.do({ type: 'hold', id: 'quiet', down: true }).wait().do({ type: 'hold', id: 'quiet', down: false }).wait(); expect(h.amps('buzzer')).toBeGreaterThan(0.02); }

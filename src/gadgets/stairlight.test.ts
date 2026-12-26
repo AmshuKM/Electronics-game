@@ -22,3 +22,9 @@ describe('out of the usual order, the card says what is different and no more', 
   ] as [string, (g: ReturnType<typeof open>) => unknown, RegExp][]) test(`${what}, at "${from}"`, () => { const g = from === 'try' ? open(stairLight) : upTo[from](); act(g); expect(g.card).toMatch(says); });
 });
 test('taking the bulb out, or the battery away, is not going out by itself', () => { const g = upTo.tired().swap('pack', 'tired').wait().tap('button').wait(1).lift('bulb').wait(); expect(g.step).toBe('tired'); const h = upTo.tired().swap('pack', 'tired').wait().tap('button').wait(1).press('pack').wait(); expect(h.step).toBe('tired'); });
+test('a bigger resistor only takes longer with a good capacitor, and what is said of it says so', async () => {
+  const { imagine } = await import('../bench/trial'), { but, found, stairLight: good } = await import('../mat/circuits');
+  const gets = (placed: typeof good) => { const m = imagine({ placed: but(placed, 'timing', { ohms: 220_000 }), fuse: 'ok' }); m.hold('button', true); m.go(0.1); m.hold('button', false); let most = 0; m.go(60, () => { most = Math.max(most, m.volts('r1c2')); }); return most; };
+  expect(gets(good)).toBeGreaterThan(3.9); expect(gets(found.stairLight)).toBeLessThan(3); // on the mat as it's found, a bigger one leaves it further short
+  const blame = stairLight.steps.find(s => s.id === 'blame')!; expect(blame.choices!.find(c => c.label === 'The resistor is too big')!.reply).toMatch(/^Not the resistor\. With a good capacitor, a bigger one only takes longer\.$/);
+});
