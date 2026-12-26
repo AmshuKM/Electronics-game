@@ -18,19 +18,20 @@ test('the watch desk, from start to finish', () => {
   g = choose(choose(choose(act(g, 'run'), 'What if'), "It's late"), 'Write it for me'); g = act(g, 'load'); expect(g.trial).toBe('late'); for (let i = 0; i < 6; i++) g = press(g); expect(g.stepId).toBe('answer'); expect(title(g)).toContain('You called it');
 });
 
+// two cores that never rest take a while to follow, so these two have longer than the usual five seconds
 test('the ship counter, from start to finish', () => {
   let g = wait(act(start(ships), 'run'), 6500); expect(g.stepId).toBe('find'); const [n, s, t] = paperOf(g).trim().split('\n').at(-1)!.match(/\d+/g)!.map(Number); expect(n! + s!).toBeGreaterThan(t!); expect(n).toBeGreaterThan(40); expect(n).toBeLessThanOrEqual(g.world.passed![0]!);
   g = wait(act(stopAt(act(g, 'load', 'pause'), 44), 'run'), 500); expect(g.chip.line).toBe(44); g = steps(g, 1); expect(g.say).toMatch(/^Line 44 put \d+ in total\.$/); expect(g.stepId).toBe('mend');
   g = load(g, ...WATCH_ROOM.ships!); expect(g.stepId).toBe('works'); expect(body(g)).toContain('Whoever has the lock'); g = wait(g, 5000); for (const line of paperOf(g).trim().split('\n')) { const [a, b, c] = line.match(/\d+/g)!.map(Number); expect(a! + b!, line).toBe(c); }
   expect(body(load(start(ships), ['north, south, total', 'north, south, north + south']))).not.toContain('Whoever has the lock');
   g = choose(choose(choose(g, 'What if'), 'Wait for it'), 'Write it for me'); g = wait(act(g, 'load'), 2100); expect(g.stepId).toBe('answer'); expect(g.chip.jobs().map(j => j.is)).toEqual(['waiting', 'waiting']);
-});
+}, 20_000);
 
 test("the ship counter's hint works when it's followed to the letter, in order", () => {
   let g = wait(act(start(ships), 'run'), 6500); g = steps(wait(act(stopAt(act(g, 'load', 'pause'), 44), 'run'), 500), 1); const hint = act(g, 'stuck', 'stuck').say; expect(hint).toContain('With a lock'); expect(hint).not.toMatch(/line \d/);
   const [, include] = /last #include, write (#include "\S+")/.exec(hint)!, [, under, lock] = /Under (.+?;) write (.+?;)/.exec(hint)!, [, before, init] = /just before (.+?;) write (.+?;)/.exec(hint)!;
   g = load(g, ['#include "pico/multicore.h"', `#include "pico/multicore.h"\n${include}`], [under!, `${under}\n${lock}`], [`  ${before}`, `  ${init}\n  ${before}`], ...WATCH_ROOM.ships!.slice(3)); expect(g.mistake).toBeNull(); expect(g.trial).toBe('works');
-});
+}, 20_000);
 
 test('the harbour alarm, from start to finish', () => {
   let g = wait(act(start(harbour), 'run'), 1000); g = press(g); g = wait(g, 1200); expect(g.stepId).toBe('watch'); expect(g.chip.jobs()).toHaveLength(2); // one alarm on a quiet night does no harm
