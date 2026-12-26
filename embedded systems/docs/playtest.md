@@ -19,10 +19,9 @@ A guide to one playtest of the lighthouse: one beginner, one laptop, about 45 mi
 
 ## Before they come
 
-1. In `F:\Learn Electronics`, run `npm run lighthouse`. It prints an address. If it says it has found another one running, use the address in that message.
-2. Open the address in a **private window**, at full size. The game then starts from the beginning, and your own progress is left alone. Closing the window forgets theirs.
-3. Check that the card says "The lighthouse is asleep". Turn the sound on, and plug in a mouse.
-4. Rule a sheet of paper into the four columns under "What to write down", and have a clock in sight.
+1. Open https://amshukm.github.io/Embedded-game/ in a **private window**, at full size. The game then starts from the beginning, and any progress of your own is left alone. Closing the window forgets theirs.
+2. Check that the card says "The lighthouse is asleep". Turn the sound on, and plug in a mouse.
+3. Rule a sheet of paper into the four columns under "What to write down", and have a clock in sight.
 
 ## What to say at the start
 
