@@ -2,10 +2,10 @@
 import { isFixed, showVolts, type Gadget, type Game } from '../game/game';
 import { MINUS, PLUS, post, type Placed } from '../mat/board';
 import { but, found, nightLight as mended } from '../mat/circuits';
-import { blocked, changed, early, ending, fitting, guess, on, or, railed, saw, story, untouched, usual } from './hall';
+import { blocked, changed, early, ending, fitting, guess, on, or, railed, saw, seeing, story, untouched, usual } from './hall';
 import { LIT, nightJob } from './jobs';
 import { remarks } from './parts';
-import { onMat, PICK, spare, type Card } from './shared';
+import { PICK, spare, type Card } from './shared';
 
 const A = post(3, 1), B = post(2, 2); // the middle point, and the leg of the transistor that faces the LED
 const OLD = 'transistor', NEW = 'transistor-new', SENSOR = 'Tap Light sensor';
@@ -85,6 +85,6 @@ export const nightLight: Gadget = {
       hints: ['Slide the light up and down, and watch.', PICK], choices: [{ label: 'Put them back', lays: MENDED, did: 'finish' }], done: g => g.did.has('finish') },
     ending('The night light works again', 'The sensor was fine all along. The fault was in the part that should have listened to it. When something never goes off, look for the switch that never opens.'),
   ],
-  early: early(g => (onMat(g, OLD) ? 'To see what was wrong, lift off the old transistor and test it on the meter.' : 'To see what was wrong, test the old transistor on the meter.')),
+  early: early(g => seeing(g, OLD, 'transistor')),
   remark: (g, action) => remarks(g, action, known),
 };
