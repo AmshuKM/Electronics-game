@@ -1,8 +1,10 @@
 // What the toy train's battery gauge says for the voltage across it.
 
 export const FULL = 3; // volts
-/** Where its needle is: 0 at empty, 1 at full, and it stops at both. Another gauge can be full at something else. */
-export const needle = (volts: number, full = FULL): number => Math.min(1, Math.max(0, volts / full));
+/** What another gauge, full at something else, would read as on this one. */
+export const asOurs = (volts: number, full: number | undefined): number => (full ? (volts * FULL) / full : volts);
+/** Where its needle is: 0 at empty, 1 at full, and it stops at both. */
+export const needle = (volts: number): number => Math.min(1, Math.max(0, volts / FULL));
 
 export type Says = 'empty' | 'a quarter' | 'half' | 'three quarters' | 'nearly full' | 'full';
 const QUARTERS: Says[] = ['empty', 'a quarter', 'half', 'three quarters'];

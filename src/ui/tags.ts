@@ -1,5 +1,5 @@
 // Real buttons that sit on the posts and parts, and on the things in the room, so everything works by keyboard, touch and screen reader.
-import { FULL, gaugeSays, type Says } from '../gadgets/gauge';
+import { asOurs, gaugeSays, type Says } from '../gadgets/gauge';
 import { LIVING, type Place } from '../gadgets/house';
 import { lower } from '../gadgets/shared';
 import { meterShows, showMilliamps, showVolts, type Action, type Game } from '../game/game';
@@ -22,7 +22,7 @@ interface PartTag { root: HTMLElement; main: HTMLButtonElement; tools: HTMLEleme
 const setPlace = (el: HTMLElement, at: { x: number; y: number } | null, side = 0) => { if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(${side * 50 - 50}%, -50%)`; };
 const sized = (className: 'long' | 'short', text: string) => { const s = document.createElement('span'); s.className = className; s.textContent = text; return s; }; // small screens show only the short ones, and others only the long
 const FRACTION: Partial<Record<Says, string>> = { 'a quarter': '\u00bc', half: '\u00bd', 'three quarters': '\u00be' };
-const says = (g: Game, { a, b, part }: Placed) => gaugeSays(((g.reading?.volts(a, b) ?? 0) * FULL) / (part.kind === 'gauge' && part.full ? part.full : FULL));
+const says = (g: Game, { a, b, part }: Placed) => gaugeSays(asOurs(g.reading?.volts(a, b) ?? 0, part.kind === 'gauge' ? part.full : undefined));
 /** What a part's label says: "6", "68 ohm", "6800" and "4.5 V" on small screens, and what the gauge is showing. On a design brief there may be many side by side, so they're shorter still: "68", "2" and "Bigger". */
 function wording(g: Game, placed: Placed, name: string): (string | Node)[] {
   if (placed.part.kind === 'gauge') { const now = says(g, placed), brief = FRACTION[now]; return [sized('long', 'Gauge: '), ...(brief ? [sized('long', now), sized('short', brief)] : [now])]; }

@@ -3,7 +3,7 @@ import {
   Color, ConeGeometry, DirectionalLight, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, Object3D,
   PerspectiveCamera, PlaneGeometry, PointLight, Raycaster, Scene, SpotLight, Vector2, Vector3,
 } from 'three';
-import { needle } from '../gadgets/gauge';
+import { asOurs, needle } from '../gadgets/gauge';
 import { meterShows, type Gadget, type Game } from '../game/game';
 import { COLS, crossesFromA, FLOWING, isBlown, isRail, mostOf, post, rowCol, ROWS, TRICKLE, type Placed, type PostId, type Reading } from '../mat/board';
 import { aim, onScreen, type Rect, type View } from './camera';
@@ -163,7 +163,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
       if (game.gadget.rails && lively) { if (part.kind === 'trimmer') s.hand.to = part.ohms / mostOf(part); continue; } // live() sees to the rest
       s.amps = game.reading?.amps(id) ?? 0;
       s.power = part.kind === 'bulb' ? Math.min(1.8, (s.amps ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)) : part.kind === 'led' ? Math.min(1.8, Math.abs(s.amps) / LED_FULL) : 0; // 1 is as bright as it's made to be
-      s.hand.to = part.kind === 'trimmer' ? part.ohms / mostOf(part) : part.kind === 'gauge' ? needle(game.reading?.volts(a, b) ?? 0, part.full) : 0;
+      s.hand.to = part.kind === 'trimmer' ? part.ohms / mostOf(part) : part.kind === 'gauge' ? needle(asOurs(game.reading?.volts(a, b) ?? 0, part.full)) : 0;
       if (part.kind === 'trimmer' && opening) s.hand.at = s.hand.to;
     }
     for (const [id, s] of shown) if (!seen.has(id)) { remove(s); shown.delete(id); }
@@ -206,7 +206,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
       if (Math.abs(s.amps) < TRICKLE / 10) s.amps = 0;
       if (part.kind === 'bulb') s.power = s.calm(Math.min(1.8, mean(r => r.amps(id) ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)), passed);
       else if (part.kind === 'led') s.power = s.calm(Math.min(1.8, mean(r => Math.abs(r.amps(id))) / LED_FULL), passed);
-      else if (part.kind === 'gauge') s.hand.to = needle(mean(r => r.volts(a, b)), part.full);
+      else if (part.kind === 'gauge') s.hand.to = needle(asOurs(mean(r => r.volts(a, b)), part.full));
       else if (part.kind === 'motor') s.turning = mean(r => r.speed?.(id) ?? 0);
     }
     warmth = soft(mean(reading => game.gadget.warmth({ ...game, reading })), passed);

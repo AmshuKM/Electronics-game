@@ -11,7 +11,7 @@ import type { Rect } from '../scene/camera';
 import { steady } from '../scene/flash';
 import type { Spot } from '../scene/matView';
 import type { HouseStage } from '../scene/stage';
-import { FULL, gaugeSays } from '../gadgets/gauge';
+import { asOurs, gaugeSays } from '../gadgets/gauge';
 import { createBars } from './bars';
 import { createGuide } from './guide';
 import type { Hum, Voice } from './hum';
@@ -271,7 +271,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     warm(glow(bench.now ? game.gadget.warmth({ ...game, reading: bench.now }) : 0, passed));
     if ((since += passed) < 0.25) return;
     since = 0;
-    const reads = game.board.placed.filter(p => p.part.kind === 'gauge').map(p => gaugeSays(((bench.now?.volts(p.a, p.b) ?? 0) * FULL) / (p.part.kind === 'gauge' && p.part.full ? p.part.full : FULL))).join();
+    const reads = game.board.placed.flatMap(({ part, a, b }) => (part.kind === 'gauge' ? [gaugeSays(asOurs(bench.now?.volts(a, b) ?? 0, part.full))] : [])).join();
     if (reads !== gauges || flipped) { gauges = reads; show(); } // a gauge's label says what it shows, and so does the back of the mat
   }
   if (first.only) enter(first.only.opens); else show();
