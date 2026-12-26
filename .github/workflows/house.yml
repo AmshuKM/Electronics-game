@@ -8,7 +8,7 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: house # its own, or a run that lighthouse.yml skips could push this one out of the queue
 jobs:
   publish:
     if: github.event.repository.name == 'Electronics-game' # Embedded-game shares this branch, and lighthouse.yml publishes there
