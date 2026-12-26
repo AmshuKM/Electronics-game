@@ -39,7 +39,7 @@ export function aboutLeg(g: Game, post: PostId): string | null {
   const chip = chipOn(g.board), leg = chip ? legsOf(chip).indexOf(post) + 1 : 0;
   if (!chip || chip.part.kind !== 'chip' || !leg) return null;
   if (chip.part.type !== 'timer') return `Leg ${leg}: ${FEET[chip.part.type][leg - 1]}.`;
-  const top = level(g, chip);
+  const pack = g.board.placed.find(p => p.part.kind === 'pack')?.part, top = pack?.kind === 'pack' && level(g, chip) ? (pack.volts * 2) / 3 : null; // the battery's own, not this instant's, since the words stay on show
   return `Leg ${leg}: ${[
     "the chip's minus side", top ? `switches leg 3 on when it drops below ${showVolts(top / 2)} V` : 'switches leg 3 on when it drops below half of what leg 5 reads', 'the output, which is either on or off', 'holds leg 3 off whenever this is below 1 V',
     'sets the level that leg 6 waits for. Most circuits leave it alone', `waits for ${top ? `${showVolts(top)} V` : 'the level on leg 5'}, then switches leg 3 off if leg 2 isn't low`, 'joined to the minus side while leg 3 is off, and to nothing while it\'s on', "the chip's plus side",

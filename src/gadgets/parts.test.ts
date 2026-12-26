@@ -25,6 +25,10 @@ describe("what each leg does, from the makers' own data sheets", () => {
     for (const b of [open(stairLight, { type: 'press', id: 'pack' }), open(stairLight.filter(p => p.a !== post(1, 0)))]) expect(leg(b, 6)).not.toMatch(/\d V/); // switched off, or with leg 8 joined to nothing
     expect(aboutLeg(open(stairLight).game, post(3, 0))).toBeNull(); expect(aboutLeg(open(stairLight).game, '+')).toBeNull();
   });
+  test('the level it names is the one that lasts, even on a paused mat whose supply has only just gone back', () => {
+    const supply = stairLight.find(p => p.part.kind === 'wire' && p.a === post(1, 0))!.part.id, b = open(stairLight, { type: 'lift', id: supply }); for (let i = 0; i < 6; i++) b.tick(1 / 60); b.paused = true; b.send({ type: 'undo' });
+    expect(b.now!.volts(post(1, 0), '-')).toBeLessThan(5.9); expect(b.send(at(post(1, 2))).say).toMatch(/waits for 4\.0 V/); expect(leg(b, 2)).toMatch(/below 2\.0 V/);
+  });
   test('the dotted line is that same number, and only there when the paper shows that leg', () => {
     expect(waitingFor(open(stairLight, at(post(1, 2)), at('-')).game)).toEqual([{ volts: expect.closeTo(4, 1), says: expect.stringContaining('leg 6') }]); expect(waitingFor(open(stairLight, at(post(3, 2)), at(post(2, 0))).game)).toHaveLength(1); // the same leg, by its wire
     expect(waitingFor(open(stairLight, at(post(2, 1)), at('-')).game)).toEqual([{ volts: expect.closeTo(2, 1), says: expect.stringContaining('leg 2') }]);

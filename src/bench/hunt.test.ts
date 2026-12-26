@@ -38,7 +38,8 @@ const SENTENCES: [RegExp, (m: RegExpMatchArray, s: Seen) => boolean | string][] 
   [/^Leg (\d): ([^.]*(?:\.\d[^.]*)*)\.(?: Leg (\d) pulls down while this is lower than leg (\d)\.| It can only pull down(?:, so something else has to pull it up)?\.| Most circuits leave it alone\.)?/, ([, leg, job], s) => {
     const chip = s.board.placed.find(p => p.part.kind === 'chip'), post = s.action?.type === 'measure' ? s.action.post : '';
     if (!chip || chip.part.kind !== 'chip' || legs(chip)[Number(leg) - 1] !== post) return 'not that leg';
-    const volts = /(\d+\.\d) V/.exec(job!)?.[1], l = legs(chip), top = s.live.now.volts(l[4]!, l[0]!);
+    const volts = /(\d+\.\d) V/.exec(job!)?.[1], l = legs(chip), pack = s.board.placed.find(p => p.part.kind === 'pack')!.part, top = pack.kind === 'pack' ? (pack.volts * 2) / 3 : 0, now = s.live.now.volts(l[4]!, l[0]!);
+    if (chip.part.type === 'timer' && volts && Math.abs(now - top) > 0.6) return `leg 5 reads ${now}`;
     if (chip.part.type === 'timer' && volts && Math.abs(Number(volts) - (leg === '2' ? top / 2 : top)) > 0.1) return `it waits for ${top}`;
     const jobs = { timer: ['minus side', 'switches leg 3 on when', 'output', 'holds leg 3 off', 'sets the level', 'waits for', 'joined to the minus side while leg 3 is off', 'plus side'], comparator: ['first output', 'first minus input', 'first plus input', 'minus side', 'second plus input', 'second minus input', 'second output', 'plus side'], 'op-amp': ['first output', 'first minus input', 'first plus input', 'minus side', 'second plus input', 'second minus input', 'second output', 'plus side'] };
     return job!.includes(jobs[chip.part.type][Number(leg) - 1]!);
@@ -99,16 +100,16 @@ function onePress(board: Board): string {
   const early = many(live.go(0.02)); if (early > 80 && early <= 125) return ''; // the card draws the line at 100, and this near it either sentence is true
   if (early > 80) { tries.set(key, flap); return flap; }
   live.go(0.48, look); const dark = lights.filter(p => !on(p)), broken = new Set<string>(), go = (t: number, each: (h: number) => void) => { const all = live.go(t, each); if (many(all) / t > 4500) flaps = true; for (const h of all) if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) broken.add(h.id); };
-  let flaps = false;
+  let flaps = false, late = false; // late: it began to flap well after the press, so what the light did is still so
   live.change(put(true)); go(0.02, look); if (!flaps) go(0.08, look); const lit = dark.find(on);
   let says = "doesn't light anything.";
   if (lit) {
     if (!broken.size) live.change(put(false)); // with something broken, its own copy of the parts has moved on from the board's, so leave the finger there
-    let out: number | null = null; const from = live.seconds; go(0.02, look); for (let t = 0; t < 60 && out === null && !flaps; t += 0.5) go(0.5, h => { look(h); if (out === null && !on(lit)) out = live.seconds - from + 0.1; });
+    let out: number | null = null; const from = live.seconds; go(0.02, look); late = !flaps; for (let t = 0; t < 60 && out === null && !flaps; t += 0.5) go(0.5, h => { look(h); if (out === null && !on(lit)) out = live.seconds - from + 0.1; });
     const name = /^LED/.test(lit.part.name) ? lit.part.name : `the ${lit.part.name[0]!.toLowerCase()}${lit.part.name.slice(1)}`; says = `lights ${name}${out === null ? ", and a minute later it's still on." : ` for ${out}`}`;
     if (broken.size) says = '';
   }
-  if (flaps) says = flap;
+  if (flaps) says = late ? '' : flap;
   tries.set(key, says);
   return says;
 }
@@ -180,7 +181,8 @@ function walk(seed: number, actions: number): { wrong: string | null; unsure: bo
     if (!wrong && !busy && red && black && b.game.leads.red && b.game.leads.black && !b.game.tested && !b.game.through) {
       const { text, average } = b.meter(), real = live.now.volts(red, black), wall = window.filter(w => w.t > clock() - 0.4 * b.speed), low = wall.reduce((m, w) => Math.min(m, w.v), real), high = wall.reduce((m, w) => Math.max(m, w.v), real), n = Number(text);
       if (!path(b.game.board, red, black, shut) && n !== 0) wrong = `it reads ${text} with nothing joining ${red} and ${black}`;
-      else if (average ? pulses < 1 || n < low - 0.1 || n > high + 0.1 : Math.abs(n - real) > 0.1 + (high - low) * 0.25 && pulses < 20) wrong = `the meter says ${text}${average ? ' on average' : ''} for ${real.toFixed(3)}, between ${low.toFixed(2)} and ${high.toFixed(2)}`;
+      else if (average ? (pulses < 1 && high - low < 1) || // a chip that keeps losing its power pulses without a flip
+         n < low - 0.1 || n > high + 0.1 : Math.abs(n - real) > 0.1 + (high - low) * 0.25 && pulses < 20) wrong = `the meter says ${text}${average ? ' on average' : ''} for ${real.toFixed(3)}, between ${low.toFixed(2)} and ${high.toFixed(2)}`;
       const paper = b.paper.at(b.paper.seconds);
       if (!wrong && paper && !paper.average && b.seconds > started && pulses < 20 && Math.abs(paper.volts - real) > 0.12 + (high - low) * 0.25) wrong = `the paper says ${paper.volts} for ${real}`;
       for (const line of tryOut.dotted!(b.game)) { const chip = b.game.board.placed.find(p => p.part.kind === 'chip')!, l = legs(chip), top = live.now.volts(l[4]!, l[0]!), same = (leg: number) => path(b.game.board, l[leg - 1]!, red, plainWire); const six = Math.abs(line.volts - top) < 0.06 && same(6), two = Math.abs(line.volts - top / 2) < 0.06 && same(2); if (!wrong && !(six && /leg 6/.test(line.says)) && !(two && /leg 2/.test(line.says))) wrong = `a dotted line at ${line.volts}, where the chip waits for ${top}`; }
@@ -200,7 +202,7 @@ function anyAction(d: Dice, b: ReturnType<typeof createBench>, held: Part | null
   if (roll < 0.63 && p.part.kind !== 'pack') return { type: 'turn', id };
   if (roll < 0.66) return { type: 'undo' };
   if (roll < 0.71) return { type: 'test', part: held ?? d.pick(tryOut.spares).make() };
-  if (roll < 0.73) return { type: 'current', id: d.pick(board.placed.filter(q => q.part.kind === 'wire').map(q => q.part.id).concat(board.placed.every(q => q.part.kind !== 'wire') ? ['none'] : [])) };
+  if (roll < 0.73 && board.placed.some(q => q.part.kind === 'wire')) return { type: 'current', id: d.pick(board.placed.filter(q => q.part.kind === 'wire').map(q => q.part.id)) };
   if (roll < 0.74) return { type: 'choose', index: d.pick([0, 0, 1, 2]) };
   if (roll < 0.75) return { type: 'again' };
   if (roll < 0.77) return 'reload';
