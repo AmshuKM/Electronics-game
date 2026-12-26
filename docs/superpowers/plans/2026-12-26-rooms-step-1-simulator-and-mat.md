@@ -272,15 +272,15 @@ In `trial.ts`: `type Trial = (mat: Imagined) => Generator<void, unknown>`, `Imag
 
 | | Here | Slowed 4 times | Slowed 6 times |
 |---|---|---|---|
-| One second of the hand mixer. The target is 0.25 s at 4 times | 0.06 s | 0.22 s | 0.31 s |
-| Twenty seconds of the stair light | 0.0007 s | 0.0027 s | 0.0040 s |
-| Pictures a second with the mixer running | 166 | about 60 | about 20, at 90% of real time |
+| One second of the hand mixer. The target is 0.25 s at 4 times | 0.07 s | 0.19 to 0.22 s | 0.26 to 0.31 s |
+| Twenty seconds of the stair light | 0.0007 s | 0.002 s | 0.004 s |
+| Pictures a second with the mixer running | 165 | 60 to 70 | 20 to 40, now and then a little behind real time |
 
 Two days of the porch light, in steps of 15 seconds, took 0.1 s here and 0.8 s slowed 4 times with the engine alone.
 
-**The living room's download grew by 7.6 KB,** from 213.8 to 221.4 KB of script. The design says it doesn't grow. The labels, the board, the mat's drawing and the app are shared, so the new mat's share of them comes along. Hooks through all of them would cost more than they save. The try-out mat, with the bigger simulator, is 24.8 KB of its own, and is only fetched at its address.
+**The living room's download grew by 8 KB,** from 213.8 to 221.8 KB of script. The design says it doesn't grow. The labels, the board, the mat's drawing and the app are shared, so the new mat's share of them comes along. Hooks through all of them would cost more than they save. The try-out mat, with the bigger simulator, is 25.6 KB of its own, and is only fetched at its address.
 
-**What changed in the design:** the hand mixer's battery column, a value the two-comparator fan needs, the cooker fan at 20 °C with 1000 ohms, two of the doorbell's times, and the sentence about slamming the scale's needle. Each says so where it stands.
+**What changed in the design:** the hand mixer's battery column, a value the two-comparator fan needs, the cooker fan at 20 °C with 1000 ohms, two of the doorbell's times, and the sentence about slamming the scale's needle. Each says so where it stands. The design session's own last corrections (61ceeae) are joined in, but for one number: with 1000 ohms the cold cooker fan turns at 11% of full speed, not 9%. Its own check gives 199 turns a minute of 1,808, and 9% is the share of the time that the pulse is on.
 
 **Decisions made while building:**
 
@@ -296,6 +296,14 @@ Two days of the porch light, in steps of 15 seconds, took 0.1 s here and 0.8 s s
 - After slowing the clock, the paper shows the older, coarser part as a band from lowest to highest.
 - On an upright phone the paper folds to one line before the mat gets smaller. A message takes the tray's place until it's tapped away, so the mat stays still between two taps.
 - While one finger holds a button, another can't tap a post. Browsers make no click for it. Put the leads on first.
+- A saved mat opens as if its battery had just been switched on. Nothing of the starting layout is left over.
+- The words about legs 2 and 6 name the battery's own level. The dotted line follows the reading.
+- Until a trial has answered, a mended thing's last card asks whether it still works, and says it's being tried out.
+- While a trial is waiting, the mat gets 60% of the working time, so the answer always comes. A trial stops as soon as a chip flips over 100 times in a fiftieth of a second, and its answer is then `FLAPS`, which counts as not mended.
+- When one thing breaks within two seconds of another, both are explained.
+- Laying out a circuit, or pressing Reset, on a mat with rails offers Undo until something else is changed.
 - `#try` stays in the address after going to the living room, so a reload comes back to the mat.
+
+**The review.** One fresh reviewer read the whole branch and proved 19 faults: four that broke the first rule in ordinary play, seven to settle before step 2, and eight small ones. All but one are mended, each with a test that failed first, in `src/bench/review.test.ts`. The one left is what to say when a room can't be fetched, since step 2 adds the first room that could fail to arrive.
 
 **Known and left:** at 360 wide, the hand mixer's "Dial" and one "Diode" label overlap by 14 by 22 pixels. Held sideways at 812 by 375, some labels cover posts until you zoom in. A wire's own tap spot is small on a phone, as in the living room, until you zoom in.
