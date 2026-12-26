@@ -306,4 +306,5 @@ export const ALWAYS: RegExp[] = [
   /^On by itself at dusk, off after five minutes, dark until the next evening, and a set of batteries that lasts the winter\.$/,
   /^The bars keep count\.$/,
   /^Tap the [^.]+ from [^.]+ to [^.]+, then Lift off\.$/, // the one that lets the push straight round, which the card has just named
+  /^Just as long$/,
 ];

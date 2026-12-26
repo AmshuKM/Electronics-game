@@ -2,6 +2,7 @@
 // The new mat in a pretend browser: one and two taps, holding, sliders, the strip, and coming and going.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import page from '../../index.html?raw';
+import type { Game } from '../game/game';
 import { openStore } from '../save/store';
 import type { Save } from '../save/record';
 import type { HouseStage } from '../scene/stage';
@@ -125,4 +126,9 @@ test('a tap that is off the middle of a post and right on a wire means the wire,
   near = 'wire-1'; tap(3, 4); expect(tools()).toBe(0); expect(find(/^Post, row 1, column 4.*red lead/)).toBeDefined(); tap(4, 17); expect(tools()).toBe(0); expect(find(/^Post, row 1, column 5.*black lead/)).toBeDefined();
   tap(3, 17); expect(tools()).toBe(1); expect(find('Lift off wire')).toBeDefined(); near = null; tap(3, 17); expect(tools()).toBe(0);
   near = 'wire-1'; tile('wire'); tap(3, 17); expect($('held').textContent).toMatch(/second post/); hit('Put in the tray', /^Post, row 1, column 4/); expect(tools()).toBe(0);
+});
+test('the dotted line is where things are now, and not where they were when something last happened', () => {
+  stored = null; document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); const seen: (number | null)[] = []; const usual = tryOutRoom.things[0]!.gadget, store: Placed = { part: { id: 'store', name: '1000 \u00b5F capacitor', kind: 'capacitor', farads: 1e-3 }, a: '+', b: '-' }, gadget = { ...usual, start: [...usual.start, store], dotted: (g: Game) => { seen.push(g.reading ? g.reading.volts('+', '-') : null); return []; } };
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 200 }); app = createApp(stage, { on: true, play() {} }, openStore(storage), () => ++clock, { ...tryOutRoom, things: [{ ...tryOutRoom.things[0]!, gadget }] }, async () => living); run(0.2);
+  hit(/^Battery: on/); run(0.1); hit('Speed', 'Speed', 'Speed'); expect(nameOf(find('Speed')!)).toMatch(/slower/); hit(/^Battery: off/); run(0.1); expect(seen.at(-1)).toBeLessThan(4); run(9); expect(seen.at(-1)).toBeGreaterThan(5.9); // a capacitor across the battery holds it down at first
 });
