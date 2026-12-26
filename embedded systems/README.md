@@ -40,6 +40,7 @@ Write one file like `src/machines/lantern.ts`, add it to its floor in `src/machi
 ## Read more
 
 - [Course map](docs/course-map.md)
+- [Watching a beginner play](docs/playtest.md)
 - [Boathouse design](docs/superpowers/specs/2026-12-25-boathouse-design.md)
 - [Clock room design](docs/superpowers/specs/2026-12-25-clock-room-design.md)
 - [Weather room design](docs/superpowers/specs/2026-12-25-weather-room-design.md)
