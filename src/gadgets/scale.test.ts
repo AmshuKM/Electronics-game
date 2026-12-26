@@ -16,7 +16,7 @@ describe('on their own', () => {
   test('one that reads light and one that reads heavy are told so', () => { const p = open(kitchenScale); p.swap('gain', 'r2200'); expect(p.step).toBe('open'); expect(p.hints[1]).toMatch(/5 kg made 1\.75 V on the gauge.*The smaller this resistor is, the more/); const q = open(kitchenScale); q.swap('gain', 'r220'); expect(q.hints[1]).toMatch(/2\.23 V.*The bigger this resistor is, the less/); expect(q.hints[2]).toBe('Tap 1800 ohms, then tap the 220 ohm resistor.'); });
 });
 test('walked through, every step is there', () => {
-  const p = open(kitchenScale).walk(), steps = [p.step], next = () => steps.push(p.step); at(p, 5); next(); p.measure(A, B); next(); p.measure(C, B); next(); p.choose('In the beam'); expect(p.say).toMatch(/Not the beam/); p.choose('In what tells the chip how much'); next(); p.lift('gain').test('gain'); next(); p.choose('About 45'); expect(p.say).toMatch(/only 0\.2 V/); p.choose('About 450'); next(); p.put('r1800', post(2, 1), B); next();
+  const p = open(kitchenScale).walk(), steps = [p.step], next = () => steps.push(p.step); at(p, 5); next(); p.measure(A, B); next(); p.measure(C, B); next(); p.choose('In the beam'); expect(p.say).toMatch(/Not the beam/); p.choose('In its two resistors'); next(); p.lift('gain').test('gain'); next(); p.choose('About 45'); expect(p.say).toMatch(/only 0\.2 V/); p.choose('About 450'); next(); p.put('r1800', post(2, 1), B); next();
   expect(steps).toEqual(['try', 'bridge', 'out', 'blame', 'test', 'sum', 'mend', 'works']); expect(p.body).toMatch(/feedback/);
 });
 test("what if the chip's answer never came back: half a kilogram goes straight to full", () => {

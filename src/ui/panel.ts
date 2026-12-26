@@ -201,7 +201,7 @@ export function createPanel({ send, hold, test, leave, pen, act, startOver, setS
   return {
     showTurning, putAway,
     showRoom({ title: heading, body: words, note, buttons }: RoomCard, say: string) {
-      document.body.classList.remove('railed');
+      document.body.classList.remove('railed'); card.classList.remove('open', 'asks');
       showPlace('room');
       showBack(null, false);
       showTurning(null, null);
@@ -217,7 +217,7 @@ export function createPanel({ send, hold, test, leave, pen, act, startOver, setS
       showPlace('mat');
       showBack(g, flipped);
       const step = stepOf(g), open = !!step.open?.(g), { walk, says } = helpFor(g);
-      card.classList.toggle('open', open);
+      card.classList.toggle('open', open); card.classList.toggle('asks', !!g.gadget.notebook); // asks: its answers, and the row under them, stay in view however long it gets
       showCard(`${g.gadget.id} ${step.id}`, { heading: read(step.title, g), words: read(step.body, g), ...(open && { note: g.gadget.note }) }, (step.choices ?? []).map((c, index) => [c.label, () => send({ type: 'choose', index })]));
       tell(say);
       showNotebook(open ? g.gadget.notebook?.(g) ?? [] : []);
@@ -308,9 +308,9 @@ function icon(part: Part, more?: Symbols): SVGElement {
       return `<path d="M${x + 4} 4h5v5h-5z" fill="#c9ced0"/><path d="M${x} 9h13v36H${x}z" fill="${body}"/><path d="M${x} 9h13v11H${x}z" fill="${top}"/>`;
     }).join('')}<path d="M${27 - cells * 6.5} 42h${cells * 13 + 8}v8H${27 - cells * 6.5}z" fill="#26363a"/></g>`,
     bulb: `<g ${ink}><path d="M31 4c-10 0-16 7-16 15 0 7 5 10 7 17h18c2-7 7-10 7-17 0-8-6-15-16-15z" fill="#fff3cf"/><path d="M26 34l-3-13 4 4 4-5 4 5 4-4-3 13" fill="none"/><path d="M22 36h18v7H22zM25 43h12v7H25z" fill="#e9b02e"/></g>`,
-    // four of these look alike, so the ohms are written on
+    // four of these look alike, so the ohms are written on, small enough that no figure is cut off
     resistor: part.kind === 'resistor' ? `<path d="M3 15h56" stroke="#9aa3a6" stroke-width="3" stroke-linecap="round"/><path d="M15 5q5 0 7 2h18q2-2 7-2 6 0 6 10t-6 10q-5 0-7-2H22q-2 2-7 2-6 0-6-10t6-10z" fill="#e3c796" ${ink}/>${
-      stripes(part.ohms).map((s, i) => `<path d="M${[15, 23, 31, 43][i]} 8v14" stroke="${STRIPE_COLOURS[s]}" stroke-width="4.6"/>`).join('')}<text x="31" y="48" text-anchor="middle" font-family="Atkinson Hyperlegible, system-ui, sans-serif" font-weight="700" font-size="${part.ohms < 1e4 ? 17 : 14.5}" fill="#17302f">${showOhms(part.ohms)} \u03a9</text>` : '',
+      stripes(part.ohms).map((s, i) => `<path d="M${[15, 23, 31, 43][i]} 8v14" stroke="${STRIPE_COLOURS[s]}" stroke-width="4.6"/>`).join('')}<text x="31" y="48" text-anchor="middle" font-family="Atkinson Hyperlegible, system-ui, sans-serif" font-weight="700" font-size="${[17, 13.5, 11.5, 10][Math.max(0, Math.floor(Math.log10(part.ohms) + 1e-9) - 3)]}" fill="#17302f">${showOhms(part.ohms)} \u03a9</text>` : '',
     // the longer leg is its plus side
     led: `<g ${ink}><path d="M25 32v19M37 32v11" fill="none" stroke="#9aa3a6" stroke-width="3"/><path d="M19 27V17q0-13 12-13t12 13v10z" fill="#e9f6fb"/><path d="M15 27h31v6H19q-4 0-4-6z" fill="#cfe3ea"/><path d="M27 27v-7l4 3 4-3v7" fill="none" stroke-width="1.8"/></g>`,
     switch: `<g ${ink}><path d="M7 27q0-5 5-5h38q5 0 5 5v14q0 5-5 5H12q-5 0-5-5z" fill="#f0dcb4"/><path d="M18 17l25-6q4-1 4 3v14H18z" fill="#d63f2b"/></g>`,

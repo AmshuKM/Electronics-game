@@ -75,11 +75,23 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
   const parts = new Map<string, PartTag>();
   let brief = false, rails = false, full = false, waiting = false, clear = 0, scale = 0, chosen = new Map<string, [x: number, y: number]>(); // on a design brief, where each label goes, chosen again when the mat or its size changes
 
-  /** On a small screen the posts of a mat with rails leave its wires no room of their own. So a tap that's off a post's middle and right on a wire means the wire, unless a post is being waited for. */
-  function meant(p: PostId, { detail, clientX: x, clientY: y }: MouseEvent): Spot {
-    const at = view.where({ post: p }), wire = rails && !full && !waiting && detail && at && (isRail(p) ? Math.abs(y - at.y) : Math.hypot(x - at.x, y - at.y)) > clear ? stage.mat.wireAt(x, y) : null;
+  // A phone's browser moves a touch to the nearest small button, and says it was there. This is where the finger really was
+  let touch: PointerEvent | null = null;
+  layer.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch' ? e : null; }, true);
+  const far = (p: PostId, x: number, y: number) => { const at = view.where({ post: p }); return !at ? 0 : isRail(p) ? Math.abs(y - at.y) : Math.hypot(x - at.x, y - at.y); };
+  /** On a small screen the posts of a mat with rails leave its wires no room of their own. So a tap that's off a post's middle and its letter, and right on a wire, means the wire, unless a post is being waited for. */
+  function meant(p: PostId, e: MouseEvent): Spot {
+    const { clientX: x, clientY: y } = touch ?? e, wire = rails && !full && !waiting && e.detail && far(p, x, y) > clear && !document.elementFromPoint(x, y)?.closest('.post .pill') ? stage.mat.wireAt(x, y) : null;
     return wire ? { part: wire } : { post: p };
   }
+  // and a finger right on a post's middle means that post, whatever label or lead's mark lies over it, or it could open the menu of a part beside it, and the next touch lift that off
+  layer.addEventListener('click', e => {
+    if (!rails || !touch || !e.detail) return;
+    const { clientX: x, clientY: y } = touch, on = posts.find(({ p }) => !isRail(p) && far(p, x, y) <= clear), under = document.elementFromPoint(x, y), label = under?.closest<HTMLElement>('.part .pill'), at = label && boxOf(label);
+    if (!on || on.main.contains(e.target as Node) || label?.closest('.tools, .move') || (at && Math.hypot(x - at.x, y - at.y) <= far(on.p, x, y) + 1)) return; // an open menu, or nearer the middle of a label
+    e.stopPropagation();
+    tap({ post: on.p });
+  }, true);
 
   function makePart(placed: Placed): PartTag {
     const id = placed.part.id, root = document.createElement('div'), tools = document.createElement('span');
@@ -264,14 +276,20 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
   }
   const boxOf = (el: HTMLElement): Box => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; };
   const toSide = (post: HTMLElement, side: string) => { post.classList.remove('below', 'left', 'right'); if (side) post.classList.add(side); };
-  /** Puts each lead's mark on a side of its post where it covers no label, or as little as it can. */
+  /** Puts each of these posts' marks on a side of its post where it covers nothing here, or as little as it can. */
+  function turn(marks: typeof posts, clearOf: Box[]) {
+    const sides = marks.map(({ main }) => { const usual = ['below', 'left'].find(side => main.classList.contains(side)) ?? ''; return [usual, ...['', 'below', 'left', 'right'].filter(side => side !== usual)]; });
+    const could = marks.map(({ main, pill }, i) => sides[i]!.map(side => { toSide(main, side); return boxOf(pill); }));
+    arrange(could, clearOf).forEach((side, i) => toSide(marks[i]!.main, sides[i]![side]!));
+  }
   function placeLeads() {
-    const leads = posts.filter(({ main }) => ['red', 'black', 'blue'].some(lead => main.classList.contains(lead)));
-    if (!leads.length) return;
+    const isLead = ({ main }: (typeof posts)[number]) => ['red', 'black', 'blue'].some(lead => main.classList.contains(lead)), leads = posts.filter(isLead);
     const labels = [...parts.values()].filter(t => t.placed.part.kind !== 'wire' || t.root.classList.contains('spanned')).flatMap(t => (t.move.hidden ? [t.main] : [t.main, t.move])).map(boxOf);
-    const sides = leads.map(({ main }) => { const usual = ['below', 'left'].find(side => main.classList.contains(side)) ?? ''; return [usual, ...['', 'below', 'left', 'right'].filter(side => side !== usual)]; });
-    const could = leads.map(({ main, pill }, i) => sides[i]!.map(side => { toSide(main, side); return boxOf(pill); }));
-    arrange(could, labels).forEach((side, i) => toSide(leads[i]!.main, sides[i]![side]!));
+    turn(leads, labels);
+    if (!rails) return;
+    const names = [...parts.values()].filter(t => !['wire', 'chip'].includes(t.placed.part.kind)).map(t => boxOf(t.main)); // a chip's name isn't written on it, so a letter can be
+    const under = posts.filter(x => !isLead(x) && x.main.classList.contains('labelled') && !x.pill.hidden && names.some(box => overlap(box, boxOf(x.pill)) > 0));
+    for (const letter of under) turn([letter], [...labels, ...posts.filter(x => x !== letter).flatMap(({ p, main }) => { const foot = { ...boxOf(main), h: 20, ...(!isRail(p) && { w: 20 }) }; return [foot, foot, foot]; })]); // a tap on a letter has to be a tap on its own post
   }
   /** Gives every label on a design brief a spot of its own. The switch chooses first, since it's used most, then upright parts, which have fewer places to go. */
   function choose(wide: number, tall: number) {

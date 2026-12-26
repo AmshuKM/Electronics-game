@@ -80,7 +80,7 @@ export const kitchenScale: Gadget = {
       {
         id: 'blame', title: 'And no more comes out', body: 'The gauge got no more than the bridge gave. The chip is an **op-amp**. It makes things bigger, and two resistors tell it how many times. So where is the fault?',
         hints: ['Which half did its job?', 'The beam gave a little push, as it should. The chip was never told to make it bigger.'],
-        choices: [{ label: 'In the beam', reply: "Not the beam. It gave a few thousandths of a volt, and that's as much as one like this ever gives." }, { label: 'In what tells the chip how much', did: 'blamed' }, { label: 'In the gauge', reply: "Not the gauge. It's full at 2 V, and it only got a few thousandths of one." }],
+        choices: [{ label: 'In the beam', reply: "Not the beam. It gave a few thousandths of a volt, and that's as much as one like this ever gives." }, { label: 'In its two resistors', did: 'blamed' }, { label: 'In the gauge', reply: "Not the gauge. It's full at 2 V, and it only got a few thousandths of one." }],
         done: g => g.did.has('blamed') || noted(g, 'gain') || !onMat(g, OLD),
       },
       { id: 'test', ...story(or([OLD], g => testing(g, OLD, 'One of two', '1800 ohm resistor', 'The two are 1,000,000 ohms and 1800, and one of them has cracked.'))), done: g => noted(g, 'gain') || (!onMat(g, OLD) && isIn(g)) },

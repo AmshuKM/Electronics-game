@@ -48,6 +48,6 @@ export const found = {
   doorAlarm: moved(doorAlarm, 'wire-4', p(1, 2), PLUS),
   deskFan: but(deskFan, 'diode', { fault: 'open' }),
   handMixer: but(handMixer, 'capacitor', { fault: 'bridged' }),
-  fridgeAlarm: but(fridgeAlarm, 'back', { ohms: 2_200_000 }),
+  fridgeAlarm: but(fridgeAlarm, 'back', { ohms: 2_200_000, name: '2,200,000 ohm resistor' }),
   kitchenScale: but(kitchenScale, 'gain', { fault: 'open' }),
 };
