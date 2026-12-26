@@ -73,11 +73,11 @@ export const doorAlarm: Gadget = {
   steps: [
     { id: 'try', ...story(or([], () => ({
       title: 'It gives up too easily', nudge: 'The door switch has a label that says what the door is doing.', hint: 'Tap Door: shut. Then tap it again.',
-      body: 'This one guards the biscuits. A magnet on the cupboard door keeps the door switch closed for as long as the door is shut. Open the door to set the alarm off, then shut it again.',
+      body: 'This one guards the biscuits. While the cupboard door is shut, a magnet on it holds the door switch closed. Open the door to set the alarm off, then shut it again.',
     }))), done: g => g.did.has('gave-up') || g.did.has('found') },
     { id: 'measure', ...story(or([], g => ({
       title: 'It went quiet by itself', nudge: "Does A read the same while it's sounding?", hint: `${isOpen(g) ? 'Tap' : 'Tap Door: shut. Then tap'} A, then the minus rail.`,
-      body: `Once it's sounding, shutting the door should make no difference. For that, transistor 2 has to know that the alarm is on, and all it knows comes in at A, through the 10,000 ohm resistor. ${isOpen(g) ? 'The door is open now, so measure A' : 'Open the door so that it sounds, and measure A'}: red lead on A, black lead on the minus rail.`,
+      body: `Once it sounds, the door shouldn't matter. For that, transistor 2 has to know that it's sounding, and all it knows comes in at A. ${isOpen(g) ? 'The door is open now, so measure' : 'Open the door, and measure'} from A to the minus rail while it sounds.`,
     }))), done: g => g.did.has('found') },
     {
       id: 'blame', title: 'Nobody told it',
@@ -89,7 +89,7 @@ export const doorAlarm: Gadget = {
     { id: 'mend', ...story(g => blocked(g) ?? moving(g)), done: isFixed },
     {
       id: 'works', title: 'Now it remembers', hints: ['Open the door and shut it again. Then press quiet.', PICK], choices: [{ label: 'What if the battery is switched off and on?', did: 'carry-on' }], done: g => g.did.has('carry-on'),
-      body: g => `${mended(g) ? "When the buzzer sounds, B drops to almost nothing, and now A drops with it. That keeps transistor 2 open, so it can't tell transistor 1 to stop, and the door makes no difference any more. " : ''}Whichever transistor is on keeps the other one off. That's a **memory**, and about the smallest there is.`,
+      body: g => `${mended(g) ? 'When it sounds, B drops to almost nothing, and now A drops with it. That keeps transistor 2 open, whatever the door does. ' : ''}Whichever transistor is on keeps the other one off. That's a **memory**, about the smallest there is.`,
     },
     guess('Guess before you look', "Say it's sounding, and the door is shut. You switch the battery box off for a moment, then on again. What happens?", ['It goes on sounding', 'It sounds until the door opens'], 'It stays quiet', "What was holding transistor 2 off?", [0, 2, 1], g => g.did.has('forgot')),
     { id: 'power', ...story(forgetting), done: g => g.did.has('forgot') },

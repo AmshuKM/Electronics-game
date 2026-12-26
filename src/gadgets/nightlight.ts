@@ -28,7 +28,7 @@ function known(g: Game): string | null {
 
 function across(g: Game): Card {
   return { title: 'Is the transistor letting go?', nudge: 'What should there be across a closed switch? And across an open one?', hint: `${bright(g) ? 'Tap' : `${SENSOR}, and slide it to daylight. Then tap`} B, then the minus rail.`,
-    body: `Check it before you blame it. ${bright(g) ? 'The sensor is in the light, so nothing is telling the transistor to close.' : 'Put the sensor back in the light, so that nothing tells the transistor to close.'} Measure across it: red lead on B, black lead on the minus rail.` };
+    body: `Check it before you blame it. ${bright(g) ? 'With the sensor in the light, nothing is telling it to close.' : 'Put the sensor back in the light, so that nothing tells it to close.'} Measure across it: red lead on B, black lead on the minus rail.` };
 }
 const knowsWhy = (g: Game) => g.did.has('found');
 
@@ -58,15 +58,15 @@ export const nightLight: Gadget = {
   steps: [
     { id: 'try', ...story(or([], () => ({
       title: 'The toadstool never goes off', nudge: "It's the pale disc with a winding track on it.", hint: `${SENSOR}, then slide it all the way to the dark end.`,
-      body: 'A light sensor lets current through easily in bright light, and hardly at all in the dark. The rest of the circuit should turn that into off and on. Tap the light sensor, and slide it into the dark.',
+      body: 'A light sensor lets current through easily in bright light, and hardly at all in the dark. Something here should turn that into off and on. Tap the light sensor, and slide it into the dark.',
     }))), done: g => g.did.has('shaded') || g.did.has('read-dark') || knowsWhy(g) },
     { id: 'middle', ...story(or([], g => ({
       title: 'Is the sensor doing its job?', nudge: 'Take one reading in the light, and one in the dark.', hint: `${on(g, A, MINUS) ? '' : 'Tap A, then the minus rail at the bottom. Then tap'}${on(g, A, MINUS) ? 'Tap' : ''} Light sensor, and slide it from one end to the other.`,
-      body: 'Light or dark, the LED stays on. The sensor and the 10,000 ohm resistor share out the push of the battery, and A is the point between them. Put the red lead on A and the black lead on the minus rail. Then slide the light up and down.',
+      body: 'Light or dark, the LED stays on. A is the point between the sensor and the resistor above it. Put the red lead on A and the black lead on the minus rail. Then slide the light up and down.',
     }))), done: g => (g.did.has('read-light') && g.did.has('read-dark')) || knowsWhy(g) },
     {
       id: 'blame', title: 'The sensor is doing its job',
-      body: "In the light, A had hardly any push. In the dark it had more, and that's what works the **transistor**: a switch with no moving parts. Push on its middle leg and it closes. Stop, and it opens. So why was the LED on in the light?",
+      body: "In the light A had hardly any push, and in the dark it had more. That works the **transistor**, a switch with no moving parts. Push on its middle leg and it closes. Stop, and it opens. So why was the LED on in the light?",
       hints: ['Something between the LED and the battery should have been open.', 'It was the transistor that should have opened.'],
       choices: [{ label: 'The LED is stuck on', reply: "Not the LED. It only lights when something lets current through it." }, { label: "The transistor isn't opening", did: 'blamed' }, { label: 'The sensor is too slow', reply: 'Not the sensor. The push at A followed the light.' }],
       done: g => g.did.has('blamed') || knowsWhy(g),
@@ -75,7 +75,7 @@ export const nightLight: Gadget = {
     { id: 'mend', ...story(or([OLD], g => fitting(g, OLD, { name: 'transistor', why: "The old one is stuck on, and that's how they often fail." }))), done: isFixed },
     {
       id: 'works', title: 'Off by day, on by night', hints: ['Slide the light up and down, and watch.', PICK], choices: [{ label: 'What if the sensor and the resistor swap places?', did: 'carry-on' }], done: g => g.did.has('carry-on'),
-      body: g => (usual(g, OLD) ? 'In the light, the sensor lets the push straight through to minus, so A has hardly any and the transistor stays open. In the dark, A rises and the transistor closes. A little current into its middle leg lets a lot more through the LED.'
+      body: g => (usual(g, OLD) ? 'In the light, the push goes straight through the sensor to minus, so A has hardly any and the transistor stays open. In the dark, A rises and it closes: a little current into its middle leg lets a lot through the LED.'
         : 'Light and dark change how much push gets to the middle leg of a transistor, and the transistor does the switching. A little current into its middle leg lets a lot more through the LED.'),
     },
     guess('Guess before you look', 'The sensor sits between A and minus, and the resistor between plus and A. What if they swapped places?', ['It works just the same', 'It never comes on'], 'It comes on by day, and goes off at night', 'When the sensor lets current through, which way does A go now?', [0, 2, 1], g => g.did.has('backwards')),

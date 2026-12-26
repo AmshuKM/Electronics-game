@@ -91,7 +91,7 @@ function designing(g: Game): Card {
 const amount = (mAh: number) => (mAh < 5 ? mAh.toFixed(1) : String(Math.round(mAh))), costs = (e: Evenings) => `${amount(e.waits)} mAh a day to wait, and ${amount(e.lights)} to light`;
 function passing(g: Game): Card {
   const e = answer(g) as Evenings, first = evenings(e)[0]!;
-  return { title: "There's a light on the porch", nudge: 'Try it and compare.', hint: "Change anything you like. It's already counted, and nothing here can undo that.", body: `On an imagined copy, it came on at ${honest(first.lux, 0, DUSK.least, DUSK.most)} lux and went out after ${honest(minutesOf(first), 1, MINUTES.least, MINUTES.most)} minutes. A set of batteries lasts **${nightsOf(e.nights)}** nights. ${e.waits > e.lights ? `Waiting costs more than lighting: about ${costs(e)}.` : `It takes about ${costs(e)}.`}` };
+  return { title: "There's a light on the porch", nudge: '', hint: '', body: `In the trial it came on at ${honest(first.lux, 0, DUSK.least, DUSK.most)} lux, for ${honest(minutesOf(first), 1, MINUTES.least, MINUTES.most)} minutes. A set of batteries lasts **${nightsOf(e.nights)}** nights. ${e.waits > e.lights ? 'Waiting costs more than lighting: about' : 'It takes about'} ${costs(e)}.` }; // no hints: there's nothing left to be stuck on
 }
 
 const REMIND: Choice = { label: 'Remind me', remind: true }, RUN: Choice = { label: 'Run an evening', evening: true };

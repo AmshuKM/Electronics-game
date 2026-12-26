@@ -44,7 +44,7 @@ export const doorbell: Gadget = {
     }))), done: g => g.did.has('pressed') || g.did.has('found') },
     { id: 'paper', ...story(or([], g => ({
       title: 'Over before it starts', nudge: 'The paper needs both leads before it can draw.', hint: `${on(g, A, MINUS) ? 'Tap' : 'Tap A, then the minus rail. Then tap'} Button, and watch the paper.`,
-      body: 'The capacitor should hold its push for a while after you let go. The paper along the top draws push as time goes by, so you can see whether it does. Put the red lead on A, at the plus side of the capacitor, and the black lead on the minus rail. Then press the button again.',
+      body: 'The capacitor should hold its push after you let go. The paper at the top draws push as time goes by. Put the red lead on A, its plus side, and the black lead on the minus rail. Then press again, and watch.',
     }))), done: g => g.did.has('seen-fall') || g.did.has('found') },
     {
       id: 'blame', title: 'The line fell off a cliff', body: 'When you let go, the push at A was gone almost at once. A good capacitor empties as well, but in a long curve that takes seconds. So what does the cliff say?',

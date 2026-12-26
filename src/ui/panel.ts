@@ -215,7 +215,7 @@ export function createPanel({ send, hold, test, leave, act, startOver, setSound,
       const from = inHand && tileOf(inHand);
       for (const b of tray.children) if ((b as HTMLElement).dataset.id !== 'meter') b.setAttribute('aria-pressed', String(b === from));
       holding.hidden = !h.holding;
-      if (h.holding) held.textContent = `${h.holding.name}: ${h.first ? (h.holding.kind === 'transistor' ? 'now tap the post beside it that faces the lamp or motor' : 'now tap the second post') : placing(g, h.holding)}`;
+      if (h.holding) held.textContent = `${h.holding.name}: ${h.first ? (h.holding.kind === 'transistor' ? 'now tap the post beside it that faces the part it works' : 'now tap the second post') : placing(g, h.holding)}`;
 
       if (putDown) tileOf(putDown)?.focus();
       $('test').hidden = g.gadget.meter !== 'two leads';
@@ -263,9 +263,9 @@ export function createPanel({ send, hold, test, leave, act, startOver, setSound,
 function placing(g: Game, part: Part): string {
   const { kind } = part;
   if (tooMany(g, part)) return `tap the ${g.gadget.rails ? 'battery' : 'pack'} on the mat to swap them`;
-  const plus = ['pack', 'led', 'gauge', 'diode'].includes(kind) || (kind === 'capacitor' && part.farads > 1e-6);
-  const posts = kind === 'wire' ? 'tap any two posts' : kind === 'chip' ? 'tap a lit post for leg 1' : kind === 'transistor' ? 'tap a post for its middle leg' : `tap two posts next to each other${g.gadget.rails ? ', or a rail and a post' : ''}${plus ? ', plus side first' : ''}`;
-  return posts + (g.board.placed.some(p => swaps(g, part, p.part.kind)) ? ', or tap a part to swap' : '');
+  const plus = ['pack', 'led', 'gauge', 'diode'].includes(kind) || (kind === 'capacitor' && part.farads > 1e-6), swap = g.board.placed.some(p => swaps(g, part, p.part.kind));
+  if (g.gadget.rails) return `${kind === 'wire' ? 'tap any two posts' : kind === 'chip' ? 'tap a lit post for leg 1' : kind === 'transistor' ? 'tap a post for its middle leg' : plus ? 'tap the post for its plus side, then the other' : 'tap the two posts it goes between'}${swap ? ', or tap one to swap' : ''}`; // short, since on a phone it has to fit in the tray's place
+  return `${kind === 'wire' ? 'tap any two posts' : `tap two posts next to each other${plus ? ', plus side first' : ''}`}${swap ? ', or tap a part to swap' : ''}`;
 }
 
 const ink = 'stroke="#17302f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';

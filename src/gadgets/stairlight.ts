@@ -52,7 +52,7 @@ export const stairLight: Gadget = {
     { id: 'paper', ...story(or([], g => {
       const late = push(g) >= STALLED - 0.01, there = on(g, A, MINUS);
       return { title: 'What is it waiting for?', nudge: 'The speed button at the top can hurry the clock along.', hint: `${there ? '' : 'Tap A, then the minus rail. '}${late ? 'Tap Battery: on, and tap it again. Then tap Button, and watch the paper.' : isLit(g) ? 'Then wait, and watch the paper.' : 'Then tap Button, and watch the paper.'}`.replace(/^Then w/, 'W').replace(/^Then t/, 'T'),
-        body: `The chip is a **timer**. While the light is on, the capacitor fills through the 100,000 ohm resistor. Once it gets to 4 V, leg 6 should tell the chip to switch the light off. Leg 6 is at A, so put the red lead there and the black lead on the minus rail, and watch the paper.${late ? ' To see the line from the beginning, switch the battery box off and on, then press the button.' : ''}` };
+        body: `The chip is a **timer**. While the light is on the capacitor fills, and once leg 6 gets to 4 V the chip should switch the light off. Leg 6 is at A. Put the red lead there and the black lead on the minus rail, and watch.${late ? ' To see it from the start, switch the battery box off and on, and press again.' : ''}` };
     })), done: g => g.did.has('stalled') || g.did.has('found') },
     {
       id: 'blame', title: 'It never gets there', body: "The capacitor filled as far as 3 V, and there it stopped. The chip is waiting for 4, so it goes on waiting. What would keep a capacitor from filling up?",

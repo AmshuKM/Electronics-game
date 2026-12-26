@@ -50,7 +50,7 @@ export function* createHallwayView(calm: boolean): Generator<void, RoomScene<Hal
     if (calm ? !changing : !changing && saved < FRAME) return 'still';
     const passed = saved, still: boolean[] = [], towards = (now: number, goal: number, speed: number) => { const to = calm || first || Math.abs(goal - now) < 0.002 ? goal : now + (goal - now) * (1 - Math.exp(-passed * speed)); still.push(to === goal); return to; };
     saved = 0;
-    const is = (id: HallSpot) => +state.on.includes(id), plays = (id: HallSpot) => +!!state.playing?.includes(id), next: HallSpot | null = (state.next as HallSpot | null) ?? (state.ready ? 'kitchen-door' : null);
+    const is = (id: HallSpot) => +state.on.includes(id), plays = (id: HallSpot) => +!!state.playing?.includes(id), next = state.next as HallSpot | null; // the kitchen door doesn't beckon, since it leads nowhere yet
     night = towards(night, is('night-light'), 3);
     lit = towards(lit, plays('stair-light'), lit < plays('stair-light') ? 6 : 9);
     outside = towards(outside, sky_ ? +sky_.lit : is('porch-light'), 5);
