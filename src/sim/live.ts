@@ -406,6 +406,7 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
     }
     return Math.max(soon, 1e-9);
   }
+  let dying: { id: string; what: Happening['what'] }[] | null = null; // what gave out in the last step
   /** What a step did to everything with a limit. */
   function wear(h: number) {
     let gone: { id: string; what: Happening['what'] }[] | null = null;
@@ -417,7 +418,7 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
       g.strain.heat = now + (g.strain.heat - now) * Math.exp(-h / HEATING);
       if (x[g.inner]! - x[g.third]! > MOST_VOLTS) goes(g.part.id, 'overvolts'); else if (g.strain.heat >= MOST_WATTS * (1 - 1e-9)) goes(g.part.id, 'overheated');
     }
-    if (gone) fail(gone);
+    dying = gone; // go() lets whoever's watching see how things were at the very moment, and only then are they broken
   }
   function fail(all: { id: string; what: Happening['what'] }[]) {
     const fuse = all.filter(({ id }) => made.byId.get(id)!.kind === 'pack'), now = fuse.length ? fuse : all, dead = new Set(now.map(({ id }) => id)); // once the fuse has gone, nothing else gets too much
@@ -528,6 +529,7 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
       for (let n = 1; !failed && end - seconds > 1e-12 * Math.max(1, end); n++) {
         const h = !made.n && !made.limits.length ? ((seconds = end), length) : loop ? replay(end - seconds) : advance(end - seconds);
         tell?.(h);
+        if (dying) { const all = dying; dying = null; fail(all); }
         if (enough && n % 4 === 0 && enough()) break;
       }
       const all = news;
@@ -536,10 +538,11 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
     },
     change, watch,
     through(id) {
-      const share = sharesOf(made, id), look = () => snapshot(made, x, y, flow, memory, within); // not a copy, so it's quick, and only good for this moment
-      return () => { const r = look(); return share ? share.reduce((sum, [part, leg, of]) => sum + of * r.amps(part, leg), 0) : r.amps(id); };
+      let on = made, share = sharesOf(made, id); // a part that gives out leaves everything joined in another way
+      const look = () => snapshot(made, x, y, flow, memory, within); // not a copy, so it's quick, and only good for this moment
+      return () => { if (on !== made) { on = made; share = sharesOf(made, id); } const r = look(); return share ? share.reduce((sum, [part, leg, of]) => sum + of * r.amps(part, leg), 0) : r.amps(id); };
     },
-    probe(post, from) { const a = made.at(post), b = made.at(from); return () => (a < 0 || b < 0 ? 0 : x[a]! - x[b]!); },
+    probe(post, from) { let on = made, a = made.at(post), b = made.at(from); return () => { if (on !== made) { on = made; a = made.at(post); b = made.at(from); } return a < 0 || b < 0 ? 0 : x[a]! - x[b]!; }; },
   };
 }
 

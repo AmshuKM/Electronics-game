@@ -226,3 +226,15 @@ describe('changing parts', () => {
     const live = createLive(filling()); let asked = 0; live.go(5, undefined, () => ++asked > 0); expect(live.seconds).toBeLessThan(5); live.go(5 - live.seconds); expect(live.now.volts('y')).toBeCloseTo(6 * (1 - Math.exp(-5 / 2.2)), 2);
   });
 });
+
+describe('what someone watching sees as a part gives out', () => {
+  const kicked = (on: boolean) => [pack(6), joined('switch', '+', 's', on), ohms('base', 's', 'b', 1000), npn('q', 'c', 'b', '-'), motor('m', '+', 'c'), ohms('far', 'c', 'x', 1000), ohms('near', 'x', '-', 1e6)];
+  test('the push that killed a transistor is there to be seen, and gone a step later', () => {
+    const live = createLive(kicked(true)); live.go(2); live.change(kicked(false)); const across = live.probe('c', '-'), seen: number[] = []; const all = live.go(0.01, () => seen.push(across()));
+    expect(all).toMatchObject([{ id: 'q', what: 'overvolts' }]); expect(Math.max(...seen)).toBeGreaterThan(45); expect(Math.max(...seen)).toBeLessThan(50); expect(Math.abs(seen.at(-1)!)).toBeLessThan(0.2); expect(seen.findIndex(v => v > 45)).toBeLessThan(5);
+  });
+  test('a pen that was put down before a part died goes on reading the same posts', () => {
+    const live = createLive(kicked(true)); live.go(2); live.change(kicked(false)); const pens = [['+', '-'], ['x', '-'], ['b', '-'], ['c', '-']].map(([a, b]) => ({ a: a!, b: b!, read: live.probe(a!, b!) })), through = live.through('m');
+    live.go(0.5); for (const { a, b, read } of pens) expect(read(), a).toBeCloseTo(live.now.volts(a, b), 6); expect(through()).toBeCloseTo(live.now.amps('m'), 6); expect(through()).toBeGreaterThan(0.1);
+  });
+});
