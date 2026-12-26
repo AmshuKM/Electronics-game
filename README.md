@@ -15,15 +15,21 @@ npm test         # check the simulator, the mat's rules, both stories and saving
 npm run build    # make the finished files in dist/
 ```
 
+## The try-out mat
+
+The next two rooms, a hallway and a kitchen, need a bigger mat with a clock: chips, capacitors, sensors and motors. It's built, and nothing in the game leads to it yet. Put `#try` at the end of the address to play with it, as in `http://localhost:5173/#try`. Its "Speed test" says how fast your device works it out.
+
 ## The sleeping lighthouse
 
 A second course lives in [`embedded systems`](embedded%20systems/README.md): a lighthouse whose machines have the wrong programs in them. It shares this one's look, its install and some of its code. Play it with `npm run lighthouse`.
 
 ## Find your way around
 
-- `src/sim` works out circuits. It knows nothing about gadgets or drawing.
+- `src/sim` works out circuits. It knows nothing about gadgets or drawing. `solve.ts` is the living room's, for circuits that hold still. `live.ts` runs through time.
 - `src/mat` holds what sits where on the mat, and the fuse.
 - `src/game` moves the story on. `src/gadgets` describes each gadget as data.
+- `src/bench` runs a mat that has a clock: it joins the simulator, the graph paper and the game's story, and tries things out on an imagined copy.
+- `src/rooms` describes each room, and fetches only the one that's opened.
 - `src/save` keeps progress in the browser: what's in the record, checking it when it's read back, and combining two copies, such as two open tabs.
 - `src/scene` draws the room and the mat in 3D. `src/ui` is the card, tray, labels, schematic and sound.
 
@@ -31,5 +37,6 @@ A second course lives in [`embedded systems`](embedded%20systems/README.md): a l
 
 - [Course map](docs/course-map.md)
 - [Living room design](docs/superpowers/specs/2026-12-25-living-room-design.md)
+- [Hallway and kitchen design](docs/superpowers/specs/2026-12-26-hallway-and-kitchen-design.md), and the [plan for its first step](docs/superpowers/plans/2026-12-26-rooms-step-1-simulator-and-mat.md)
 - [Stage 1 build plan](docs/superpowers/plans/2026-12-25-stage-1-reading-lamp.md)
 - [Stage 2 build plan](docs/superpowers/plans/2026-12-25-stage-2-living-room.md)

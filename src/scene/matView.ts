@@ -127,7 +127,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
 
   const shown = new Map<string, Shown>();
   const mark = new Object3D(), up = new Vector3(0, 1, 0), v = new Vector3();
-  let flow = 0, settled = false, gadget: Gadget | null = null, warmth = 0, warmed = 0, clock = 1, lively = false; // warmth: how much the gadget lights the mat. clock: how fast time goes on it
+  let flow = 0, settled = false, gadget: Gadget | null = null, warmth = 0, warmed = 0, clock = 1, lively = false, rest = 0, stale = true; // rest: with reduced motion, how long the arrows and needles keep still, or they'd twitch with every pulse. warmth: how much the gadget lights the mat. clock: how fast time goes on it
   const soft = steady();
 
   function remove(s: Shown) {
@@ -144,6 +144,7 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     }
     gadget = game.gadget;
     warmth = gadget.warmth(game);
+    stale = true; rest = Math.min(rest, 0.6);
     const seen = new Set<string>(), opening = shown.size === 0;
     for (const placed of game.board.placed) {
       const { part, a, b } = placed, id = part.id;
@@ -203,14 +204,15 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     lively = true;
     clock = rate;
     settled = false;
-    const eased = (was: number, to: number) => (calm ? to : keepUp(was, to, passed)), many = Math.max(1, moments.length), mean = (of: (r: Reading) => number) => moments.reduce((sum, r) => sum + of(r), 0) / many; // no moments: the mat couldn't be worked out, so nothing flows
+    if ((rest -= passed) <= 0) { stale = true; rest = 1; }
+    const many = Math.max(1, moments.length), mean = (of: (r: Reading) => number) => moments.reduce((sum, r) => sum + of(r), 0) / many; // no moments: the mat couldn't be worked out, so nothing flows
     for (const [id, s] of shown) {
       const { part, a, b } = s.placed;
-      if (s.model.legs) for (const { leg } of s.model.legs) s.flow[leg] = eased(s.flow[leg] ?? 0, mean(r => r.amps(id, leg)));
-      s.amps = eased(s.amps, mean(r => r.amps(id)));
+      if (s.model.legs) for (const { leg } of s.model.legs) s.flow[leg] = keepUp(s.flow[leg] ?? 0, mean(r => r.amps(id, leg)), passed);
+      s.amps = keepUp(s.amps, mean(r => r.amps(id)), passed);
       if (part.kind === 'bulb') s.power = s.calm(Math.min(1.8, mean(r => r.amps(id) ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)), passed);
       else if (part.kind === 'led') s.power = s.calm(Math.min(1.8, mean(r => Math.abs(r.amps(id))) / LED_FULL), passed);
-      else if (part.kind === 'gauge') s.hand.to = needle(asOurs(mean(r => r.volts(a, b)), part.full));
+      else if (part.kind === 'gauge') { if (!calm || stale) s.hand.to = needle(asOurs(mean(r => r.volts(a, b)), part.full)); }
       else if (part.kind === 'motor') s.turning = mean(r => r.speed?.(id) ?? 0);
     }
     warmth = soft(mean(reading => game.gadget.warmth({ ...game, reading })), passed);
@@ -336,7 +338,8 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     sky.intensity = 1.15 + warmed * 0.5;
 
     for (const l of [red, black]) follow(l, ease(11));
-    placeMarks();
+    if (!calm || !lively || stale) placeMarks();
+    stale = false;
     return wasSettled ? 'lively' : 'moving';
   }
 

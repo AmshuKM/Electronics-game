@@ -47,16 +47,20 @@ function open(stage: HouseStage, room: Room) {
   for (const id of ['top', 'dock', 'shelf']) watch.observe(document.getElementById(id)!);
 }
 
-let trouble = BROKEN;
-try {
-  const saved = openStore(storage()).load(), room = await (ADDRESSES[location.hash]?.() ?? roomCalled(saved === 'newer' ? 'living' : saved.room));
-  trouble = NO_3D;
-  const stage = createStage(canvas, matchMedia('(prefers-reduced-motion: reduce)').matches, room);
-  trouble = BROKEN;
-  open(stage, room);
-  addEventListener('hashchange', () => { if (location.hash in ADDRESSES) location.reload(); });
-} catch (error) {
-  console.error(error);
-  document.body.innerHTML = '<p id="trouble"></p>';
-  document.querySelector('#trouble')!.textContent = trouble;
+/** Its own function, and not the file's last lines, since a room that's fetched here can't run until this file has finished. */
+async function begin() {
+  let trouble = BROKEN;
+  try {
+    const saved = openStore(storage()).load(), room = await (ADDRESSES[location.hash]?.() ?? roomCalled(saved === 'newer' ? 'living' : saved.room));
+    trouble = NO_3D;
+    const stage = createStage(canvas, matchMedia('(prefers-reduced-motion: reduce)').matches, room);
+    trouble = BROKEN;
+    open(stage, room);
+    addEventListener('hashchange', () => { if (location.hash in ADDRESSES) location.reload(); });
+  } catch (error) {
+    console.error(error);
+    document.body.innerHTML = '<p id="trouble"></p>';
+    document.querySelector('#trouble')!.textContent = trouble;
+  }
 }
+void begin();

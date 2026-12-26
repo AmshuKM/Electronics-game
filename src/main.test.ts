@@ -10,8 +10,10 @@ vi.mock('./rooms/tryout', () => { fetched.tryout++; return { tryOutRoom: { id: '
 
 const open = async (what: Partial<typeof fail>) => {
   Object.assign(fail, { stage: false, app: false }, what);
+  opened.length = 0;
   vi.spyOn(console, 'error').mockImplementation(() => {});
   await import('./main');
+  await vi.waitFor(() => { if (!opened.length && !document.getElementById('trouble')) throw new Error('still opening'); });
   return document.body.textContent!;
 };
 beforeEach(() => {
@@ -26,5 +28,5 @@ test('any other fault while opening is owned up to', async () => {
   const text = await open({ app: true });
   expect(text).toContain('Something went wrong'); expect(text).not.toContain('3D');
 });
-test('an ordinary address opens the living room, and never fetches the try-out mat', async () => { location.hash = ''; opened.length = 0; await open({}); expect(opened).toEqual(['living']); expect(fetched.tryout).toBe(0); });
-test('the try-out mat opens at its own address', async () => { location.hash = '#try'; opened.length = 0; await open({}); expect(opened).toEqual(['try']); expect(fetched.tryout).toBe(1); location.hash = ''; });
+test('an ordinary address opens the living room, and never fetches the try-out mat', async () => { location.hash = ''; await open({}); expect(opened).toEqual(['living']); expect(fetched.tryout).toBe(0); });
+test('the try-out mat opens at its own address', async () => { location.hash = '#try'; await open({}); expect(opened).toEqual(['try']); expect(fetched.tryout).toBe(1); location.hash = ''; });

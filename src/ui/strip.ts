@@ -51,7 +51,7 @@ export function createStrip({ pause, speed }: StripDoes) {
     refresh(true);
   }
   along.addEventListener('input', readBack);
-  along.addEventListener('focus', () => { if (along.matches(':focus-visible')) readBack(); });
+  along.addEventListener('focus', () => { if (!bench || !along.matches(':focus-visible')) return; const { from, to } = sheet(); along.value = String(Math.min(STEPS, Math.floor(((bench.paper.seconds - from) / (to - from)) * STEPS))); readBack(); }); // from the end of the line, not from the empty paper after it
   const release = () => { back = null; along.value = String(STEPS); refresh(true); };
   along.addEventListener('blur', release);
   along.addEventListener('pointerup', () => setTimeout(() => { if (!along.matches(':focus-visible')) release(); }, 2500)); // long enough to read what a finger was covering
