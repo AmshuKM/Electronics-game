@@ -40,3 +40,6 @@ test('the tired pack is only timed with a capacitor like the one it is compared 
   g.swap(g.g.board.placed.find(q => q.part.kind === 'capacitor')!.part.id, 'c100').tap('button').wait(13); expect(g.step).toBe('answer');
 });
 test('a chip goes back with one tap, and the hint says so', () => expect(open(stairLight).lift('chip').hints[1]).toMatch(/Then tap row 3, column 1 for its leg 1\./));
+test('what is said of a second press is still so once the light has gone out', () => {
+  const g = open(stairLight).swap('capacitor', 'c100').wait().tap('button').wait(3).tap('button'), said = "It was still on from the last press, and a press while it's on doesn't start it over."; expect(g.say).toBe(said); g.wait(10); expect(g.amps('bulb')).toBeLessThan(0.001); expect(g.say).toBe(said);
+});

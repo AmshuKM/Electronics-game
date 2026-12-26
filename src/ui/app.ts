@@ -228,7 +228,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
   }
   /** An evening in the room, from what the trial has seen of the design on the mat. */
   function watch(game: Game) {
-    if (!room.evening?.(game.found.mended, 0)) return tell(`There's no whole evening to show yet.${!('mended' in game.found) && Object.keys(game.gadget.trials?.(game) ?? {}).length ? " It's still being worked out, so try again in a moment." : ''}`);
+    if (!room.evening?.(game.found.mended, 0)) return tell(!('mended' in game.found) && Object.keys(game.gadget.trials?.(game) ?? {}).length ? 'The two evenings were still being worked out, so there was nothing to show. Try again in a moment.' : "There's no whole evening to show yet."); // it stays on show once they have been
     const { id } = open!, { found } = game;
     leave();
     settle();

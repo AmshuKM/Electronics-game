@@ -54,6 +54,8 @@ export function blocked(g: Game): Card | null {
   return said ? { ...said, nudge: 'The tray never runs out.', hint: dead.part.kind === 'capacitor' ? counted(`Lift the burst one off. Take a new one from the tray, then tap ${home ? ends(g, home) : `${spot(g, dead.b)}, then ${spot(g, dead.a)}`}.`) : `Tap a new one in the tray, then tap the dead one.` } : null;
 }
 
+/** The tile for a new one, if what was here has given out and is off the mat. There's no use in putting that one back. */
+const instead = (g: Game, s: Placed): string | null => (g.aside.some(p => p.id === s.part.id && isBlown(p)) ? g.gadget.spares.find(x => { const p = x.make(); return p.kind === s.part.kind && sizeOf(p) === sizeOf(s.part); })?.label ?? null : null);
 /** The first thing that's different from how it was found, leaving out these parts. Null if nothing is. */
 export function changed(g: Game, besides: string[] = []): Card | null {
   const { start } = g.gadget, { placed } = g.board, title = 'Something has changed', reset = 'or press Reset', homes = start.filter(s => !besides.includes(s.part.id)), off = homes.filter(s => !at(g, s));
@@ -61,10 +63,14 @@ export function changed(g: Game, besides: string[] = []): Card | null {
     const here = off.filter(s => placed.some(p => p.part.id === s.part.id)).length, nudge = here < off.length ? 'The tray has what came off.' : 'Look for what has moved.';
     if (off.length > 1) return { title, nudge, body: `${off.length} parts ${here ? "aren't where they were" : 'are off the mat'}. Put them back where they were, ${reset}.`, hint: 'Press Reset to put everything back where it was.' };
     const [one] = off as [Placed], name = one.part.kind === 'wire' ? 'one of the wires' : called(one.part);
+    const fresh = instead(g, one);
+    if (fresh) return { title, nudge: 'The tray never runs out.', body: `${sentence(name)} is off the mat, and it won't work again. Put a new one where it was, ${reset}.`, hint: counted(`Tap ${fresh}, then tap ${ends(g, one)}.`) };
     return { title, nudge, body: `${sentence(name)} ${here ? "isn't where it was" : 'is off the mat'}. Put it back, ${reset}.`, hint: counted(`${here ? 'Lift it off.' : `If it isn't in your hand, tap Old ${lower(one.part.name)} in the tray.`} Then tap ${ends(g, one)}.`) };
   }
   for (const s of homes) {
     const now = at(g, s)!;
+    const fresh = instead(g, s);
+    if (sizeOf(now.part) !== sizeOf(s.part) && fresh) return { title, nudge: "It's a different size.", body: `There's ${aName(now.part)} where ${called(s.part)} was. Swap it for a new one like that, ${reset}.`, hint: `Tap ${fresh}, then tap the ${lower(now.part.name)}.` };
     if (sizeOf(now.part) !== sizeOf(s.part)) return { title, nudge: "It's a different size.", body: `There's ${aName(now.part)} where ${called(s.part)} was. Swap them back, ${reset}.`, hint: `Tap Old ${lower(s.part.name)} in the tray, then tap the ${lower(now.part.name)}.` };
     if (isTurned(now, s)) return { title, nudge: 'It has a right way round.', body: `${sentence(called(now.part))} lies the other way round from how you found it. Turn it back, ${reset}.`, hint: `Tap ${called(now.part)}, then Turn round.` };
   }

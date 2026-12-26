@@ -155,7 +155,6 @@ export const ALWAYS: RegExp[] = [
   /^How long will the light stay on with that one\?$/,
   /^Is that what it is\?$/,
   /^It has a right way round\.$/,
-  /^It has forgotten\. You called it\.$/,
   /^It has to come off the mat first\.$/,
   /^It leaks\.$/,
   /^It loses its charge as fast as the resistor can fill it\.$/,
@@ -307,4 +306,5 @@ export const ALWAYS: RegExp[] = [
   /^The bars keep count\.$/,
   /^Tap the [^.]+ from [^.]+ to [^.]+, then Lift off\.$/, // the one that lets the push straight round, which the card has just named
   /^Just as long$/,
+  /^Put a new one where it was, or press Reset\.$/,
 ];

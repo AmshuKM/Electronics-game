@@ -89,13 +89,13 @@ export function untrue(words: string, s: Seen, sentences: Sentence[] = SENTENCES
 }
 
 // ---- one walk
-type Move = Action | 'pause' | 'reload' | '1' | '60' | '0.1' | '0.001';
+export type Move = Action | 'pause' | 'reload' | '1' | '60' | '0.1' | '0.001';
 const TICK = 1 / 60, LINES = Number((globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env.HUNT_LINES ?? 8); // how much of a walk to show when something's wrong
 /** The mat as it is with a real meter on it, which is a very large resistance between its leads. So this meter needs no rule about what's joined to what. */
 const metered = ({ board, leads: { red, black } }: Seen['g']) => [...circuitOf(board), ...(red && black ? [{ id: 'the meter', kind: 'resistance' as const, legs: [red, black], ohms: 1e7 }] : [])];
-/** What's being hunted on. card: what's wrong with the card, if anything is. sentences: what can be said on this one besides. next: what someone following the card might do now. choices: which of a card's choices may be picked. */
-export interface Ground { gadget: Gadget; card(s: Seen): string | null; sentences?: Sentence[]; next?(b: Bench, d: Dice): Action | null; choices?: number[]; note?(s: Seen, clock: number): void }
-export function walk({ gadget, card, sentences = [], next, choices = [0, 1, 2], note }: Ground, seed: number, actions: number): { wrong: string | null; unsure: boolean; said: number } {
+/** What's being hunted on. card: what's wrong with the card, if anything is. sentences: what can be said on this one besides. next: what someone following the card might do now. first: what every walk begins with. choices: which of a card's choices may be picked. */
+export interface Ground { gadget: Gadget; card(s: Seen): string | null; sentences?: Sentence[]; next?(b: Bench, d: Dice): Move | null; first?: ((b: Bench) => Move | null)[]; choices?: number[]; note?(s: Seen, clock: number): void }
+export function walk({ gadget, card, sentences = [], next, first = [], choices = [0, 1, 2], note }: Ground, seed: number, actions: number): { wrong: string | null; unsure: boolean; said: number } {
   const d = dice(seed), log: string[] = [], all = [...sentences, ...SENTENCES], notes = new Map<string, number>();
   let b = createBench(gadget), live = createLive(metered(b.game), { finer: 5, reuse: false }), offset = 0, held: Part | null = null, said = 0, off = false;
   const up = new Map<string, number>(); // buttons with no finger on them that come up at this time
@@ -103,7 +103,7 @@ export function walk({ gadget, card, sentences = [], next, choices = [0, 1, 2], 
   const clock = () => offset + live.seconds, fresh = () => { offset = clock(); pulses = 0; live = createLive(metered(b.game), { finer: 5, reuse: false }); };
   let amps: { t: number; mA: number; h: number }[] = [], window: { t: number; v: number }[] = [], about: { action: Action; charge: number; held: Part | null } | null = null; // about: what the words still on show were said about
   for (let i = 0; i < actions; i++) {
-    const action: Move = (next && d.chance(0.55) && next(b, d)) || anyAction(d, b, held, gadget, choices), was = b.game, before = b.game.board, charge = action && typeof action !== 'string' && action.type === 'lift' ? before.placed.filter(p => p.part.id === action.id && p.part.kind === 'capacitor').map(p => Math.abs(live.now.volts(p.a, p.b)))[0] ?? 0 : 0;
+    const action: Move = first[i]?.(b) || (next && d.chance(0.55) && next(b, d)) || anyAction(d, b, held, gadget, choices), was = b.game, before = b.game.board, charge = action && typeof action !== 'string' && action.type === 'lift' ? before.placed.filter(p => p.part.id === action.id && p.part.kind === 'capacitor').map(p => Math.abs(live.now.volts(p.a, p.b)))[0] ?? 0 : 0;
     log.push(typeof action === 'string' ? action : JSON.stringify(action));
     // ---- do it, to both
     if (action === 'pause') b.paused = !b.paused;
@@ -121,9 +121,9 @@ export function walk({ gadget, card, sentences = [], next, choices = [0, 1, 2], 
     if (typeof action !== 'string' && !idle && b.game !== was && (b.game.say !== was.say || !about || !((action.type === 'hold' && !action.down) || (action.type === 'undo' && !was.before)))) about = { action, charge, held: action.type === 'test' ? action.part : held };
     const seen = (died: string[]): Seen => ({ board: b.game.board, before, live, peak: 0, swing: 0, mean: 0, action: about?.action ?? null, g: b.game, charge: about?.charge ?? 0, held: about?.held ?? null, died, notes });
     note?.(seen(lost), clock());
-    const check = (died: string[]): string | null => {
+    const check = (died: string[], again = false): string | null => {
       const s = seen(died), words = b.game.say;
-      if (words) said++;
+      if (words && !again) said++;
       return untrue(words, s, all) ?? card(s);
     };
     amps = []; // what the wire carried since this
@@ -150,6 +150,8 @@ export function walk({ gadget, card, sentences = [], next, choices = [0, 1, 2], 
       if (b.game !== game) wrong = check(lost);
       if (live.steps > 150_000) return { wrong: null, unsure: false, said };
     }
+    // ---- what is still on show, now that time has gone by. Nothing takes a remark away but the next thing that's done
+    if (!wrong && !busy && b.seconds > started) wrong = check(lost, true);
     // ---- the meter, the paper and the dotted lines
     if (!wrong && !busy && wire && b.game.through && amps.length && b.speed <= 1) {
       const { text, average } = b.meter(), n = Number(text), last = amps.filter(a => a.t > clock() - 0.4 * b.speed), time = last.reduce((sum, a) => sum + a.h, 0), mean = Math.abs(last.reduce((sum, a) => sum + a.mA * a.h, 0)) / time, all = last.map(a => a.mA), swing = Math.max(...all) - Math.min(...all), real = Math.abs(1000 * live.now.amps(wire));

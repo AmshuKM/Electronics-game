@@ -55,18 +55,18 @@ export const doorAlarm: Gadget = {
   trials: () => ({ mended: alarmJob }),
   watch: g => g.board.placed.flatMap(p => (p.part.kind === 'sounder' ? [{ id: 'sounds', post: p.a, from: p.b, volts: HEARD * p.part.ohms }] : [])),
   notice: g => {
-    const facts: string[] = [], door = isOpen(g), { did } = g, again = did.has('interrupted') ? 'set-off-again' : 'set-off';
-    if (isOff(g) && did.has('set-off') && !did.has('gave-up')) facts.push('interrupted'); // then it's the battery that made it quiet, and it has to be set off again
+    const facts: string[] = [], door = isOpen(g), { did } = g;
+    if (isOff(g)) facts.push('!set-off'); // then it's the battery that made it quiet, and it has to be set off again
     if (!changed(g) && !isOff(g) && g.board.fuse === 'ok') {
-      if (door && sounds(g)) facts.push(again);
-      if (!door && silent(g) && did.has(again)) facts.push('gave-up');
+      if (door && sounds(g)) facts.push('set-off');
+      if (!door && silent(g) && did.has('set-off')) facts.push('gave-up');
       if (on(g, A, MINUS) && sounds(g) && push(g) > 5.5) facts.push('found');
     }
-    // for the what-if: it was sounding with the door shut, then the battery went off, and then it came back
+    // for the what-if. held-on: it's sounding with the door shut. cut-off: that was so until the very moment the battery went off. forgot: and with it back on, all is quiet
     if (did.has('guess:right') || did.has('guess:wrong')) {
-      if (!door && !isOff(g) && sounds(g)) facts.push('held-on');
-      if (did.has('held-on') && isOff(g) && !door) facts.push('cut-off');
-      if (did.has('cut-off') && !isOff(g) && !door && silent(g) && mended(g)) facts.push('forgot');
+      if (isOff(g)) { if (did.has('held-on')) facts.push('!held-on', 'cut-off'); }
+      else if (!door && silent(g) && did.has('cut-off') && mended(g)) facts.push('forgot');
+      else facts.push('!cut-off', !door && sounds(g) ? 'held-on' : '!held-on');
     }
     return facts;
   },
@@ -99,7 +99,7 @@ export const doorAlarm: Gadget = {
   ],
   early: early(() => 'To see what was wrong, take a look at where that one wire went, and what it reads while the alarm sounds.'),
   remark(g: Game, action: Action) {
-    if (action.type === 'hold' && action.down && isOpen(g) && mended(g) && !blocked(g) && (g.board.placed.find(p => p.part.id === action.id)?.part as Part | undefined)?.kind === 'button') return "It's quiet for as long as you hold that. With the door open, it will sound again when you let go.";
+    if (action.type === 'hold' && action.down && isOpen(g) && mended(g) && !blocked(g) && (g.board.placed.find(p => p.part.id === action.id)?.part as Part | undefined)?.kind === 'button') return "It's only quiet while you hold that. With the door open, it sounds again when you let go."; // it stays on show after that
     return remarks(g, action, known);
   },
 };

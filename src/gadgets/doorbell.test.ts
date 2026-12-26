@@ -29,3 +29,8 @@ test('the what-if asks for the big one again if it comes out', () => { const g =
 test('mended with the big one first, it still has to be heard again before anything is compared', () => {
   const g = open(doorbell).swap('capacitor', 'c470').tap('button').wait(8); g.choose('Carry on').choose('What if the capacitor is twice as big?'); expect(g.step).toBe('guess'); g.choose('It rings for about twice as long'); expect(g.step).toBe('swap'); g.tap('button').wait(12); expect(g.step).toBe('answer');
 });
+test('a capacitor that has burst is not one to put back', () => {
+  const burst = () => { const g = open(doorbell).do({ type: 'turn', id: 'capacitor' }).do({ type: 'hold', id: 'button', down: true }); g.bench.speed = 60; g.wait(1); g.bench.speed = 1; g.do({ type: 'hold', id: 'button', down: false }); expect(g.title).toBe('The capacitor has burst'); return g; };
+  const big = burst().swap('capacitor', 'c470'); expect(big.card).toBe("Something has changed | There's a 470 \u00b5F capacitor where the 220 \u00b5F capacitor was. Swap it for a new one like that, or press Reset."); expect(big.hints[1]).toBe('Tap 220 \u00b5F, then tap the 470 \u00b5F capacitor.');
+  const off = burst().lift('capacitor'); expect(off.card).toBe("Something has changed | The 220 \u00b5F capacitor is off the mat, and it won't work again. Put a new one where it was, or press Reset."); expect(off.hints).toEqual(['The tray never runs out.', 'Tap 220 \u00b5F, then tap A, then the minus rail.']);
+});

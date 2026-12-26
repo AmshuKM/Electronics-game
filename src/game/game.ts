@@ -56,7 +56,7 @@ export interface Gadget {
   fixed(board: Board): boolean;
   lit(board: Board): boolean;
   warmth(g: Game): number;
-  /** Things worth remembering about what the learner has just seen. "found" means they've located the fault. */
+  /** Things worth remembering about what the learner has just seen. "found" means they've located the fault. One that begins with ! is forgotten again. */
   notice(g: Game): string[];
   remark(g: Game, action: Action): string | null;
   /** Its mat has two rails and a clock, and is worked out by the bench. The rest of these are only for that kind. */
@@ -237,7 +237,7 @@ function act(game: Game, action: Action): Game {
   }
 }
 
-const did = (g: Game, what: string): Game => ({ ...g, did: new Set(g.did).add(what) });
+const did = (g: Game, what: string): Game => ({ ...g, did: new Set(g.did).add(what) }), undid = (g: Game, what: string): Game => (g.did.has(what) ? { ...g, did: new Set([...g.did].filter(w => w !== what)) } : g);
 
 /** On a design brief, a second pack has to take the first one's place. On a mat with rails there's only the one box. */
 export const tooMany = (g: Game, part: Part): boolean => (!g.gadget.early || !!g.gadget.rails) && part.kind === 'pack' && g.board.placed.some(p => p.part.kind === 'pack');
@@ -340,7 +340,7 @@ export function meterShows(g: Game): { text: string; unit: 'V' | 'mA' | 'ohm' | 
 
 /** Moves the story on, then decides what to say. */
 function finish(g: Game, action: Action): Game {
-  const next = advance(g.gadget.notice(g).reduce((now, fact) => did(now, fact), g));
+  const next = advance(g.gadget.notice(g).reduce((now, fact) => (fact[0] === '!' ? undid(now, fact.slice(1)) : did(now, fact)), g));
   const say = !next.reading ? UNSOLVED : next.say || next.gadget.remark(next, action) || '';
   return { ...next, say, hint: next.stepId === g.stepId ? next.hint : 0 };
 }
