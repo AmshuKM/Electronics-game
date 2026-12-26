@@ -508,3 +508,39 @@ test("the chart's words say whether there are steps in it", () => {
   radioRoom(); hit('Chart recorder', 'Open it', 'Run'); wait(3); expect(says()).toMatch(/^The chart\. Waves, with \d+ sudden steps in them\.$/);
   hit('Back to the lighthouse'); tune('chart'); wait(3); expect(says()).toBe('The chart. Smooth waves, with no steps in them.');
 });
+
+/** Mends the slipway light and the clock, which is when the relief keeper gets to the first of them. */
+const relief = () => { mend('slipway'); hit('Back to the lighthouse', 'Up to the clock room'); mend('clock'); hit('Back to the lighthouse'); };
+const tapped = () => { hit('Press its button'); wait(0.2); const during = room.chips.slipway!.level(15); wait(1); return [during, room.chips.slipway!.level(15)]; };
+
+test('an old machine goes wrong again, says so quietly, and can be mended', () => {
+  relief(); expect(title()).toBe('One machine is awake'); expect($('body').textContent).toContain('the slipway light has gone wrong again'); expect(find('Open the tide board')!.classList.contains('main')).toBe(true);
+  const mark = () => [...$('things').children].filter(t => t.classList.contains('again')).map(nameOf);
+  hit('See the slipway light'); expect(room.floor).toBe('boathouse'); expect(title()).toBe('The slipway light has gone wrong again'); expect(focused()).toBe('The slipway light has gone wrong again'); expect($('note').textContent).toContain('lean on the button');
+  expect(mark()).toEqual(['Slipway light, mended, but it has gone wrong again']); expect(room.awake).toContain('slipway');
+  expect(tapped()).toEqual([1, 0]); // it only follows the button now
+  hit('Open it'); expect(at).toBe('mat'); expect(title()).toBe('What have they changed?'); expect(code().value).toContain('pressed != was');
+  type('pressed != was', 'pressed && was'); hit('Load'); expect(title()).toBe('Not quite'); hit('Back to the lighthouse', 'Slipway light', 'Open it'); expect(code().value).toContain('pressed && was');
+  hit('Reset'); expect(code().value).toContain('pressed != was'); type('pressed != was', 'pressed && !was /* mine */'); hit('Load'); expect(heard).toContain('lit'); expect(title()).toBe('The slipway light works again');
+  hit('Back to the lighthouse'); expect($('body').textContent).not.toContain('relief'); expect(mark()).toEqual([]); expect(saved().machines.slipway!.mended).toContain('/* mine */');
+  hit('Slipway light'); expect(tapped()).toEqual([1, 1]); hit("Open the relief keeper's version"); expect(title()).toBe('The slipway light works again');
+});
+
+test('or the old program can be put back with one press, and nothing is lost', () => {
+  relief(); const mine = saved().machines.slipway!; hit('See the slipway light', 'Put my program back');
+  expect(title()).toBe('The slipway light works'); expect(tapped()).toEqual([1, 1]); expect(saved().machines.slipway).toEqual(mine);
+  hit("Open the relief keeper's version"); expect(code().value).toContain('pressed != was'); hit('Run', 'Back to the lighthouse', 'Slipway light'); expect(title()).toBe('The slipway light works'); // looking doesn't break it again
+  load(); hit('Slipway light', 'Open it again'); expect(code().value).toBe(mine.sheet);
+});
+
+test('a machine that was switched off stays off when the relief keeper has been', () => {
+  hit('Up to the clock room'); for (const id of ['tide', 'reading'] as const) { if (id === 'reading') hit('Up to the weather room'); mend(id); hit('Back to the lighthouse'); }
+  hit('See the tide board', 'Press its button'); expect(room.chips.tide).toBeDefined(); expect(title()).toBe('The tide board has gone wrong again');
+  stored = JSON.stringify({ ...saved(), machines: { ...saved().machines, tide: { ...saved().machines.tide!, on: false } } }); load(); expect(room.chips.tide).toBeUndefined();
+});
+
+test('"Start over" in another tab takes a returning machine off the mat too', () => {
+  relief(); hit('See the slipway light', 'Open it'); stored = JSON.stringify({ ...emptySave, run: 99 }); type('!= was', '== was');
+  expect(message()).toContain('started over in another tab'); expect(code().value).toContain('pressed && !was'); expect(title()).toBe('Once for on, again for off');
+  type('pressed && !was', 'pressed'); expect(Object.keys(saved().machines)).toEqual(['slipway']);
+});

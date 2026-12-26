@@ -172,4 +172,14 @@ export const pump: Machine = {
     ending('The floor is dry'),
   ],
   early: early('It never spills a drop, even when the gauge goes quiet'),
+  back: {
+    after: 'winter',
+    note: "The dog kept biting, so the relief keeper feeds it more often. Good-hearted, that one. I'm up to my ankles again.",
+    program: guarded(1000).replace('while (!gpio_get(ECHO)) { }', 'while (!gpio_get(ECHO)) {\n    watchdog_update();  // good dog\n  }'),
+    hints: [
+      "What is the watchdog there to notice? Who's feeding it when that happens?",
+      "Take watchdog_update(); out of the loop that waits for the echo, so that it says while (!gpio_get(ECHO)) { } again. The one in main is the only one it needs. Then press Load.",
+    ],
+    was: "The watchdog was there, it was switched on, it was being fed, and it did nothing at all. It was being fed by the very loop that gets stuck. A watchdog that's asked whether the chip is **running** will always say yes. It should be asked whether the **work** is getting done. So feed it in one place, that the program only gets to when all is well. The lens controller has to get itself out of trouble too.",
+  },
 };

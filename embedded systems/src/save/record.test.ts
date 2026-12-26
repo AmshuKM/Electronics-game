@@ -3,6 +3,7 @@ import { openStore } from '../../../src/save/store';
 import { play, resume, start, type Game, type MachineId } from '../game/game';
 import { lantern } from '../machines/lantern';
 import { FLOORS, roomCard, startsOn, suggested, type Floor } from '../machines/lighthouse';
+import { keptAs } from '../machines/relief';
 import { emptySave, LONGEST, merge, pack, parse, type Save } from './record';
 
 const load = (g: Game, from: string, to: string) => play(play(g, { type: 'write', sheet: g.sheet.replace(from, to) }), { type: 'load' });
@@ -66,7 +67,7 @@ test('the lighthouse card says what to do next', () => {
 });
 
 test('upstairs has cards of its own, and nothing is locked', () => {
-  const m = pack(mended, 1), done = (floor: Floor) => Object.fromEntries(FLOORS[floor].map(({ id }) => [id, m]));
+  const m = pack(mended, 1), done = (floor: Floor) => Object.fromEntries(FLOORS[floor].flatMap(({ id }) => [[id, m], [keptAs(id), m]])); // and nothing left for the relief keeper
   const card = (s: Save, picked: MachineId | null = null) => roomCard(s, picked, 'clock room');
   expect(card(emptySave)).toMatchObject({ title: 'The clock room has stopped', buttons: [{ label: 'Open the tide board', does: 'open' }] });
   expect(card(emptySave).body).toContain("easier once the boathouse is awake"); expect(card(save(done('boathouse'))).body).not.toContain('easier');

@@ -167,4 +167,17 @@ export const link: Machine = {
     ending('The waves are the right size again'),
   ],
   early: early("The needle keeps to the truth, whatever the noise does"),
+  back: {
+    after: 'harbour',
+    note: "It stops at the first bad message now, to be on the safe side. That was at ten past nine, and I've had no waves since.",
+    program: program
+      .replace('  int length = uart_getc(uart1);\n', '$&  if (length != 2) return -1;\n  int sum = length;\n').replace('    data[i] = uart_getc(uart1);\n', '$&    sum += data[i];\n')
+      .replace('  int check = uart_getc(uart1);\n', '$&  if ((sum & 0xFF) != check) return -1;\n')
+      .replace('  while (true) {\n    int waves = listen();\n    pwm_set_gpio_level(NEEDLE, waves);\n  }', '  int waves = listen();\n  while (waves >= 0) {\n    pwm_set_gpio_level(NEEDLE, waves);\n    waves = listen();\n  }'),
+    hints: [
+      'What does listen give back for a bad message? And what does the loop in main make of that?',
+      'Go round for ever, and only move the needle for a good one. In place of lines 38 to 42, write while (true) { int waves = listen(); if (waves >= 0) pwm_set_gpio_level(NEEDLE, waves); } Then press Load.',
+    ],
+    was: "`listen` gives back -1 for a bad message, and that means **no answer this time**. The loop took it to mean **no more answers, ever**. Stopping can feel like the safe thing to do, and the needle never showed any nonsense. It showed ten past nine, all day long. That's worse than nonsense, because it looks right. The storm beacon has to keep going as well, with nobody near enough to start it again.",
+  },
 };

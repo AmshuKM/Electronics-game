@@ -148,4 +148,14 @@ export const crane: Machine = {
     ending('The crane could go on all night', "You found the fault by reading what the crash left behind, then catching it in the act. A crash report says where a program stopped. Why it stopped is for you to work out, and it often began long before."),
   ],
   early: early('The crane keeps going, and its stack stays the same size'),
+  back: {
+    after: 'link',
+    note: "The relief keeper has cut the long function into two short ones, so that it's easier to read. It is. And it drops dead at the twelfth crate again.",
+    program: program.replace('void lift(int crate) {', 'void next(int crate);  // see below\n\nvoid lift(int crate) {').replace("\n  lift(crate + 1);  // on to the next\n  printf(\"That's all of them\\n\");\n}", '  next(crate);\n}\n\n// one crate after another\nvoid next(int crate) {\n  lift(crate + 1);\n}'),
+    hints: [
+      'Let it crash, then read the report. Which functions had never finished, and what was each of them waiting for?',
+      'lift calls next, and next calls lift, so neither of them can ever finish. Take next(crate); out of lift. Then in main, in place of lift(1); write for (int n = 1; true; n++) lift(n); and press Load.',
+    ],
+    was: "Neither function calls itself, so there's nothing odd about either of them. But `lift` can't finish until `next` does, and `next` can't finish until another `lift` does. It's the same **recursion** as before, going the long way round. When reading the program doesn't help, read the crash report: it had both their names in it, over and over. The logbook has to think about what's left behind when a program stops, too.",
+  },
 };

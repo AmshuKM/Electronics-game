@@ -6,7 +6,8 @@ import { createChip, type Chip } from '../chip/chip';
 import { compile } from '../chip/compile';
 import type { World } from '../chip/world';
 import { buttonOf, isMended, outputsOf, pass, play, press, resume, start, type Action, type Game, type GameEvent, type MachineId } from '../game/game';
-import { floorOf, MACHINES, machine, roomCard, startsOn, suggested, type Does, type Floor } from '../machines/lighthouse';
+import { floorOf, MACHINES, machine, roomCard, startsOn, suggested, waiting, type Does, type Floor } from '../machines/lighthouse';
+import { keptAs, returned, untouched } from '../machines/relief';
 import { emptySave, merge, pack, type Save } from '../save/record';
 import type { BenchView } from '../scene/benchView';
 import type { TowerView } from '../scene/towerView';
@@ -39,7 +40,7 @@ const AGAIN = 0.6; // seconds between one ring and the next, for as long as the 
 export function createApp(stage: LightStage, sound: { on: boolean; play(e: SoundName): void }, store: Store<Save>, now: () => number = Date.now): App {
   const stored = store.load();
   let save: Save = stored === 'newer' ? emptySave : stored;
-  let open: { id: MachineId; game: Game } | null = null; // what's on the mat, or null in the lighthouse
+  let open: { id: MachineId; as: string; game: Game } | null = null; // what's on the mat and what it's saved as, or null in the lighthouse
   let picked: MachineId | null = null, said: string | null = null, warning = '', warned = false;
   let holding = false, pressedAt = 0, letGo: number | null = null; // on the chip's clock: when the button went down, and when a tap is over
   let waking: Partial<Record<MachineId, { source: string; chip: Chip; world: World; letGo: number }>> = {}; // mended programs, running in the lighthouse
@@ -49,10 +50,12 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
 
   /** Stores the record, picking up anything another tab has done meanwhile. */
   function keep(next: Save) {
+    const again = waiting(next);
+    if (again && !next.machines[keptAs(again)]) next = { ...next, machines: { ...next.machines, [keptAs(again)]: untouched(machine(again), now()) } }; // so that no other can take its turn
     const result = store.write(next);
     save = result === 'failed' ? next : result;
     if (open && save.run !== next.run) { // what's on this mat belongs to a lighthouse that has been cleared
-      open = { ...open, game: start(open.game.machine) };
+      open = { id: open.id, as: open.id, game: start(machine(open.id)) };
       said = STARTED_OVER;
     }
     if (result === 'failed' && !warned) { warned = true; warning = WONT_SAVE; }
@@ -74,12 +77,14 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
   /** Makes this the game on the mat, and keeps whatever has changed. */
   function take(game: Game) {
     if (!open) return;
-    const { id, game: was } = open;
-    open = { id, game };
+    const { id, as, game: was } = open;
+    open = { id, as, game };
     said = null;
     if (game.sheet !== was.sheet || game.loaded !== was.loaded || game.stepId !== was.stepId || game.did.size !== was.did.size) {
       warning = '';
-      keep({ ...save, machines: { ...save.machines, [id]: pack(game, now(), save.machines[id]) } });
+      const machines = { ...save.machines, [as]: pack(game, now(), save.machines[as]) }, first = machines[id];
+      if (as !== id && first && isMended(game)) machines[id] = { ...first, mended: game.loaded, changed: Math.max(now(), first.changed + 1) }; // the lighthouse runs whatever worked last
+      keep({ ...save, machines });
     }
     if (game.event) sound.play(game.event);
   }
@@ -102,11 +107,12 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
     tap() { finger.down(); finger.up(); },
   };
 
-  function enter(id: MachineId) {
+  /** Puts a machine on the mat: as it was first found, or as the relief keeper left it. */
+  function enter(id: MachineId, as: string = id) {
     refresh();
-    const was = save.machines[id];
+    const was = save.machines[as], it = as === id ? machine(id) : returned(machine(id));
     floor = floorOf(id);
-    open = { id, game: was ? resume(machine(id), was) : start(machine(id)) };
+    open = { id, as, game: was ? resume(it, was) : start(it) };
     move('mat', id);
   }
   function leave() {
@@ -142,11 +148,18 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
   }
   function does(what: Does, id: MachineId) {
     if (what === 'open') return enter(id);
+    if (what === 'open again') return enter(id, keptAs(id));
     if (what === 'stairs') return climb(floorOf(id));
+    if (what === 'see') { climb(floorOf(id)); return pick(id); }
     if (what === 'press') {
       const w = waking[id], button = buttonOf(machine(id));
       if (w && button) { press(button, w.chip, true); w.letGo = w.chip.now + (button.kind === 'button' || button.kind === 'bucket' ? VISIT : SPELL); }
     } else if (what === 'restart') delete waking[id]; // showing it again gives it a fresh chip
+    else if (what === 'put back') {
+      refresh();
+      const mended = save.machines[id]?.mended, theirs = save.machines[keptAs(id)] ?? untouched(machine(id), now());
+      if (mended !== undefined) keep({ ...save, machines: { ...save.machines, [keptAs(id)]: { ...theirs, mended, changed: Math.max(now(), theirs.changed + 1) } } });
+    }
     else {
       refresh();
       const m = save.machines[id];
@@ -169,15 +182,15 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
     show();
   }
 
-  /** Puts each mended program on a chip of its own, and takes away any that are switched off. */
+  /** Puts each mended program on a chip of its own, or the relief keeper's if they've been at it, and takes away any that are switched off. */
   function wake() {
-    const next: typeof waking = {};
-    for (const { id } of MACHINES) {
+    const next: typeof waking = {}, again = waiting(save);
+    for (const { id, back } of MACHINES) {
       const m = save.machines[id];
       if (m?.mended === undefined || !m.on) continue;
-      const got = waking[id]?.source === m.mended ? null : compile(m.mended);
+      const source = id === again ? back!.program : m.mended, got = waking[id]?.source === source ? null : compile(source);
       if (!got) next[id] = waking[id];
-      else if ('program' in got) { const world = machine(id).world?.(got.program) ?? {}; if ('evening' in world) world.evening = true; next[id] = { source: m.mended, world, chip: createChip(got.program, world), letGo: 0 }; }
+      else if ('program' in got) { const world = machine(id).world?.(got.program) ?? {}; if ('evening' in world) world.evening = true; next[id] = { source, world, chip: createChip(got.program, world), letGo: 0 }; }
     }
     waking = next;
   }

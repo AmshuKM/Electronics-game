@@ -3,7 +3,7 @@ import { button } from '../../../src/ui/panel';
 import type { Chip } from '../chip/chip';
 import type { World } from '../chip/world';
 import { canPress, isDesign, type Game, type MachineId, type Part } from '../game/game';
-import { elsewhere, floorOf, MACHINES, nextTo, stairs, STOREYS, type Floor } from '../machines/lighthouse';
+import { elsewhere, floorOf, MACHINES, nextTo, stairs, STOREYS, waiting, type Floor } from '../machines/lighthouse';
 import { handOf, numberOn } from '../machines/shared';
 import type { Save } from '../save/record';
 import type { LightStage } from './app';
@@ -118,13 +118,15 @@ export function createThings(stage: LightStage, pick: (id: MachineId) => void, c
   stage.onFrame(follow);
   return {
     show(save: Save, on: Floor, next: MachineId | null, picked: MachineId | null) {
+      const again = waiting(save);
       floor = on;
       for (const { id, main, design } of tags) {
         const m = save.machines[id];
         main.hidden = floorOf(id) !== floor;
-        main.setAttribute('aria-label', `${main.textContent}, ${m?.mended === undefined ? (design ? 'not made yet' : 'broken') : m.on ? 'mended and on' : 'mended and off'}${id === next ? ', best to do next' : ''}`);
+        main.setAttribute('aria-label', `${main.textContent}, ${m?.mended === undefined ? (design ? 'not made yet' : 'broken') : id === again ? 'mended, but it has gone wrong again' : m.on ? 'mended and on' : 'mended and off'}${id === next ? ', best to do next' : ''}`);
         main.setAttribute('aria-pressed', String(id === picked));
         main.classList.toggle('next', id === next);
+        main.classList.toggle('again', id === again);
       }
       const onTo = next ? undefined : elsewhere(save, floor), rise = onTo && Math.sign(STOREYS.indexOf(onTo) - STOREYS.indexOf(floor));
       for (const { way, el } of steps) {

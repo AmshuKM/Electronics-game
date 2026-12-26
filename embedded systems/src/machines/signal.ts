@@ -133,4 +133,14 @@ export const signal: Machine = {
     ending('The boats can come in'),
   ],
   early: early('All three light together'),
+  back: {
+    after: 'log',
+    note: "The relief keeper thought it rude to switch off every pin on the chip, so now it only puts out its own three. Except that it doesn't.",
+    program: program.replace('gpio_out = 1', 'gpio_set = 1').replace('    sio_hw->gpio_out = 0;  // all dark', '    sio_hw->gpio_clr =  // all dark\n      RED | WHITE | GREEN;'),
+    hints: [
+      "Go one line at a time until the lamps should all go dark, and watch the register. RED is 13. Is that a bit, or the number of a pin?",
+      "To clear pin 13, the register needs a 1 in place 13. That's 1 << RED. Make line 29 say: 1 << RED | 1 << WHITE | 1 << GREEN; Then press Load.",
+    ],
+    was: "13, 12 and 11 joined up with `|` make 15, which has a 1 in each of the last four places. So the chip switched off pins 0 to 3, and never touched the lamps. Using `gpio_clr` was a good idea, because it leaves everybody else's pins alone. But it wants **bits**, and it was given the numbers of pins. The chip can't warn you, because to a chip they're all just numbers. The wind gauge has to be told where its sensor is, and that's only a number too.",
+  },
 };

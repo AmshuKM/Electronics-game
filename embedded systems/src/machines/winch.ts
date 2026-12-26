@@ -165,4 +165,14 @@ export const winch: Machine = {
     ending('The winch knows when to stop'),
   ],
   early: early('The boat comes home, and the winch stops'),
+  back: {
+    after: 'buoys',
+    note: "One state fewer, the relief keeper said, and who'd miss it? Lean on the button when the boat's already up, and the rope jumps like a fish.",
+    program: program.replace('#define HOME 2\n', '').replace("      // pull until it's home\n    } else if (state == HOME) {\n      if (!home) state = WAITING;\n", '      if (home) state = WAITING;\n'),
+    hints: [
+      "The plan has one state more than the program. What does a press do when the boat is out? And when it's already home?",
+      "Ask the switch as well. Make line 28 say: if (pressed && !home) state = HAULING; Or put HOME back, just as the plan draws it. Then press Load.",
+    ],
+    was: "With only two states, `WAITING` had to mean two things: the boat is out, and the boat is here. A press should do something in one of them and nothing in the other, so the program has to be able to tell them apart. It can have a state for each, or ask the switch. Before you throw a state away, make sure that it isn't the only thing that remembers something. The watch desk has a lot more going on at once.",
+  },
 };

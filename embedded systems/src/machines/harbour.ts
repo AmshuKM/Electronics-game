@@ -192,4 +192,14 @@ export const harbour: Machine = {
     ending('Nobody is waiting for ever', "You found it by asking what each task had, and what it wanted. When something locks up, that's the question to ask."),
   ],
   early: early('The two signals never get in each other\'s way'),
+  back: {
+    after: 'remote',
+    note: "Fog hands the horn over sooner now, so that nobody's kept waiting. A ship asked for help last night, and only got two of its three short ones.",
+    program: ordered.replace('    wait_ms(300);  // the horn wakes up\n', '$&    xSemaphoreGive(horn);  // all yours\n').replace('    xSemaphoreGive(lamp);\n    xSemaphoreGive(horn);\n    wait_ms(1400);', '    xSemaphoreGive(lamp);\n    wait_ms(1400);'),
+    hints: [
+      'When does the fog task give back the lock for the horn? Has the horn stopped by then?',
+      "In fog_task, move xSemaphoreGive(horn); down to just before wait_ms(1400); so that it keeps the lock until the horn has stopped. Then press Load.",
+    ],
+    was: "The lock is for the horn, and the horn was still sounding when the fog task gave the lock back. So the ship task took it, quite properly, and its three short ones began in the middle of a long one. A lock doesn't stop anybody by itself. It's a promise, and it only works if everybody keeps it until they've **finished**. And on a quiet night you'd never know, which makes it hard to catch. The fog detector has that trouble too.",
+  },
 };

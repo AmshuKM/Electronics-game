@@ -8,7 +8,7 @@ export interface SavedMachine {
   on: boolean; // switched on in the lighthouse
   sheet: string; loaded: string; did: string[]; step: string;
 }
-export interface Save { version: 1; run: number; sound: boolean; machines: Record<string, SavedMachine> } // run: when "Start over" was last pressed
+export interface Save { version: 1; run: number; sound: boolean; machines: Record<string, SavedMachine> } // run: when "Start over" was last pressed. A machine that has come back is kept beside the first, as "slipway again"
 
 export const emptySave: Save = { version: 1, run: 0, sound: true, machines: {} };
 export const LONGEST = 20_000; // characters on a sheet

@@ -5,11 +5,7 @@ import { asFound, BUTTON, early, ending, mend, MS, OUTPUT, PICK, tryOut, whatIf 
 /** Button up, then down, in milliseconds. The shortest is as quick as a tap on the mat. */
 const PLAN = [300, 120, 400, 300, 400, 900, 400, 120, 400];
 
-export const slipway: Machine = {
-  id: 'slipway',
-  name: 'slipway light',
-  note: 'Once for on, again for off, it says on the wall. It\'s more like tossing a coin.',
-  program: `#include "pico/stdlib.h"
+const program = `#include "pico/stdlib.h"
 
 #define BUTTON 14
 #define LIGHT 15
@@ -31,7 +27,13 @@ int main() {
     }
     sleep_ms(10);
   }
-}`,
+}`;
+
+export const slipway: Machine = {
+  id: 'slipway',
+  name: 'slipway light',
+  note: 'Once for on, again for off, it says on the wall. It\'s more like tossing a coin.',
+  program,
   parts: [{ kind: 'button', name: 'Button', pins: [BUTTON] }, { kind: 'lamp', name: 'Light', pins: [OUTPUT] }],
   seconds: 5,
   whatIf: ['misses', 'dead'],
@@ -118,4 +120,14 @@ int main() {
     ending('The slipway light works again'),
   ],
   early: early('The light does as it\'s told'),
+  back: {
+    after: 'clock',
+    note: "The relief keeper's been, and wanted to help. Now the light's on for as long as I lean on the button, and not a moment longer.",
+    program: program.replace('pressed && !was', 'pressed != was').replace('    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);'),
+    hints: [
+      'When should the light change: when the button goes down, when it comes back up, or both?',
+      "It only asks whether something changed, and not which way. Make line 17 say: if (pressed && !was) { Then press Load.",
+    ],
+    was: "`pressed != was` is true whenever the two are different. That's so when the button goes down, and just as much when it comes back up. So the light changed twice for each press, and ended up where it began. Down and up are two different **edges**, and it matters which one you ask for. The visitor counter has to tell them apart as well.",
+  },
 };

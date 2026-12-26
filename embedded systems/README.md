@@ -43,6 +43,8 @@ Write one file like `src/machines/lantern.ts`, add it to its floor in `src/machi
 
 `src/machines/mooring.ts`, `egg.ts`, `station.ts`, `hoist.ts`, `buoys.ts`, `winter.ts` and `own.ts` show the other kind: a design brief, where nothing is broken. Each has a `brief` that picks the card and fills in the checklist. `great.ts` has a list too, though it's broken.
 
+Twelve machines go wrong again later on. What went wrong the second time is under `back` in the machine's own file, and `src/machines/relief.ts` makes a machine of it.
+
 ## Read more
 
 - [Course map](docs/course-map.md)
@@ -54,4 +56,5 @@ Write one file like `src/machines/lantern.ts`, add it to its floor in `src/machi
 - [Radio room design](docs/superpowers/specs/2026-12-26-radio-room-design.md)
 - [Watch room design](docs/superpowers/specs/2026-12-26-watch-room-design.md)
 - [Lamp room design](docs/superpowers/specs/2026-12-26-lamp-room-design.md)
+- [Returning faults design](docs/superpowers/specs/2026-12-26-returning-faults-design.md)
 - [Boathouse build plan](docs/superpowers/plans/2026-12-25-boathouse.md)

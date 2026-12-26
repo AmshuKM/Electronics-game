@@ -42,6 +42,15 @@ type Senses = 'switch' | 'radio' | 'swell' | 'buoy' | 'channel' | 'daylight' | '
 /** The parts that can be held: a button, a rain bucket, a sensor that can be warmed, a wind sensor that can be blown on, a gauge that can be covered, a lens for the wind to lean on, somebody's remote control, and an eye that can be breathed on. */
 type Pressed = 'button' | 'bucket' | 'probe' | 'vane' | 'gauge' | 'lens' | 'remote' | 'eye';
 
+/** How a machine goes wrong again, later on: somebody has improved the program that mended it. */
+export interface Back {
+  after: MachineId; // it goes wrong once this one has been mended as well
+  note: string; // from whoever lives here
+  program: string;
+  hints: [nudge: string, exact: string];
+  was: string; // what the trouble was, and where the same idea is needed next
+}
+
 /** A machine is a description: its parts, its program, how to tell whether it works, and its story. */
 export interface Machine {
   id: MachineId;
@@ -71,6 +80,7 @@ export interface Machine {
   manual?: { about: string; entries: [name: string, does: string][] };
   endsForGood?: true; // its button stops it, and nothing but a restart gets it going again
   early?: Step; // shown when it's mended before the fault was found
+  back?: Back;
   /** For a design brief, where nothing is broken: which card fits a trial's word, and a list of what the program does so far. */
   /** `broken` is for one that has a list all the same, but isn't the learner's to design. */
   brief?: { broken?: true; step(trial: string): string; checks(trial: string): { says: string; done: boolean }[] };

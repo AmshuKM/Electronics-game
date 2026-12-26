@@ -171,6 +171,7 @@ h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
 #tags .press:hover { background: #fff1c9; }
 #tags .press[aria-pressed='true'] { background: var(--ink); color: #fff; }
 #readouts #lines { min-width: 5ch; }
+#things .again::before { content: '!'; display: inline-block; width: 1.3em; margin: 0 6px 0 -5px; border-radius: 50%; background: var(--tomato); color: #fff; font-weight: 700; text-align: center; }
 #things .stairs { background: var(--teal); color: #fff; }
 #things .stairs:hover { background: #144f4e; }
 #things .stairs.next { background: var(--mustard); color: var(--ink); }

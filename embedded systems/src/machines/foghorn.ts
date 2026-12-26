@@ -5,11 +5,7 @@ import { asFound, early, ending, mend, MS, OUTPUT, PICK, ran, stretches, tryOut,
 const WANTED = 3, BREATH = 1000 * MS; // a quiet spell this long ends a group
 const counter = (memory: { name: string; value: number }[]) => memory.find(m => m.name === 'i')?.value;
 
-export const foghorn: Machine = {
-  id: 'foghorn',
-  name: 'foghorn',
-  note: "Three blasts means the harbour's open. We give four. Nobody's come in since Tuesday.",
-  program: `#include "pico/stdlib.h"
+const program = `#include "pico/stdlib.h"
 
 #define HORN 15
 
@@ -30,7 +26,13 @@ int main() {
     blasts(3);
     sleep_ms(3000);
   }
-}`,
+}`;
+
+export const foghorn: Machine = {
+  id: 'foghorn',
+  name: 'foghorn',
+  note: "Three blasts means the harbour's open. We give four. Nobody's come in since Tuesday.",
+  program,
   parts: [{ kind: 'horn', name: 'Foghorn', pins: [OUTPUT] }],
   seconds: 8,
   whatIf: ['endless'],
@@ -117,4 +119,14 @@ int main() {
     ending('The foghorn can count'),
   ],
   early: early('Three blasts'),
+  back: {
+    after: 'pump',
+    note: "Three blasts, lovely. That was at six o'clock. It hasn't made a sound since.",
+    program: program.replace('void blasts(int count) {\n  for (int i = 0; i <= count; i++) {', 'int i = 0;  // blasts so far\n\nvoid blasts(int count) {\n  for (; i < count; i++) {'),
+    hints: [
+      'It still goes into blasts, every time round. Look at i in the memory boxes when it does.',
+      'i is still 3 from last time. Make line 8 say: for (int i = 0; i < count; i++) { and delete line 5. Then press Load.',
+    ],
+    was: "A variable that's made inside a function is new every time the function runs. One that's made above `main` lasts as long as the program does, and keeps whatever was left in it. `i` had got to 3 and nobody put it back to 0, so every loop after the first was over before it began. Where a variable lives, and for how long, is what the supply crane is all about.",
+  },
 };

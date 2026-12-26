@@ -121,4 +121,14 @@ export const tide: Machine = {
     ending('The tide board can count'),
   ],
   early: early('The board shows the right height'),
+  back: {
+    after: 'reading',
+    note: 'The relief keeper has written the sum a cleverer way. It was one foot at breakfast, nothing at ten, and one again by lunch.',
+    program: program.replace('int bit = height & (1 << i);', 'int bit = (height << i) & 1;').replace('bit == 1', 'bit'),
+    hints: [
+      'Press the button twice, then press Pause and go through show. The second lamp should light for a 2. What does line 8 make of it?',
+      "& 1 only looks at the last bit, so the bit you want has to be moved down to it. Make line 8 say: int bit = (height >> i) & 1; Then press Load.",
+    ],
+    was: "`& 1` keeps only the last bit of a number, so the bit you want has to be moved **down** to the end first. `<<` moves bits up, and leaves 0s behind them. So only the lamp worth 1 ever had anything to show. It looked just as it did the first time, but the trouble was on the other side of the sum. The thermometer's numbers are bigger, and its sums have to be done the right way round too.",
+  },
 };

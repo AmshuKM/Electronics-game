@@ -50,7 +50,7 @@ void opened(uint pin, uint32_t events) {
   if (still && (events & GPIO_IRQ_EDGE_FALL)) {
     visitors++;
   }
-}`).replace('DOOR, GPIO_IRQ_EDGE_FALL,', 'DOOR,\n    GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE,');
+}`).replace('DOOR, GPIO_IRQ_EDGE_FALL,', 'DOOR, GPIO_IRQ_EDGE_FALL |\n      GPIO_IRQ_EDGE_RISE,');
 
 export const counter: Machine = {
   id: 'counter',
@@ -147,4 +147,14 @@ export const counter: Machine = {
     ending('The counter can be trusted'),
   ],
   early: early('Every visitor counts once'),
+  back: {
+    after: 'winch',
+    note: 'One visitor used to be one. Now it says two. Nobody came with them. I looked.',
+    program: mended.replace('// its last change', '// the last visitor').replace('  last = now;\n  if (still && (events & GPIO_IRQ_EDGE_FALL)) {\n    visitors++;\n', '  bool fell =\n    events & GPIO_IRQ_EDGE_FALL;\n  if (still && fell) {\n    visitors++;\n    last = now;\n'),
+    hints: [
+      'The switch bounces when the door opens, and again when it closes. How old is last, each of those times?',
+      'Take last = now; out of the if, and put it on a line of its own just above, so that it notes every change and not only the visitors. Then press Load.',
+    ],
+    was: "The switch bounces when the door closes, too. The program heard all of it, but it only wrote down the time when it counted somebody. So by the time the door closed, that note was old, and the first bounce looked like somebody new. **Note every change, and count only the ones you want.** The lamp motor counts with an interrupt as well, and a good deal faster.",
+  },
 };

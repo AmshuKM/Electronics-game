@@ -136,4 +136,14 @@ export const log: Machine = {
     ending('The log can be read, and believed', "You found the second fault by reading what the program printed, not by guessing. When you can't step through a program, make it tell you what it's thinking."),
   ],
   early: early('The paper can be read, and it adds up'),
+  back: {
+    after: 'hoist',
+    note: 'It says there was more rain in the last hour than in the whole of the day.',
+    program: program.replace('19200', '9600').replace('total = rain', 'total += rain').replace('hour, rain, total', 'hour, total, rain'),
+    hints: [
+      'Tip the bucket in one hour, and again in the next. Are the sums wrong, or only the paper?',
+      'The numbers go into the text in the same order as they come in the brackets. Make line 27 say: hour, rain, total); Then press Load.',
+    ],
+    was: "`printf` fills in each `%d` in turn, with whatever comes next in the brackets. It can't read the words round them, so it had no idea that two of them had changed places. The sums were right all along, and only the paper was wrong. When a report says something impossible, check the report as well. On the ship's radio, everything hangs on keeping things in order.",
+  },
 };

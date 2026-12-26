@@ -138,4 +138,14 @@ export const thermometer: Machine = {
     ending('The thermometer has made up its mind'),
   ],
   early: early('The needle is steady, and right to a fraction of a degree'),
+  back: {
+    after: 'radio',
+    note: "It's steady now, I'll say that. But it goes from sixteen to nineteen in one go, as if there were nothing in between.",
+    program: averaged(64).replace('    int mv = sum * 3300 / 64 / 4096;', '    int raw = sum / 64;\n    // near enough to 3300 / 4096\n    int mv = raw / 41 * 33;'),
+    hints: [
+      'Say raw is 850, and work out line 30 by hand, a step at a time. What is 850 / 41, to a chip that throws away whatever comes after the point?',
+      'Multiply first, and divide last. Make line 30 say: int mv = raw * 33 / 41; Then press Load.',
+    ],
+    was: "850 / 41 is 20 and a bit, and a whole number drops the bit. Then multiplying by 33 makes what's missing 33 times as big, so the needle could only move in jumps of more than three degrees. The simpler fraction was a good idea. Smaller numbers are further from overflowing, and 33 / 41 really is near enough. But **multiply first, and divide last**. The chart recorder measures with the same part of the chip, hundreds of times a second.",
+  },
 };

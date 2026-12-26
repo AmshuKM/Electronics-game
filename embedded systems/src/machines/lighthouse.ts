@@ -26,6 +26,7 @@ import { own } from './own';
 import { pump } from './pump';
 import { radio } from './radio';
 import { reading } from './reading';
+import { keptAs } from './relief';
 import { remote } from './remote';
 import { ships } from './ships';
 import { signal } from './signal';
@@ -52,6 +53,13 @@ export const floorOf = (id: MachineId): Floor => STOREYS.find(f => FLOORS[f].som
 export const nextTo = (floor: Floor, way: 1 | -1): Floor | undefined => STOREYS[STOREYS.indexOf(floor) + way];
 
 const isMended = (save: Save, m: Machine) => save.machines[m.id]?.mended !== undefined;
+/** The ones that come back, in the order that they do. */
+const RETURNS = MACHINES.filter(m => m.back).sort((a, b) => MACHINES.indexOf(machine(a.back!.after)) - MACHINES.indexOf(machine(b.back!.after)));
+/** The machine that has gone wrong again, if there is one. It stays the one until it's been mended or put back, whatever else is mended meanwhile. */
+export const waiting = (save: Save): MachineId | null => {
+  const saved = (m: Machine) => save.machines[keptAs(m.id)], due = RETURNS.filter(m => isMended(save, m) && isMended(save, machine(m.back!.after)) && saved(m)?.mended === undefined);
+  return (due.find(saved) ?? due[0])?.id ?? null;
+};
 /** The first thing on a floor that's still broken. */
 export const suggested = (save: Save, floor: Floor): MachineId | null => FLOORS[floor].find(m => !isMended(save, m))?.id ?? null;
 /** Where to begin: the lowest floor with something left to mend, or the top one. */
@@ -73,35 +81,47 @@ const ASLEEP: Record<Floor, { title: string; body: string }> = {
   'lamp room': { title: 'The top of the lighthouse', body: "Once you've gone home, these will have to look after themselves. They're sent new programs, strangers talk to them, and things happen that nobody thought of. And in the middle of it all is the great lamp, dark for forty years." },
 };
 
-export type Does = 'open' | 'power' | 'press' | 'restart' | 'stairs';
+export type Does = 'open' | 'power' | 'press' | 'restart' | 'stairs' | 'see' | 'open again' | 'put back'; // the last three are for a machine that has gone wrong again
 export interface RoomCard { title: string; body: string; note?: string; buttons: { label: string; does: Does; machine: MachineId }[] } // the stairs lead to the floor that machine is on
 
 export function roomCard(save: Save, picked: MachineId | null, floor: Floor): RoomCard {
   const here = FLOORS[floor], next = suggested(save, floor), working = here.filter(m => isMended(save, m)).length, other = elsewhere(save, floor), below = STOREYS.slice(0, STOREYS.indexOf(floor)).find(f => suggested(save, f));
+  const again = waiting(save), visit = again ? ` The relief keeper has been, too, and the ${machine(again).name} has gone wrong again.` : '';
+  const see: RoomCard['buttons'] = again ? [{ label: `See the ${machine(again).name}`, does: 'see', machine: again }] : [];
   if (!picked) {
     if (!next && !other) {
-      return floor === 'boathouse' ? { title: 'The lighthouse is awake', body: "Every light, bell and motor in it is running a program of yours, and so is the great lamp. Ships can see it from twenty miles away. They don't know your name, but they know where they are.", buttons: [{ label: stairs(floor, 'lamp room'), does: 'stairs', machine: 'great' }] }
-        : { title: 'The lighthouse is awake', body: 'From the boathouse to the great lamp, everything in it is running a program of yours. There\'s nothing left to mend. Go outside, and see what it looks like from there.', buttons: [{ label: 'Go outside', does: 'stairs', machine: 'lantern' }] };
+      const way: RoomCard['buttons'] = [floor === 'boathouse' ? { label: stairs(floor, 'lamp room'), does: 'stairs', machine: 'great' } : { label: 'Go outside', does: 'stairs', machine: 'lantern' }];
+      if (again) return { title: 'The lighthouse is awake', body: `You've mended everything in it, from the boathouse to the great lamp.${visit}`, buttons: [...way, ...see] };
+      return floor === 'boathouse' ? { title: 'The lighthouse is awake', body: "Every light, bell and motor in it is running a program of yours, and so is the great lamp. Ships can see it from twenty miles away. They don't know your name, but they know where they are.", buttons: way }
+        : { title: 'The lighthouse is awake', body: 'From the boathouse to the great lamp, everything in it is running a program of yours. There\'s nothing left to mend. Go outside, and see what it looks like from there.', buttons: way };
     }
     if (!next) {
       return {
         title: `The ${floor} is awake`,
-        body: `Everything here is running your programs. The ${other} still needs you.`,
-        buttons: other ? [{ label: stairs(floor, other), does: 'stairs', machine: suggested(save, other)! }] : [],
+        body: `${here.some(m => m.id === again) ? "You've mended everything here" : 'Everything here is running your programs'}. The ${other} still needs you.${visit}`,
+        buttons: [...(other ? [{ label: stairs(floor, other), does: 'stairs' as const, machine: suggested(save, other)! }] : []), ...see],
       };
     }
     const { name } = machine(next), design = isDesign(machine(next)), early = below && !working ? ` It's easier once the ${below} is awake.` : '';
     const { title, body } = working ? { title: working === 1 ? 'One machine is awake' : `${['', '', 'Two', 'Three', 'Four'][working]} machines are awake`, body: design ? `One thing is still missing: ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}. This one is yours to design.` : `Next, the ${name}.` } : ASLEEP[floor];
-    return { title, body: body + early, buttons: [{ label: `${design ? 'Design' : 'Open'} the ${name}`, does: 'open', machine: next }] };
+    return { title, body: body + early + visit, buttons: [{ label: `${design ? 'Design' : 'Open'} the ${name}`, does: 'open', machine: next }, ...see] };
   }
-  const { id, name, note, parts, endsForGood } = machine(picked), design = isDesign(machine(picked)), saved = save.machines[id];
+  const { id, name, note, parts, endsForGood, back } = machine(picked), design = isDesign(machine(picked)), saved = save.machines[id];
   if (saved?.mended !== undefined) {
+    const work: RoomCard['buttons'][number] = parts.some(canPress) ? { label: parts.find(canPress)!.verb ?? 'Press its button', does: 'press', machine: id } : { label: saved.on ? 'Turn it off' : 'Turn it on', does: 'power', machine: id };
+    if (id === again) {
+      return {
+        title: `The ${name} has gone wrong again`, note: back!.note, body: "A program doesn't wear out. If it worked yesterday and it doesn't today, something has changed.",
+        buttons: [{ label: 'Open it', does: 'open again', machine: id }, { label: 'Put my program back', does: 'put back', machine: id }, work],
+      };
+    }
     return {
       title: `The ${name} works`, body: "It's running your program.",
       buttons: [
-        parts.some(canPress) ? { label: parts.find(canPress)!.verb ?? 'Press its button', does: 'press', machine: id } : { label: saved.on ? 'Turn it off' : 'Turn it on', does: 'power', machine: id },
+        work,
         ...(endsForGood ? [{ label: 'Start it again', does: 'restart' as const, machine: id }] : []),
         { label: 'Open it again', does: 'open', machine: id },
+        ...(back && save.machines[keptAs(id)]?.mended !== undefined ? [{ label: "Open the relief keeper's version", does: 'open again' as const, machine: id }] : []),
       ],
     };
   }

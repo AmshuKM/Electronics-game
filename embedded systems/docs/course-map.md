@@ -166,4 +166,6 @@ Facts about pins come from the [Pico's own software kit](https://github.com/rasp
 
 It hasn't been tried with a real screen reader, or by anybody who uses one.
 
-That's the whole map. Still to do from it: an earlier machine coming back with a different fault, which was planned as the way to revise. And nobody has yet built a real machine from it, tried it as a beginner, or reviewed it as a teacher.
+**And fixed things break again** ([design](superpowers/specs/2026-12-26-returning-faults-design.md)). Twelve of the machines come back with a different fault, one at a time, each just before a machine that needs the same idea.
+
+That's the whole map. But nobody has yet built a real machine from it, tried it as a beginner, or reviewed it as a teacher.
