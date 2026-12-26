@@ -143,5 +143,11 @@ describe('trials', () => {
     b.send({ type: 'undo' }); b.tick(0, () => true); b.tick(0); expect(b.game.found.mended).toBe(false); b.send({ type: 'swap', id: 'capacitor', part: { id: 'new', name: '100 \u00b5F capacitor', kind: 'capacitor', farads: 1e-4 } }); let asked = 0; b.tick(0, () => ++asked > 0); expect(b.game.found.mended).toBe(true);
   });
   test('pressing a button forgets nothing', () => { const b = createBench(tried(stairLight)); b.tick(0); const { found: was } = b.game; b.tap('button'); run(b, 0.3); expect(b.game.found).toEqual(was); });
+  test('a mat that can\'t be worked out gives no answer, even to a trial that waits for something to happen', () => {
+    let turns = 0;
+    const never: Trial = function* (mat) { for (let past = 0; past < 60;) { if (++turns > 1000) throw new Error('it would go round for ever'); yield* mat.wait(1, passed => { past += passed; }); } return true; };
+    const b = createBench(rig(stairLight.map(p => (p.part.kind === 'pack' ? { ...p, part: { ...p.part, volts: NaN } } : p)), { trials: () => ({ mended: never }) }));
+    for (let i = 0; i < 5; i++) b.tick(1 / 60); expect(b.game.found).toEqual({}); expect(turns).toBeLessThan(10);
+  });
   test('a card gets eight at most', () => { let ran = 0; const b = createBench(rig(stairLight, { trials: () => Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`t${i}`, function* () { ran++; return i; }])) })); b.tick(0); expect(ran).toBe(8); expect(Object.keys(b.game.found)).toHaveLength(8); });
 });

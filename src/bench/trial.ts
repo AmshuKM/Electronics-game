@@ -52,6 +52,7 @@ export function imagine(from: Board, options?: { finer?: number; reuse?: boolean
         left = left - (live.seconds - from) > 1e-12 * Math.max(1, live.seconds) ? left - (live.seconds - from) : 0;
         if (left) yield;
       }
+      if (live.failed) yield; // no time passes on this mat any more, so whoever is waiting for something has to be stopped from outside
       for (const h of all) if (broke(h)) board = fail(board, h.id, h.what);
       return all;
     },
