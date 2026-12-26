@@ -42,13 +42,14 @@ export function blocked(g: Game): Card | null {
     const title = 'The fuse has popped', nudge = 'Nothing can work until the fuse is pressed.';
     if (!isShorted(board)) return { title, nudge, body: 'Nothing can work until you press it.', hint: 'Tap Press the fuse.' };
     const one = [...board.placed].reverse().find(p => !start.some(s => isHome(p, s)) && !isShorted(lift(board, p.part.id)));
-    return one ? { title, nudge, body: `The extra ${lower(one.part.name)} lets the battery's push straight round. Lift it off, then press the fuse.`, hint: `Tap the extra ${lower(one.part.name)}, then Lift off. Then tap Press the fuse.` }
+    const name = one && (g.gadget.early ? `extra ${lower(one.part.name)}` : `${lower(one.part.name)} from ${spot(g, one.a)} to ${spot(g, one.b)}`); // on a design brief nothing is extra
+    return name ? { title, nudge, body: `The ${name} lets the battery's push straight round. Lift it off, then press the fuse.`, hint: `Tap the ${name}, then Lift off. Then tap Press the fuse.` }
       : { title, nudge, body: "Something lets the battery's push straight round. Take that away, then press the fuse.", hint: 'Look for a way from the plus rail to the minus rail with nothing in it to slow the push down.' };
   }
   const pack = board.placed.find(p => p.part.kind === 'pack')?.part;
   if (pack?.kind === 'pack' && pack.off) return { title: 'The battery box is switched off', nudge: "It's at the top of the mat.", body: "Nothing will happen until it's switched back on.", hint: 'Tap Battery: off.' };
   const dead = board.placed.find(p => isBlown(p.part)), said = dead && died[dead.part.kind], home = dead && start.find(s => s.part.kind === dead.part.kind);
-  return said ? { ...said, nudge: 'The tray never runs out.', hint: dead.part.kind === 'capacitor' && home ? counted(`Lift the burst one off. Take a new one from the tray, then tap ${ends(g, home)}.`) : `Tap a new one in the tray, then tap the dead one.` } : null;
+  return said ? { ...said, nudge: 'The tray never runs out.', hint: dead.part.kind === 'capacitor' ? counted(`Lift the burst one off. Take a new one from the tray, then tap ${home ? ends(g, home) : `${spot(g, dead.b)}, then ${spot(g, dead.a)}`}.`) : `Tap a new one in the tray, then tap the dead one.` } : null;
 }
 
 /** The first thing that's different from how it was found, leaving out these parts. Null if nothing is. */

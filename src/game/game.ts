@@ -29,10 +29,14 @@ export interface Choice {
   lays?: Placed[]; // clears the mat, and lays these out
   times?: true; // times how fast this device works the mat out; the app handles it
   leave?: true; // back to the room; the app handles it
+  remind?: true; // shows circuits to look back at; the app handles it
+  evening?: true; // plays an evening in the room; the app handles that too
   guide?: true; // opens the page for building it; the app handles that too
 }
 export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
 export interface Spare { id: string; label: string; make(): Part }
+/** How a design measures up to one thing its note asks for. fill runs from 0 to 1, with what's needed in the middle. says is what's on the bar, and full is the whole sentence. */
+export interface Bar { id: string; name: string; short: string; is: 'pass' | 'fail' | 'waiting'; fill: number; says: string; full: string; flat?: true; quiet?: true } // flat: there's nothing to fill. quiet: it's only waiting for an answer, so it isn't read out
 
 /** A gadget is a description: its parts, its fault, its spares and its story. */
 export interface Gadget {
@@ -66,6 +70,10 @@ export interface Gadget {
   dotted?(g: Game): { volts: number; says: string }[];
   /** What the card needs to find out on an imagined copy, by name. One called "mended" says whether it is. Eight at most. */
   trials?(g: Game): Record<string, Trial>;
+  /** How a design brief measures up, if it isn't the book light. */
+  bars?(g: Game): Bar[];
+  /** Circuits worth another look, by name. */
+  reminders?: { name: string; says: string; placed: Placed[] }[];
   /** What the meter says of a part that's off the mat. */
   test?(part: Part): string;
 }
@@ -170,7 +178,7 @@ export function play(game: Game, action: Action): Game {
 function act(game: Game, action: Action): Game {
   const choice = action.type === 'choose' ? stepOf(game).choices?.[action.index] : undefined;
   if (action.type === 'again' || choice?.again) return game.gadget.early ? start(game.gadget, game.settle) : cleared(game);
-  if (choice?.leave || choice?.guide || choice?.times) return game;
+  if (choice?.leave || choice?.guide || choice?.times || choice?.remind || choice?.evening) return game;
 
   const g: Game = { ...game, say: '', event: null, happened: QUIET };
   switch (action.type) {
