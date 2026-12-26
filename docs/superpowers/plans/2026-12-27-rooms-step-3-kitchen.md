@@ -66,12 +66,63 @@ Each starts with tests that fail, and ends with a commit.
 
 - [x] **1. A second opinion** in Python, outside the repository, on the coil's kick, the mixer's speeds and battery current, the fridge's two temperatures and two levels, the scale's readings, and the cooker fan's speeds and heat for all six designs. No game code and no circuit engine.
 - [x] **2. The two missing layouts** in `circuits.ts`. Tests: every part fits, and the design's rows come out of the laid-out mats.
-- [ ] **3. The finer meter and the second pen.** Tests: 2.99 V and 4.5 mV; the hallway still shows one decimal place; the blue lead goes on, moves and comes off, is a real meter's 10 million ohms in the circuit, and draws its own line; the paper closes in and says so; a voltage that pulses still says "average".
-- [ ] **4. Open, notebook, walked through.** Tests, with a small gadget of the test's own: three hints one at a time, then the offer; it's gone again on the next step; turned on and off, it leaves the mat and the notes as they were; a note stays after the thing it's about has gone, and isn't written twice; the buttons under a long card can be reached at every size.
-- [ ] **5. What each has to do.** `kitchenjobs.ts`. Tests: the design's "What counts as mended" line by line, mended and as found, each wrong size in the tray, and mats with a part missing.
-- [ ] **6. The desk fan and the hand mixer. 7. The fridge alarm and the kitchen scale.** Tests for each: the fault causes the complaint and the repair cures it; every card can be reached, both ways; each hint is right for the mat it's given on, before and after the fault is found; mended by guessing; the what-if ends as the design says; a reload at every step.
-- [ ] **8. The cooker fan.** Tests: all six designs' bars, for the right reason; the choice of chip; no motor, no sensor, no battery, a chip that flaps; walked through to a design that passes, from an empty mat and from someone's half-built one.
-- [ ] **9. The room and the way in and out.** Tests as for the hallway, and: each repair brings the morning closer, whatever is switched on; the lamp comes back after anything here is mended, if it was mended before; no sentence anywhere says that the kitchen isn't built.
-- [ ] **10. The truth hunt** over all five, with air that moves, the blue lead, notes and hints. The judge imports nothing from the stories.
-- [ ] **11. Play it** in the built game: real touches at 360 by 740 and at 1280 by 800, by keyboard alone, with reduced motion, sideways at 740 by 360 and 667 by 375, and at 320 by 568. Wrong turns, reloads, no connection at the door, records from versions 1 to 6. Speed, sizes and shapes.
+- [x] **3. The finer meter and the second pen.** Tests: 2.99 V and 4.5 mV; the hallway still shows one decimal place; the blue lead goes on, moves and comes off, is a real meter's 10 million ohms in the circuit, and draws its own line; the paper closes in and says so; a voltage that pulses still says "average".
+- [x] **4. Open, notebook, walked through.** Tests, with a small gadget of the test's own: three hints one at a time, then the offer; it's gone again on the next step; turned on and off, it leaves the mat and the notes as they were; a note stays after the thing it's about has gone, and isn't written twice; the buttons under a long card can be reached at every size.
+- [x] **5. What each has to do.** `kitchenjobs.ts`. Tests: the design's "What counts as mended" line by line, mended and as found, each wrong size in the tray, and mats with a part missing.
+- [x] **6. The desk fan and the hand mixer. 7. The fridge alarm and the kitchen scale.** Tests for each: the fault causes the complaint and the repair cures it; every card can be reached, both ways; each hint is right for the mat it's given on, before and after the fault is found; mended by guessing; the what-if ends as the design says; a reload at every step.
+- [x] **8. The cooker fan.** Tests: all six designs' bars, for the right reason; the choice of chip; no motor, no sensor, no battery, a chip that flaps; walked through to a design that passes, from an empty mat and from someone's half-built one.
+- [x] **9. The room and the way in and out.** Tests as for the hallway, and: each repair brings the morning closer, whatever is switched on; the lamp comes back after anything here is mended, if it was mended before; no sentence anywhere says that the kitchen isn't built.
+- [x] **10. The truth hunt** over all five, with air that moves, the blue lead, notes and hints. The judge imports nothing from the stories.
+- [x] **11. Play it** in the built game: real touches at 360 by 740 and at 1280 by 800, by keyboard alone, with reduced motion, sideways at 740 by 360 and 667 by 375, and at 320 by 568. Wrong turns, reloads, no connection at the door, records from versions 1 to 6. Speed, sizes and shapes.
 - [ ] **12. One fresh review** of the whole branch, one pass to mend what matters, the full hunt again, "As built" here, and the design corrected where building proved it wrong.
+
+## As built
+
+Built on 27 December 2026. Everything here was measured in Chrome on one computer, with the built game.
+
+| | Limit in the design | Now |
+|---|---|---|
+| The kitchen's download, compressed | 40 KB | 25.5 KB |
+| Shapes in the kitchen | 250 | 128 |
+| Triangles in the kitchen | 100,000 | 51,714 |
+| The living room's script | shouldn't grow | 228.9 KB, from 227.0 after step 2 |
+| The whole game, compressed | 600 KB | 382 KB |
+
+The living room's script grew by 1.9 KB. The notebook, the row that asks for help, the second line on the paper and the finer meter are in the parts of the page that every mat shares.
+
+| | Here | Slowed 4 times |
+|---|---|---|
+| One second of the hand mixer. The target is 0.25 s at 4 times | 0.03 s | 0.10 s |
+| The cooker fan's trial | under 1 s | about 7 s |
+| Pictures a second, kitchen | 165 | 165 |
+| Pictures a second, the hand mixer with its leads on | 165 | 51 |
+| Pictures a second, the fridge alarm | 165 | 54 |
+
+**The second opinion** agrees with the game on every row of the design's kitchen tables, to within a point or two. It was worked out in Python, outside this repository, from the parts' own equations and no circuit engine: the coil's kick (over 45 V within 32 millionths of a second), the mixer's speeds and current, the fridge's two temperatures, the scale's readings, and the cooker fan's speeds and heat.
+
+**The two-comparator cooker fan** fits the grid, with 14 parts and 13 wires, and passes. Its exact circuit is in the design now.
+
+**What changed in the design:** a 47 ohm resistor in the mixer takes 68 mA at 1180 turns a minute, and not 64 at the same speed as the pulses. The fridge gibbers only between about 8.1 and 8.6 °C, so its card asks for a little over 8. Five of the cooker fan's rows moved by a point. "What counts as mended" says more about the fan, the scale and the cooker fan.
+
+**What playing it found, that no test had:**
+
+- The fridge's wrong resistor was labelled "220,000" on the mat, when it was 2,200,000 ohms and the card said so. The truth hunt reads sentences, and this was a label. A test now compares every part's name with its size, on every railed mat and in every tray.
+- The tray's pictures cut the first figures off long numbers, so 2,200,000 ohms read "200,000".
+- On a phone, the browser moves a touch to the nearest small button. A finger right on a post could open the menu of the label beside it, and the next touch lifted that part off. A finger on a post's middle now means that post.
+- On the smallest phones, a mat with four bars wasn't drawn at all, because the camera had backed away past its own limit. The porch light had the same fault.
+- Sideways, the four bars lay over each other. They stand beside the mat now.
+- Answers, hints and "Back to the room" could be below the edge of a card. On every kitchen card, the answers and the way to ask now stay in view, and a new hint is scrolled to.
+- The scale's posts B and C were hidden under labels, and its story asks for exactly those two.
+- The menu of the fridge's transistor opened under the zoom button. So did one on the doorbell's mat.
+- The cooker fan's answer took 15 seconds with the computer slowed 4 times.
+
+**What the truth hunt found:** more than a dozen sentences that some mat made untrue, each mended. The commonest kind took one resistor for another. Others called a chip powered when its wires were off, or read a voltage in the instant that a chip changes its mind. It also found a circuit that the simulator gave up on, with the chip and the motor both lifted off.
+
+**Decisions made while building,** besides those above:
+
+- Swapping a transistor or a diode into a running motor's circuit takes the old one off first, for a thousandth of a second. Without that, a new transistor died the moment it was dropped in, for no reason that a learner could see.
+- Until the desk fan's fault is found, a dying transistor is described by what happened, and not by why.
+- The name at the top of a repair's first card is the gadget's own. The complaint would be untrue as soon as it was mended.
+- The cooker fan's trial stops at eight temperatures, with a small step before each of the three that are measured.
+- The old part stays in the tray, as it does everywhere else in the house.
+- There's no page to print for the cooker fan, as for the porch light, until somebody has built one from real parts.
