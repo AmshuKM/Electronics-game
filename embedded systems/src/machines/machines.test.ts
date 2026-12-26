@@ -15,6 +15,7 @@ test('as found, each machine does what its note complains about', () => {
   expect(FLOORS['weather room'].map(m => trial(m, m.program))).toEqual(['two', 'both', 'gibberish', 'nobody', 'silent']);
   expect(FLOORS['engine room'].map(m => trial(m, m.program))).toEqual(['pulls on', 'slows', 'spills', 'crashes', 'dead']);
   expect(FLOORS['radio room'].map(m => trial(m, m.program))).toEqual(['drops', 'steps', 'believes', 'loses', 'apart']);
+  expect(FLOORS['watch room'].map(m => trial(m, m.program))).toEqual(['late', 'slips', 'jams', 'eats', 'dark']);
 });
 
 test('every program fits on a narrow sheet, and is a real one', () => {
@@ -143,13 +144,14 @@ test('a program that crashes, or does nothing at all, is never mended', () => {
   for (const m of MACHINES) for (const body of ['', 'while (true) { }', 'int a = 1 / 0;', 'gpio_put(15, 1);']) expect(trial(m, main(body)), `${m.id}: ${body}`).not.toBe('works');
 });
 
+const LIMIT = 4000; // milliseconds here, with everything else being tested at once. In the built game the slowest of these takes about 500
 test('trials are quick, even for a program that never waits', () => {
   for (const m of MACHINES) {
     const began = performance.now();
     trial(m, main('while (true) { gpio_put(15, 1); gpio_put(15, 0); }'));
-    expect(performance.now() - began, m.id).toBeLessThan(1500);
+    expect(performance.now() - began, m.id).toBeLessThan(LIMIT);
   }
   const busy = (ms: number) => `for (int i = 0; i < ${ms * 50}; i++) { }`, began = performance.now(); // counting instead of sleeping
   expect(design(loop(`gpio_put(15, 1); ${busy(200)} gpio_put(15, 0); ${busy(300)} gpio_put(15, 1); ${busy(600)} gpio_put(15, 0); ${busy(900)}`))).toBe('own/hears 0');
-  expect(performance.now() - began).toBeLessThan(1500);
+  expect(performance.now() - began).toBeLessThan(LIMIT);
 });

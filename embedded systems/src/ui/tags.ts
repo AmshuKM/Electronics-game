@@ -17,7 +17,7 @@ export function saysOf({ kind, name, pins, scale, tells }: Part, chip: Pick<Chip
   if (tells) return tells(chip, world);
   if (kind === 'switch') { const shut = world.broken !== 'switch' && (world.place ?? 0) >= 1; return [`${name}: ${world.broken === 'switch' ? 'cut' : shut ? 'shut' : 'open'}`, shut]; }
   if (kind === 'needle') return [`${name}: ${(chip.level(pins[0]!) * scale!.full).toFixed(1)} ${scale!.unit}`, chip.level(pins[0]!) > 0];
-  if (kind === 'printer') { const busy = chip.now - lastChange(chip.edges, pins[0]!) < 60_000; return [`${name}: ${busy ? 'printing' : 'quiet'}`, busy]; }
+  if (kind === 'printer' || kind === 'screen') { const busy = chip.now - lastChange(chip.edges, pins[0]!) < 60_000; return [`${name}: ${!busy ? 'quiet' : kind === 'screen' ? 'drawing' : 'printing'}`, busy]; }
   if (kind === 'board') { const n = numberOn(chip, pins); return [`${name}: ${n}`, n > 0]; }
   if (kind === 'signal') {
     const lit = COLOURS.filter((_, i) => chip.level(pins[i]!));
@@ -34,9 +34,10 @@ const lastChange = (edges: Chip['edges'], pin: number) => { for (let i = edges.l
 const percent = (level: number) => `${Math.round(level * 100)}%`;
 /** What's on a part's wires. */
 function wiresOf({ kind, pins }: Part, chip: Chip, world: World): string {
+  if (kind === 'battery') return `VSYS: ${(world.mA ?? 0).toFixed(1)} mA`;
   const name = pins.length > 1 ? `pins ${pins[0]}\u2013${pins.at(-1)}` : `pin ${pins[0]}`;
   if (kind === 'lens' && (world.speed ?? 0) > 5) return `${name}: ticking`;
-  if (kind === 'probe' || kind === 'swell') return `${name}: ${((world.millivolts?.(pins[0]!) ?? 0) / 1000).toFixed(2)} V`;
+  if (kind === 'probe' || kind === 'swell' || kind === 'daylight') return `${name}: ${((world.millivolts?.(pins[0]!) ?? 0) / 1000).toFixed(2)} V`;
   return `${name}: ${chip.counter(pins[0]!) ? percent(chip.level(pins[0]!)) : pins.map(chip.level).join('')}`;
 }
 

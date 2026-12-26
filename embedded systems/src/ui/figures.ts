@@ -79,6 +79,20 @@ export function verdict(bytes: number[]): string {
   return `It adds up to ${hex(sum)}, and the check says ${hex(says)}.`;
 }
 
+const COLUMNS = 300, HIGH = 26, LEAST = 5; // the timeline's drawing, and the lowest a bar is, so that the shortest turn can still be seen
+/** When a job had the chip. Each column is as tall as the part of that moment that the job was running for. */
+export function turnsOf({ turns, now }: Pick<Chip, 'turns' | 'now'>, name: string, core: number, seconds: number): { bars: string; share: number } {
+  const span = seconds * 1e6, from = now - span, each = span / COLUMNS, had = new Array<number>(COLUMNS).fill(0), mine = turns.filter(t => t.core === core);
+  let all = 0;
+  mine.forEach((t, i) => {
+    const began = Math.max(from, t.at) - from, ended = (mine[i + 1]?.at ?? now) - from;
+    if (t.name !== name || ended <= began) return;
+    all += ended - began;
+    for (let x = Math.floor(began / each); x < COLUMNS && x * each < ended; x++) had[x]! += Math.max(0, Math.min(ended, (x + 1) * each) - Math.max(began, x * each)) / each;
+  });
+  return { bars: had.map((part, x) => (part ? `M${x} ${HIGH}V${Math.round(HIGH - Math.max(LEAST, Math.min(1, part) * (HIGH - 2)))}h1V${HIGH}z` : '')).join(''), share: all / Math.min(span, now || 1) };
+}
+
 export function createFigures() {
   const letters = $('letters'), cells = $('cells'), chart = $('chart'), messageList = $('message-list'), flashList = $('flash-list');
   let messagesShown = '?', flashShown = '?', dots = -1; // ? is for not drawn yet
@@ -126,6 +140,29 @@ export function createFigures() {
     if (key === flashShown) return;
     flashShown = key;
     flashList.replaceChildren(...(used.length ? used.map(s => row([[names.get(s.at) ?? hex(s.at), 'start'], ...[...s.bytes.slice(0, 4)].map((b): [string, string] => [hex(b), b === 0xff ? 'blank' : ''])], `${s.erased ? `Rubbed out ${s.erased === 1 ? 'once' : `${s.erased} times`}` : 'Never rubbed out'}.${s.bytes.slice(0, 256).every(b => b === 0xff) ? ' It is blank.' : ''}`)) : [row([], 'Nothing has been saved yet.')]));
+  }
+
+  const jobList = $('job-list');
+  function showJobs({ chip, running, machine }: Game) {
+    const jobs = chip.jobs();
+    put($('jobs-say'), jobs.length ? 'Who has had the chip, and when' : 'The program does one thing at a time. If you give it several jobs, this shows whose turn it is.');
+    while (jobList.children.length > jobs.length) jobList.lastElementChild!.remove();
+    while (jobList.children.length < jobs.length) {
+      const row = document.createElement('li'), svg = shape('svg', { viewBox: `0 0 ${COLUMNS} ${HIGH}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+      svg.append(shape('path', {}));
+      row.append(document.createElement('b'), document.createElement('span'), svg);
+      jobList.append(row);
+    }
+    jobs.forEach(({ name, core, is, on, until }, i) => {
+      const [who, says, svg] = jobList.children[i]!.children as unknown as [HTMLElement, HTMLElement, SVGElement], { bars, share } = turnsOf(chip, name === 'core 0' ? 'main' : name, core, machine.seconds), lock = on ? chip.holder(on) : null;
+      const stuck = !!lock?.owner, holds = chip.jobs().flatMap(j => (j.on && chip.holder(j.on).owner === name ? [chip.holder(j.on).name] : []));
+      put(who, name);
+      // while it runs these change far too fast to read, except for a wait that lasts
+      put(says, `${holds.length ? `has ${holds[0]}, ` : ''}${stuck ? `waiting for ${lock.name}` : running ? `running for ${share > 0 && share < 0.01 ? 'under 1' : Math.round(share * 100)}% of the time` : is === 'waiting' ? `waiting for ${lock!.name}` : is === 'asleep' ? `asleep for ${Math.max(0, (until - chip.now) / 1000).toFixed(1)} ms more` : is}`);
+      says.className = stuck ? 'stuck' : '';
+      const path = svg.firstElementChild!;
+      if (path.getAttribute('d') !== bars) path.setAttribute('d', bars);
+    });
   }
 
   const plan = $('plan'), stack = $('stack'), bar = $('stack-bar'), who = $('stack-calls');
@@ -179,10 +216,12 @@ export function createFigures() {
       chart.hidden = shows !== 'chart';
       $('messages').hidden = shows !== 'messages';
       $('flash').hidden = shows !== 'flash';
+      $('jobs').hidden = shows !== 'jobs';
       if (shows === 'letters') showLetters(g.chip);
       if (shows === 'chart') showChart(g);
       if (shows === 'messages') showMessages(g);
       if (shows === 'flash') showFlash(g);
+      if (shows === 'jobs') showJobs(g);
       plan.hidden = !g.machine.plan;
       stack.hidden = !g.machine.stack;
       if (g.machine.plan) showPlan(g.machine.plan, g.chip);
@@ -201,7 +240,7 @@ export function createFigures() {
       }
       if (!bus.hidden && g.chip.messages.length) showBus(g.chip.messages);
       if (!printout.hidden) {
-        const text = g.world.printer?.text(g.chip.now) ?? '', lines = text.split('\n').slice(-7).join('\n') || 'Nothing on it yet.';
+        const text = g.world.printer?.text(g.chip.now) ?? '', lines = text.split('\n').slice(shows === 'jobs' ? -5 : -7).join('\n') || 'Nothing on it yet.';
         if (printed.textContent !== lines) { printed.textContent = lines; printed.classList.toggle('blank', !text); }
       }
     },

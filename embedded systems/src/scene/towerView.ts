@@ -15,6 +15,7 @@ import { engineRoom } from './engineRoom';
 import { glowing, soundRings } from './models';
 import { radioRoom } from './radioRoom';
 import { towerRoom, type Show } from './towerRoom';
+import { watchRoom } from './watchRoom';
 import { weatherRoom } from './weatherRoom';
 
 export interface TowerState { floor: Floor; next: MachineId | null; awake: MachineId[]; chips: Partial<Record<MachineId, Chip>>; worlds: Partial<Record<MachineId, World>> }
@@ -30,7 +31,7 @@ export interface TowerView extends View {
 const WHOLE: Look = { at: new Vector3(0.1, 2.72, 0.2), yaw: 0.5, pitch: 0.27, halfWidth: 5, halfHeight: 4.75 };
 const GROUND = 0.6, TOWER = new Vector3(-1.3, GROUND, -1.1), BANDS = 5, TALL = 0.86; // the tower's painted bands
 /** The rooms in the tower, from the lowest band up: which side each one opens on, and how thick its walls are, so that the boathouse next door stays out of sight. */
-const ROOMS = [{ facing: -0.2, thick: 0.135 }, { facing: -0.42, thick: 0.19 }, { facing: -0.42, thick: 0.17 }, { facing: -0.42, thick: 0.15 }];
+const ROOMS = [{ facing: -0.2, thick: 0.135 }, { facing: -0.42, thick: 0.19 }, { facing: -0.42, thick: 0.17 }, { facing: -0.42, thick: 0.15 }, { facing: -0.42, thick: 0.13 }];
 /** What's seen from each floor. A room is looked at from low enough that the wall above doesn't hide the one behind. */
 const LOOKS: Look[] = [WHOLE, ...ROOMS.map(({ facing }, i): Look => ({ at: new Vector3(TOWER.x, 1.14 + i * TALL, TOWER.z + 0.15), yaw: facing, pitch: 0.06, halfWidth: 1.22 - i * 0.09, halfHeight: 0.85 }))];
 const FRAME = 1 / 30; // the sea is never quite still, so its small movements are drawn at half speed to spare a phone's battery
@@ -49,6 +50,8 @@ const THINGS: Record<MachineId, { x: number; y: number; reach: number; glow: num
   crane: { x: 0.05, y: -0.1, reach: 0.24, glow: 0.85 }, hoist: { x: 0, y: 0.42, reach: 0.22, glow: 0.8 },
   radio: { x: 0.02, y: -0.13, reach: 0.22, glow: 0.85 }, chart: { x: -0.05, y: 0.36, reach: 0.2, glow: 0.8 }, link: { x: 0.05, y: 0.28, reach: 0.2, glow: 0.8 },
   logbook: { x: -0.05, y: -0.36, reach: 0.2, glow: 0.75 }, buoys: { x: 0.05, y: -0.2, reach: 0.22, glow: 0.75 },
+  desk: { x: 0.06, y: 0.34, reach: 0.2, glow: 0.8 }, ships: { x: 0.02, y: 0.24, reach: 0.18, glow: 0.75 }, harbour: { x: -0.02, y: 0.26, reach: 0.18, glow: 0.75 },
+  beacon: { x: -0.05, y: -0.22, reach: 0.18, glow: 0.7 }, winter: { x: 0.04, y: -0.2, reach: 0.2, glow: 0.7 },
 };
 type BoathouseId = 'lantern' | 'bell' | 'slipway' | 'foghorn' | 'mooring';
 
@@ -127,8 +130,8 @@ function tower(world: Group) {
     facing, thick, floor: 0.27 + i * TALL, tall: 0.83, wide: wide(i * TALL), top: wide((i + 1) * TALL), window: 0.5 + (i % 2 ? 0.5 : -0.35),
     outside: i % 2 ? white() : tomato(), frame: i % 2 ? teal() : white(), ...(i % 2 ? { walls: '#d3e2da', panels: '#c4553d', rug: '#1f6d6a' } : { walls: '#ecd9ae', panels: '#1f6d6a', rug: '#d63f2b' }),
   }));
-  const [clocks, weather, engines, signals] = rooms, first = clockRoom(clocks!), second = weatherRoom(weather!), third = engineRoom(engines!), fourth = radioRoom(signals!);
-  return { rooms, show: { ...first.show, ...second.show, ...third.show, ...fourth.show }, at: { ...first.at, ...second.at, ...third.at, ...fourth.at } };
+  const [clocks, weather, engines, signals, watches] = rooms, first = clockRoom(clocks!), second = weatherRoom(weather!), third = engineRoom(engines!), fourth = radioRoom(signals!), fifth = watchRoom(watches!);
+  return { rooms, show: { ...first.show, ...second.show, ...third.show, ...fourth.show, ...fifth.show }, at: { ...first.at, ...second.at, ...third.at, ...fourth.at, ...fifth.at } };
 }
 
 /** The boathouse. Returns the light that shows through its door. */

@@ -1,7 +1,9 @@
 // Reads a program written in C, and turns it into simple instructions for the chip. If it can't, it says why in plain words.
 
 export interface Mistake { line: number; says: string }
-export type Type = 'int' | 'bool' | 'uint' | 'byte' | 'half' | 'settings'; // what C calls uint32_t, uint8_t, uint16_t and dma_channel_config
+export type Type = 'int' | 'bool' | 'uint' | 'byte' | 'half' | 'settings' | 'handle' | 'lock'; // what C calls uint32_t, uint8_t, uint16_t, dma_channel_config, SemaphoreHandle_t and its friends, and mutex_t
+/** Things that a program only passes on. There's nothing in them for anybody to look at. */
+export const isOpaque = (type: Type) => type === 'settings' || type === 'handle' || type === 'lock';
 export type Sum = '+' | '-' | '*' | '/' | '%' | '<<' | '>>' | '&' | '|' | '^' | '<' | '>' | '<=' | '>=' | '==' | '!=' | Big;
 /** The sums that come out differently for numbers with no minus. */
 type Big = 'u/' | 'u%' | 'u>>' | 'u<' | 'u>' | 'u<=' | 'u>=';
@@ -23,7 +25,7 @@ export type Op =
 /** A variable, and the stretch of instructions where it can be seen. "shared" is what C calls volatile. A register is one too. */
 export interface Name { name: string; type: Type; fixed: boolean; shared: boolean; at: number; global: boolean; from: number; to: number; register?: Register; size?: number; window?: 1 | 4 } // size: how many things are in a list. window: how many bytes wide, for a view of the flash
 export interface Fn { name: string; start: number; takes: Type[]; gives: Type | 'void'; slots: number; names: Name[] }
-export interface Program { code: Op[]; start: number; globals: Name[]; functions: Fn[]; notes: Mistake[]; buffers: Name[] } // buffers: variables that the Pico's functions were told to read from, or write to
+export interface Program { code: Op[]; start: number; globals: Name[]; functions: Fn[]; notes: Mistake[]; buffers: Name[]; texts: string[] } // buffers: variables that the Pico's functions were told to read from, or write to
 
 /** What each of the Pico's own functions wants in its brackets. */
 const PICO = {
@@ -45,12 +47,27 @@ const PICO = {
   dma_channel_configure: ['a channel', '& and its settings', 'the list to fill', '&adc_hw->fifo', 'how many', 'true or false'], dma_channel_set_write_addr: ['a channel', 'the list to fill', 'true or false'],
   dma_channel_start: ['a channel'], dma_channel_is_busy: ['a channel'], dma_channel_wait_for_finish_blocking: ['a channel'],
   flash_range_erase: ['a place', 'how many bytes'], flash_range_program: ['a place', 'the bytes to write', 'how many'], save_and_disable_interrupts: [], restore_interrupts: ['what save_and_disable_interrupts gave'],
+  uart_default_tx_wait_blocking: [],
+  xTaskCreate: ['the function to run', 'a name in quotes', 'how much stack', 'NULL', 'a priority', 'NULL'], vTaskStartScheduler: [], vTaskDelay: ['a number of ticks'], pdMS_TO_TICKS: ['a number of milliseconds'],
+  xSemaphoreCreateMutex: [], xSemaphoreTake: ['a lock', 'how long to wait'], xSemaphoreGive: ['a lock'],
+  xQueueCreate: ['how many', 'the size of one'], xQueueSend: ['a queue', '& and a variable', 'how long to wait'], xQueueReceive: ['a queue', '& and a variable', 'how long to wait'],
+  multicore_launch_core1: ['the function to run'], multicore_fifo_push_blocking: ['a number'], multicore_fifo_pop_blocking: [], multicore_fifo_rvalid: [],
+  mutex_init: ['& and a lock'], mutex_enter_blocking: ['& and a lock'], mutex_exit: ['& and a lock'],
+  sleep_run_from_xosc: [], sleep_goto_sleep_for: ['a number of milliseconds', 'the function to run'], sleep_goto_dormant_until_pin: ['a pin', 'true or false', 'true or false'], sleep_power_up: [],
+  hardware_alarm_set_callback: ['an alarm', 'NULL'], hardware_alarm_unclaim: ['an alarm'],
 } as const;
 const GIVES: Partial<Record<Pico, Type>> = { gpio_get: 'bool', time_us_32: 'uint', pwm_gpio_to_slice_num: 'uint', adc_read: 'half', i2c_init: 'uint', i2c_write_blocking: 'int', i2c_read_blocking: 'int', watchdog_caused_reboot: 'bool',
   uart_init: 'uint', uart_is_readable: 'bool', uart_is_readable_within_us: 'bool', uart_getc: 'byte', dma_claim_unused_channel: 'int', dma_channel_get_default_config: 'settings', dma_channel_is_busy: 'bool', save_and_disable_interrupts: 'uint',
+  xTaskCreate: 'int', pdMS_TO_TICKS: 'uint', xSemaphoreCreateMutex: 'handle', xSemaphoreTake: 'int', xSemaphoreGive: 'int', xQueueCreate: 'handle', xQueueSend: 'int', xQueueReceive: 'int',
+  multicore_fifo_pop_blocking: 'uint', multicore_fifo_rvalid: 'bool', sleep_goto_sleep_for: 'bool',
 };
 /** Which file each function comes from, if it isn't pico/stdlib.h. */
+const HEADERS: [starts: RegExp, header: string][] = [
+  [/^[vx]Task/, 'task.h'], [/^pdMS/, 'FreeRTOS.h'], [/^xSemaphore/, 'semphr.h'], [/^xQueue/, 'queue.h'], [/^multicore/, 'pico/multicore.h'], [/^mutex/, 'pico/mutex.h'], [/^sleep_(run|goto|power)/, 'pico/sleep.h'], [/^hardware_alarm/, 'hardware/timer.h'],
+];
 const headerOf = (name: string) => {
+  const of = HEADERS.find(([starts]) => starts.test(name));
+  if (of) return of[1];
   const [part = ''] = /^(pwm|adc|i2c|watchdog|irq|dma|flash)(?=_)/.exec(name) ?? [];
   return name === 'printf' ? 'stdio.h' : /_interrupts$/.test(name) ? 'hardware/sync.h' : name.startsWith('channel_config') ? 'hardware/dma.h' : part ? `hardware/${part}.h` : 'pico/stdlib.h';
 };
@@ -64,22 +81,28 @@ const isRegister = (name: string): name is Register => Object.hasOwn(REGISTERS, 
 export type Pico = keyof typeof PICO;
 const isPico = (name: string): name is Pico => Object.hasOwn(PICO, name);
 
-const KINDS: Record<string, Type> = { int: 'int', bool: 'bool', uint: 'uint', uint32_t: 'uint', uint8_t: 'byte', uint16_t: 'half', dma_channel_config: 'settings' };
+const KINDS: Record<string, Type> = { int: 'int', bool: 'bool', uint: 'uint', uint32_t: 'uint', uint8_t: 'byte', uint16_t: 'half', dma_channel_config: 'settings', SemaphoreHandle_t: 'handle', QueueHandle_t: 'handle', TaskHandle_t: 'handle', mutex_t: 'lock' };
 const isKind = (word: string) => Object.hasOwn(KINDS, word);
 const WORDS = [...Object.keys(KINDS), 'void', 'const', 'volatile', 'if', 'else', 'while', 'for', 'break', 'continue', 'return', 'true', 'false'];
 const VALUES: Record<string, number> = { true: 1, false: 0, GPIO_OUT: 1, GPIO_IN: 0, GPIO_IRQ_EDGE_FALL: 4, GPIO_IRQ_EDGE_RISE: 8, GPIO_FUNC_UART: 2, GPIO_FUNC_I2C: 3, GPIO_FUNC_PWM: 4, GPIO_FUNC_SIO: 5, uart0: 0, uart1: 1, i2c0: 0, i2c1: 1, PICO_ERROR_GENERIC: -1,
   UART0_IRQ: 20, UART1_IRQ: 21, DREQ_ADC: 36, DREQ_FORCE: 63, DMA_SIZE_8: 0, DMA_SIZE_16: 1, DMA_SIZE_32: 2, XIP_BASE: 0x10000000, FLASH_SECTOR_SIZE: 4096, FLASH_PAGE_SIZE: 256, PICO_FLASH_SIZE_BYTES: 2097152,
+  NULL: 0, pdTRUE: 1, pdFALSE: 0, pdPASS: 1, pdFAIL: 0, portMAX_DELAY: -1,
 };
+/** How many bytes one of each takes. */
+export const SIZES: Record<Type, number> = { int: 4, uint: 4, half: 2, byte: 1, bool: 1, settings: 4, handle: 4, lock: 4 };
 const INT = 'Use int instead.', UINT = 'Use uint32_t instead.', NOTHING = '';
 const LATER: Record<string, string> = {
   switch: 'Use if and else instead.', case: 'Use if and else instead.', default: 'Use if and else instead.', do: 'Use while instead.', goto: 'Use a loop instead.',
   float: 'Use int instead, for whole numbers.', double: 'Use int instead, for whole numbers.', char: INT, long: INT, short: INT, unsigned: UINT, signed: INT,
   uint64_t: UINT, int8_t: INT, int16_t: INT, int32_t: INT, int64_t: INT, size_t: UINT,
-  struct: NOTHING, enum: NOTHING, union: NOTHING, typedef: NOTHING, static: 'Put the variable above main instead.', extern: NOTHING, sizeof: NOTHING, inline: NOTHING,
+  struct: NOTHING, enum: NOTHING, union: NOTHING, typedef: NOTHING, static: 'Put the variable above main instead.', extern: NOTHING, inline: NOTHING,
+  xTaskCreatePinnedToCore: 'Use xTaskCreate instead.', xTaskDelayUntil: 'Use vTaskDelay instead.', vTaskDelete: 'Let the task go round for ever.', xSemaphoreCreateBinary: 'Use xSemaphoreCreateMutex, or a queue.', xSemaphoreCreateCounting: 'Use a queue instead.',
+  xSemaphoreGiveFromISR: 'Set a volatile variable, and let a task look at it.', xQueueSendFromISR: 'Set a volatile variable, and let a task look at it.', TickType_t: UINT, taskENTER_CRITICAL: 'Use a lock instead.', critical_section_t: 'Use mutex_t instead.',
+  mutex_try_enter: 'Use mutex_enter_blocking instead.', sleep_goto_sleep_until: 'Use sleep_goto_sleep_for instead.', sleep_goto_dormant_until_edge_high: 'Use sleep_goto_dormant_until_pin instead.', __wfi: 'Use sleep_ms, or pico/sleep.h.',
   sprintf: 'Use printf instead.', snprintf: 'Use printf instead.', uart_puts: 'Use printf, or uart_putc for one letter at a time.', puts: 'Use printf instead.', stdio_init_all: 'Use stdio_uart_init_full instead.', stdio_uart_init: 'Use stdio_uart_init_full instead.',
   pwm_set_clkdiv: 'Use pwm_set_wrap on its own.', pwm_set_chan_level: 'Use pwm_set_gpio_level instead.', pwm_init: 'Use pwm_set_wrap and pwm_set_enabled instead.', pwm_config: 'Use pwm_set_wrap and pwm_set_enabled instead.', time_us_64: 'Use time_us_32 instead.', absolute_time_t: 'Use time_us_32 instead.', add_repeating_timer_ms: 'Use time_us_32 instead.',
   watchdog_reboot: 'Use watchdog_enable instead.', watchdog_disable: NOTHING, watchdog_enable_caused_reboot: 'Use watchdog_caused_reboot instead.', watchdog_hw: NOTHING,
-  uart_tx_wait_blocking: NOTHING, irq_set_priority: NOTHING, dma_channel_set_read_addr: NOTHING, dma_channel_set_trans_count: NOTHING, dma_channel_set_irq0_enabled: 'Use dma_channel_is_busy instead.', dma_channel_transfer_to_buffer_now: 'Use dma_channel_set_write_addr instead.',
+  uart_tx_wait_blocking: 'Use uart_default_tx_wait_blocking, for uart0.', irq_set_priority: NOTHING, dma_channel_set_read_addr: NOTHING, dma_channel_set_trans_count: NOTHING, dma_channel_set_irq0_enabled: 'Use dma_channel_is_busy instead.', dma_channel_transfer_to_buffer_now: 'Use dma_channel_set_write_addr instead.',
   gpio_put_masked: 'Use gpio_put, or a register.', gpio_set_mask: 'Use the register gpio_set.', gpio_clr_mask: 'Use the register gpio_clr.', gpio_xor_mask: 'Use the register gpio_togl.',
   GPIO_IRQ_LEVEL_LOW: 'Use GPIO_IRQ_EDGE_FALL instead.', GPIO_IRQ_LEVEL_HIGH: 'Use GPIO_IRQ_EDGE_RISE instead.',
 };
@@ -156,8 +179,9 @@ function read(source: string): Words {
   function directive(text: string) {
     const [, word = '', rest = ''] = /^#\s*(\w*)\s*(.*?)\s*(?:\/[/*].*)?$/.exec(text.trimEnd()) ?? [];
     if (word === 'include') {
-      const [, , name = ''] = /^([<"])((?:std(?:io|int|bool|lib)|pico\/stdlib|pico\/stdio_uart|hardware\/(?:gpio|irq|timer|pwm|adc|i2c|uart|watchdog|dma|flash|sync|structs\/sio))\.h)[>"]$/.exec(rest) ?? [];
+      const [, , name = ''] = /^([<"])((?:std(?:io|int|bool|lib)|FreeRTOS|task|semphr|queue|pico\/(?:stdlib|stdio_uart|multicore|mutex|sync|sleep)|hardware\/(?:gpio|irq|timer|pwm|adc|i2c|uart|watchdog|dma|flash|sync|structs\/sio))\.h)[>"]$/.exec(rest) ?? [];
       if (!name) stop(line, `This chip can't find ${rest || 'a file with no name'}. It knows "pico/stdlib.h", <stdio.h>, and "hardware/" files for pwm, adc, i2c, watchdog, irq, dma, flash and sync.`);
+      if (/^(task|semphr|queue)\.h$/.test(name) && !included.has('FreeRTOS.h')) stop(line, `"FreeRTOS.h" has to be included before "${name}".`);
       included.add(name);
       return;
     }
@@ -191,7 +215,7 @@ const GAP = /%([-0]?[\d.]*)([a-zA-Z%]?)/g;
 
 function parse({ tokens, included, defined }: Words): Program {
   let code: Op[] = [], at = 0, slots = 0, spots = 0, fn: Fn | null = null;
-  const boot: Op[] = [], globals: Name[] = [], functions: Fn[] = [], notes: Mistake[] = [], buffers: Name[] = [];
+  const boot: Op[] = [], globals: Name[] = [], functions: Fn[] = [], notes: Mistake[] = [], buffers: Name[] = [], texts: string[] = [];
   const promised = new Map<Fn, number>(); // functions named but not written yet, and where
   const scopes: Map<string, Name>[] = [new Map()];
   const loops: { breaks: number[]; continues: number[] }[] = [];
@@ -224,7 +248,7 @@ function parse({ tokens, included, defined }: Words): Program {
   function unknown({ text, line }: Token): never {
     const later = tokens.some((t, i) => i > at && t.text === text && tokens[i + 1]?.text === '(' && ['void', ...Object.keys(KINDS)].includes(tokens[i - 1]?.text ?? ''));
     if (later) stop(line, `${text} is used here before the program says what it does. Move ${text} above this.`);
-    const known = [...scopes.flatMap(s => [...s.keys()]), ...functions.map(f => f.name), ...defined, 'sio_hw', 'printf', ...Object.keys(PICO), ...Object.keys(VALUES), ...WORDS];
+    const known = [...scopes.flatMap(s => [...s.keys()]), ...functions.map(f => f.name), ...defined, 'sio_hw', 'printf', ...Object.keys(PICO), ...Object.keys(VALUES), ...WORDS, 'sizeof'];
     return stop(line, `Nothing here is called ${text}.${guess(text, known)}`);
   }
   function guess(text: string, known: string[]): string {
@@ -401,6 +425,13 @@ function parse({ tokens, included, defined }: Words): Program {
     }
     if (Object.hasOwn(VALUES, t.text)) { emit({ op: 'push', v: VALUES[t.text]! }); return { type: t.text === 'true' || t.text === 'false' ? 'bool' : 'int' }; }
     if (t.text === 'sio_hw') return register(t);
+    if (t.text === 'sizeof') {
+      need('(');
+      const of = take(), type = KINDS[of.text], v = type ? undefined : find(of.text) ?? unknown(of);
+      need(')');
+      emit({ op: 'push', v: v ? SIZES[v.type] * (v.size ?? 1) : SIZES[type!] });
+      return { type: 'uint' };
+    }
     const v = find(t.text);
     if (v?.window) {
       if (!maybe('[')) stop(t.line, `${t.text} is a view of the flash, so it needs [ ] after it to say which piece you mean.`);
@@ -434,13 +465,13 @@ function parse({ tokens, included, defined }: Words): Program {
   }
   /** The function an interrupt should run, named in the brackets of the order that asks for it. */
   function handler(asks: string) {
-    const pin = asks.startsWith('gpio');
+    const [wants, looks] = asks.startsWith('gpio') ? ['uint,uint', 'uint pin, uint32_t events'] : asks === 'xTaskCreate' ? ['handle', 'void *unused'] : asks === 'sleep_goto_sleep_for' ? ['uint', 'uint alarm'] : ['', ''];
     maybe('&');
     const t = take(), f = functions.findIndex(g => g.name === t.text);
     if (t.kind !== 'name' || WORDS.includes(t.text)) stop(t.line, `${asks} needs the name of a function here, with a & in front, not ${t.text}.`);
     if (f < 0) unknown(t);
     const { gives, takes } = functions[f]!;
-    if (gives !== 'void' || takes.join() !== (pin ? 'uint,uint' : '')) stop(t.line, `${t.text} has to start void ${t.text}(${pin ? 'uint pin, uint32_t events' : ''}), or the chip can't run it.`);
+    if (gives !== 'void' || takes.join() !== wants) stop(t.line, `${t.text} has to start void ${t.text}(${looks}), or the chip can't run it.`);
     emit({ op: 'push', v: f });
   }
   /** A list of bytes, or the & of a single one, for a function that sends or receives them. */
@@ -458,11 +489,13 @@ function parse({ tokens, included, defined }: Words): Program {
     if (!part) emit({ op: 'push', v: 0 });
     emit({ op: 'aim', at: buffers.push(v) - 1, size: v.size ?? 1, does: v.name });
   }
-  /** The & of some DMA settings, for a function that changes them or uses them. */
-  function settings(asks: string) {
+  /** The & of something, for a function that changes it or uses it: some DMA settings, a lock, or any variable at all. */
+  function address(asks: string, what: 'settings' | 'lock' | null) {
     const has = maybe('&'), t = take(), v = t.kind === 'name' ? find(t.text) : undefined;
-    if (!v) return t.kind === 'name' && !WORDS.includes(t.text) ? unknown(t) : stop(t.line, `${asks} needs a & here, then the name of some settings, not ${t.text}.`);
-    if (v.type !== 'settings') stop(t.line, `${v.name} isn't a set of DMA settings. Those start as dma_channel_config.`);
+    if (!v) return t.kind === 'name' && !WORDS.includes(t.text) ? unknown(t) : stop(t.line, `${asks} needs a & here, then the name of ${what === 'settings' ? 'some settings' : what === 'lock' ? 'a lock' : 'a variable'}, not ${t.text}.`);
+    if (what === 'settings' && v.type !== what) stop(t.line, `${v.name} isn't a set of DMA settings. Those start as dma_channel_config.`);
+    if (what === 'lock' && v.type !== what) stop(t.line, `${v.name} isn't a lock. One of those starts as mutex_t.`);
+    if (!what && (v.size || v.window)) stop(t.line, `${asks} needs a single variable here, and ${v.name} isn't one.`);
     if (!has) stop(t.line, `${v.name} needs a & in front here, to say where it is and not what's in it.`);
     emit({ op: 'push', v: 0 });
     emit({ op: 'aim', at: buffers.push(v) - 1, size: 1, does: v.name });
@@ -504,7 +537,14 @@ function parse({ tokens, included, defined }: Words): Program {
       if (has) need(',');
       if (pico && wants[has] === 'the function to run') handler(pico);
       else if (pico && /the bytes|the list/.test(wants[has] ?? '')) buffer(pico);
-      else if (pico && wants[has] === '& and its settings') settings(pico);
+      else if (pico && wants[has] === '& and its settings') address(pico, 'settings');
+      else if (pico && wants[has] === '& and a lock') address(pico, 'lock');
+      else if (pico && wants[has] === '& and a variable') address(pico, null);
+      else if (pico && wants[has] === 'a name in quotes') {
+        const name = take();
+        if (name.kind !== 'text') stop(name.line, `${pico} needs a name in quotes here, such as "bell".`);
+        emit({ op: 'push', v: texts.push(letters(name.text, name.line)) - 1 });
+      }
       else if (pico && wants[has] === '&adc_hw->fifo') adcQueue();
       else value();
       if (f?.takes[has]) into(f.takes[has]!);
@@ -750,6 +790,12 @@ function parse({ tokens, included, defined }: Words): Program {
     if (is('void') && tokens[at + 1]?.text === ')') take();
     while (!is(')')) {
       if (takes.length) need(',');
+      if (is('void') && tokens[at + 1]?.text === '*') { // whatever a task was given. None of these use it
+        take();
+        const star = take();
+        takes.push({ type: 'handle', called: is(',') || is(')') ? { ...star, text: 'unused' } : newName('void') });
+        continue;
+      }
       const { word } = kind(), type = KINDS[word.text] ?? stop(word.line, `${name} needs a kind, such as int or bool, before each thing in its brackets.`);
       takes.push({ type, called: is(',') || is(')') ? null : newName(word.text) });
       if (!is(',') && !is(')')) need(')');
@@ -813,7 +859,7 @@ function parse({ tokens, included, defined }: Words): Program {
   code.push(...boot.map(o => ('to' in o ? { ...o, to: o.to + start } : o)));
   emit({ op: 'call', fn: main });
   for (const g of globals) { g.from = 0; }
-  return { code, start, globals, functions, notes, buffers };
+  return { code, start, globals, functions, notes, buffers, texts };
 }
 
 const STANDS: Record<string, string> = { n: '\n', t: '\t', r: '\r', '0': '\0', '"': '"', "'": "'", '\\': '\\' };

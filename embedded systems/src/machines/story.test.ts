@@ -20,7 +20,7 @@ import { reading } from './reading';
 import { signal } from './signal';
 import { slipway } from './slipway';
 import { station } from './station';
-import { act, body, box, button, choose, ENGINE_ROOM, load, press, RADIO_ROOM, steps, title, wait } from './testing';
+import { act, body, box, button, choose, ENGINE_ROOM, load, press, RADIO_ROOM, steps, title, wait, WATCH_ROOM } from './testing';
 import { thermometer } from './thermometer';
 import { tide } from './tide';
 import { wind } from './wind';
@@ -31,7 +31,7 @@ const FIX: Record<string, [string, string][]> = {
   clock: [['  while (true) {', '  uint32_t last = time_us_32();\n  while (true) {'], ['    sleep_ms(990);', '    while (time_us_32() - last < 1000000) { }\n    last += 1000000;']],
   reading: [['slice, 4)', 'slice, 99)']], wind: [['0x90', '0x48']], log: [['19200', '9600'], ['total = rain', 'total += rain']],
   thermometer: [['int raw = adc_read();', 'int sum = 0;\n    for (int i = 0; i < 64; i++) sum += adc_read();'], ['raw * 3300 / 4096', 'sum * 3300 / 64 / 4096'], ['    int degrees = (mv - 500) / 10;\n', ''], ['degrees * 10', 'mv - 500']],
-  ...ENGINE_ROOM, ...RADIO_ROOM,
+  ...ENGINE_ROOM, ...RADIO_ROOM, ...WATCH_ROOM,
   counter: [['EDGE_FALL,', 'EDGE_FALL | GPIO_IRQ_EDGE_RISE,'], ['void opened(uint pin, uint32_t events) {\n  visitors++;', 'uint32_t last = 0;\nvoid opened(uint pin, uint32_t events) {\n  bool still = time_us_32() - last > 50000;\n  last = time_us_32();\n  if (still && (events & GPIO_IRQ_EDGE_FALL)) visitors++;']],
 };
 const mended = (m: Machine) => load(start(m), ...FIX[m.id]!);

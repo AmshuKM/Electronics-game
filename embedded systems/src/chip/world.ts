@@ -21,6 +21,13 @@ export interface World {
   onAir?: boolean;
   /** What a recorder has drawn lately, from 0 to 255 each, and how many there have been altogether. */
   chart?: { drawn: number[]; total: number };
+  /** How many ships have gone by, on each side. */
+  passed?: number[];
+  /** The current it's all taking now, in milliamps, and how many days the battery would last at the rate so far. */
+  mA?: number;
+  days?: number;
+  /** How dark it is, from 0 to 1. */
+  dark?: number;
   /** Another chip out there, running the same program. */
   other?: Chip | null;
   /** Where `speed` or `place` has been, for a graph. */
@@ -47,6 +54,8 @@ export type Held = 0 | 1 | null;
 export interface Pins {
   level(pin: number): number;
   drive(pin: number, to: Held): void;
+  /** How much charge the chip has used by now, in milliamps times microseconds. */
+  used(): number;
   /** The same, so many microseconds from now. */
   later(micros: number, pin: number, to: Held): void;
 }

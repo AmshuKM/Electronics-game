@@ -21,10 +21,11 @@ const BOARD = new Vector3(0, 0, -1.02), FRONT = 1.2; // how far in front of the 
 function places(kinds: Part['kind'][]): number[] {
   const wide = widthOf(kinds[0]!) > 1.5;
   if (kinds.length > 1 && widthOf(kinds.at(-1)!) > 1.5) return places([...kinds].reverse()).map(x => -x).reverse(); // the same, the other way round
+  if (kinds.length === 4) return [-2.1, -0.7, 0.7, 2.1];
   return kinds.length === 1 ? [wide ? 0.6 : 0.9] : kinds.length === 2 ? (wide ? [-1.05, 1.5] : [-1.35, 1.35]) : wide ? [-1.65, 0.25, 1.8] : [-1.75, 0, 1.75];
 }
 
-const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist', 'radio', 'swell', 'recorder', 'buoy']; // these change without any of their pins doing so
+const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist', 'radio', 'swell', 'recorder', 'buoy', 'screen', 'channel', 'daylight', 'battery']; // these change without any of their pins doing so
 interface Placed { part: Part; device: Device; power: number[]; middle: Vector3 }
 
 export function createBenchView(calm: boolean): BenchView {
@@ -66,14 +67,14 @@ export function createBenchView(calm: boolean): BenchView {
 
   function build({ machine }: Game) {
     for (const o of [...parts.children]) { parts.remove(o); o.traverse(m => { if (m instanceof Mesh) m.geometry.dispose(); }); }
-    const order = ({ pins }: Part) => (pins[0]! > 15 ? -1 : pins[0]!); // a wire from the back edge comes over the top, and down on the left
+    const order = ({ pins }: Part) => (!pins.length ? -2 : pins[0]! > 15 ? -1 : pins[0]!); // a wire from the back edge comes over the top, and down on the left. A battery has no pin of its own: it feeds the board, at that end
     const across = [...machine.parts].sort((a, b) => order(a) - order(b)), spots = places(across.map(p => p.kind));
     placed = machine.parts.map(part => {
-      const { pins } = part, nth = across.indexOf(part), device = deviceFor(part), at = new Vector3(spots[nth], 0, FRONT);
+      const { pins } = part, legs = pins.length ? pins.map(pin => `GP${pin}`) : ['VSYS'], nth = across.indexOf(part), device = deviceFor(part), at = new Vector3(spots[nth], 0, FRONT);
       device.group.position.copy(at);
       parts.add(device.group);
       const ends = device.ends.map(e => e.clone().add(at).add(new Vector3(0, 0.19, 0.06))), many = pins.length > 1;
-      const middles = pins.map((pin, i) => wire(leg(`GP${pin}`), ends[i]!, redWire, pin > 15 ? 0.45 : part.kind === 'button' || (canPress(part) && nth === 0 && !many) ? 0.36 : 0.14, many ? 0.024 : undefined));
+      const middles = legs.map((name, i) => wire(leg(name), ends[i]!, redWire, !pins.length || pins[i]! > 15 ? 0.45 : part.kind === 'button' || (canPress(part) && nth === 0 && !many) ? 0.36 : 0.14, many ? 0.024 : undefined));
       wire(leg('GND', pins[0]! < 10 ? 2 : Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
       return { part, device, power: pins.map(() => 0), middle: middles[Math.floor(pins.length / 2)]! };
     });

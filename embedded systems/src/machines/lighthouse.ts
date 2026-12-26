@@ -1,14 +1,17 @@
 // What's on each floor, in the order it's best to mend things, and what the lighthouse's card says about it.
 import { canPress, type Machine, type MachineId } from '../game/game';
 import type { Save } from '../save/record';
+import { beacon } from './beacon';
 import { bell } from './bell';
 import { buoys } from './buoys';
 import { chart } from './chart';
 import { clock } from './clock';
 import { counter } from './counter';
 import { crane } from './crane';
+import { desk } from './desk';
 import { egg } from './egg';
 import { foghorn } from './foghorn';
+import { harbour } from './harbour';
 import { hoist } from './hoist';
 import { lantern } from './lantern';
 import { link } from './link';
@@ -19,6 +22,7 @@ import { motor } from './motor';
 import { pump } from './pump';
 import { radio } from './radio';
 import { reading } from './reading';
+import { ships } from './ships';
 import { signal } from './signal';
 import { slipway } from './slipway';
 import { station } from './station';
@@ -26,12 +30,14 @@ import { thermometer } from './thermometer';
 import { tide } from './tide';
 import { winch } from './winch';
 import { wind } from './wind';
+import { winter } from './winter';
 
-export type Floor = 'boathouse' | 'clock room' | 'weather room' | 'engine room' | 'radio room';
+export type Floor = 'boathouse' | 'clock room' | 'weather room' | 'engine room' | 'radio room' | 'watch room';
 /** From the ground up. */
 export const FLOORS: Record<Floor, Machine[]> = {
   boathouse: [lantern, bell, slipway, foghorn, mooring], 'clock room': [tide, signal, clock, counter, egg], 'weather room': [reading, thermometer, log, wind, station],
   'engine room': [winch, motor, pump, crane, hoist], 'radio room': [radio, chart, link, logbook, buoys],
+  'watch room': [desk, ships, harbour, beacon, winter],
 };
 export const STOREYS = Object.keys(FLOORS) as Floor[];
 export const MACHINES: Machine[] = Object.values(FLOORS).flat();
@@ -58,6 +64,7 @@ const ASLEEP: Record<Floor, { title: string; body: string }> = {
   'weather room': { title: 'The weather room is all at sea', body: 'So far a pin has only been on or off. Up here the chips have to dim, measure, write things down, and talk to each other.' },
   'engine room': { title: 'The engine room has seized up', body: "These machines move things, and the things push back. From here on nobody will tell you where to look, but the hints are there if you want them." },
   'radio room': { title: 'The radio room is full of noise', body: "Up here things keep arriving, whether the chip is ready for them or not. Some of them are wrong. And the power can't be trusted either." },
+  'watch room': { title: 'The watch room can\'t keep up', body: "Up here one chip has several jobs at once. Each of them is right by itself. It's when two of them meet that things go wrong, and that's no fault of any one line." },
 };
 
 export type Does = 'open' | 'power' | 'press' | 'restart' | 'stairs';
@@ -69,7 +76,7 @@ export function roomCard(save: Save, picked: MachineId | null, floor: Floor): Ro
     if (!next) {
       return {
         title: `The ${floor} is awake`,
-        body: `Everything here is running your programs. ${other ? `The ${other} still needs you.` : "The two floors above are still asleep. They haven't been built yet."}`,
+        body: `Everything here is running your programs. ${other ? `The ${other} still needs you.` : "The floor above is still asleep. It hasn't been built yet."}`,
         buttons: other ? [{ label: stairs(floor, other), does: 'stairs', machine: suggested(save, other)! }] : [],
       };
     }

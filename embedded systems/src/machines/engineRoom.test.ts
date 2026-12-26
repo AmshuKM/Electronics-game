@@ -109,7 +109,7 @@ test('lifeboat hoist: the list only ticks what is true', () => {
 });
 
 /** Pins that are pushed by hand. */
-const pinsAt = (level: number) => { const driven: Record<number, unknown> = {}; return { driven, pins: { level: () => level, drive: (pin, to) => { driven[pin] = to; }, later() {} } as Pins }; };
+const pinsAt = (level: number) => { const driven: Record<number, unknown> = {}; return { driven, pins: { level: () => level, drive: (pin, to) => { driven[pin] = to; }, later() {}, used: () => 0 } as Pins }; };
 const push = (w: { move?(p: Pins, now: number): void }, level: number, seconds: number, from = 0) => { const { pins, driven } = pinsAt(level); for (let ms = 1; ms <= seconds * 1000; ms++) w.move!(pins, from + ms * 1000); return driven; };
 test('a boat comes up, shuts the switch, and is floated off again', () => {
   const boat = haul(4); expect(push(boat, 1, 3.9)[9]).toBeNull(); expect(boat.place).toBeCloseTo(0.975); expect(push(boat, 1, 0.2)[9]).toBe(0);

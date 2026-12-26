@@ -4,12 +4,12 @@ import page from '../../index.html?raw';
 import { openStore } from '../../../src/save/store';
 import type { MachineId } from '../game/game';
 import { FLOORS } from '../machines/lighthouse';
-import { ENGINE_ROOM, RADIO_ROOM } from '../machines/testing';
+import { ENGINE_ROOM, RADIO_ROOM, WATCH_ROOM } from '../machines/testing';
 import { LAMPS } from '../machines/shared';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { TowerState } from '../scene/towerView';
 import { createApp, type App, type LightStage } from './app';
-import { busLines, counterLines, holding, letterOf, messagesIn, piecesOf, verdict } from './figures';
+import { busLines, counterLines, holding, letterOf, messagesIn, piecesOf, turnsOf, verdict } from './figures';
 import { rich } from './panel';
 import { graph, lasted, trace } from './strip';
 
@@ -53,7 +53,8 @@ const load = () => {
 };
 type Engine = 'winch' | 'motor' | 'pump' | 'crane';
 type Signal = 'radio' | 'chart' | 'link' | 'logbook';
-type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station' | 'hoist' | 'buoys' | Engine | Signal>;
+type Watch = 'desk' | 'ships' | 'harbour' | 'beacon';
+type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station' | 'hoist' | 'buoys' | 'winter' | Engine | Signal | Watch>;
 const FIX: Record<Repair, [string | RegExp, string]> = {
   lantern: [/1\);  \/\/ off/, '0);  // off'], bell: ['if (gpio', 'if (!gpio'], slipway: ['    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);'], foghorn: ['i <= count', 'i < count'],
   reading: ['slice, 4)', 'slice, 99)'], wind: ['0x90', '0x48'], log: [/19200([^]*)total = rain/, '9600$1total += rain'],
@@ -242,7 +243,7 @@ test('the line under the program says how often the watchdog has stepped in', ()
 const SIGNALS: Record<Signal, string> = { radio: "Ship's radio", chart: 'Chart recorder', link: 'Buoy link', logbook: 'Logbook' };
 const radioRoom = () => { engineRoom(); hit('Up to the radio room'); }, tune = (id: Signal) => { hit(SIGNALS[id], 'Open it'); for (const swap of RADIO_ROOM[id]!) type(...swap); hit('Load'); };
 test('all of the radio room can be mended, and the lighthouse runs it', () => {
-  radioRoom(); expect(title()).toBe('The radio room is full of noise'); expect(find('Up to')).toBeUndefined(); expect(room).toMatchObject({ floor: 'radio room', next: 'radio' });
+  radioRoom(); expect(title()).toBe('The radio room is full of noise'); expect(find('Up to the watch room')).toBeDefined(); expect(room).toMatchObject({ floor: 'radio room', next: 'radio' });
   for (const id of ['logbook', 'link', 'chart', 'radio'] as const) { tune(id); expect(room.awake, id).toContain(id); hit('Back to the lighthouse'); }
   expect(title()).toBe('Four machines are awake'); expect($('body').textContent).toContain('a pair of buoys'); expect(room.next).toBe('buoys');
   wait(3); expect(room.worlds.radio!.printer!.text(room.chips.radio!.now)).toMatch(/^GANNET: .*\nPUFFIN: .*\nTERN: /); expect(room.worlds.chart!.chart!.total).toBeGreaterThan(2000); expect(room.chips.link!.level(15)).toBeCloseTo(room.worlds.link!.place!, 1);
@@ -405,4 +406,36 @@ test('the strip draws every change, even one too quick to see', () => {
   expect(trace({ ...chip(500), now: 2e6 }, 15, 1)).toBe('M0 6H600'); // it changed before the paper starts
   expect(lasted(chip(250, 500, 500.04), 15)).toBe('on 250 ms, off 0.04 ms');
   expect(lasted(chip(250), 15)).toBe('');
+});
+
+const WATCHES: Record<Watch, string> = { desk: 'Watch desk', ships: 'Ship counter', harbour: 'Harbour alarm', beacon: 'Storm beacon' };
+const watchRoom = () => { radioRoom(); hit('Up to the watch room'); }, keepWatch = (id: Watch) => { hit(WATCHES[id], 'Open it'); for (const swap of WATCH_ROOM[id]!) type(...swap); hit('Load'); };
+const lanes = () => [...$('job-list').children].map(li => [li.children[0]!.textContent, li.children[1]!.textContent]);
+test('all of the watch room can be mended, and the lighthouse runs it', () => {
+  watchRoom(); expect(title()).toBe("The watch room can't keep up"); expect(find('Up to')).toBeUndefined(); expect(room).toMatchObject({ floor: 'watch room', next: 'desk' });
+  for (const id of ['beacon', 'harbour', 'ships', 'desk'] as const) { keepWatch(id); expect(room.awake, id).toContain(id); hit('Back to the lighthouse'); }
+  expect(title()).toBe('Four machines are awake'); expect($('body').textContent).toContain('a winter buoy'); expect(room.next).toBe('winter');
+  wait(3); expect(room.worlds.ships!.printer!.text(room.chips.ships!.now)).toMatch(/^8 \+ 8 = 16\n/); expect(room.worlds.beacon!.days).toBeGreaterThan(30); heard = [];
+  hit('Watch desk', 'Press its button'); wait(0.1); expect(room.chips.desk!.level(15)).toBe(1); hit('Harbour alarm', 'Press its button'); wait(2.5); expect(heard.filter(e => e === 'horn').length).toBeGreaterThan(2);
+});
+
+test('the timeline shows who has the chip, and who is waiting for whom', () => {
+  hit('Open the door lantern'); expect($('jobs').hidden).toBe(true); hit('Back to the lighthouse'); watchRoom();
+  hit('Watch desk', 'Open it', 'Run'); wait(1); expect($('jobs').hidden).toBe(false); expect($('jobs-say').textContent).toContain('one thing at a time'); expect(lanes()).toEqual([]);
+  for (const swap of WATCH_ROOM.desk!) type(...swap); hit('Load'); wait(4); expect($('jobs-say').textContent).toBe('Who has had the chip, and when'); const [quick, slow] = lanes(); expect(quick![0]).toBe('button'); expect(quick![1]).toMatch(/^running for (under 1|[1-3])% of the time$/); expect(slow![1]).toMatch(/^running for [23]\d% of the time$/);
+  expect(document.querySelectorAll('#job-list path')[0]!.getAttribute('d')!.length).toBeGreaterThan(3000); hit('Back to the lighthouse', 'Harbour alarm', 'Open it', 'Run'); wait(2.05); hit('Alarm'); wait(2);
+  expect(lanes()).toEqual([['fog', 'has horn, waiting for lamp'], ['ship', 'has lamp, waiting for horn']]); expect(document.querySelectorAll('#job-list .stuck')).toHaveLength(2);
+  hit('Pause', 'One line'); expect(message()).toBe('Nobody can go on. fog is waiting for lamp, and ship has it. ship is waiting for horn, and fog has it.'); expect(title()).toBe('After you. No, after you.');
+});
+
+test('the columns of the timeline are as tall as the time that a job had', () => {
+  const turns = [{ at: 0, core: 0 as const, name: 'a' }, { at: 1.5e6, core: 0 as const, name: 'b' }, { at: 2e6, core: 1 as const, name: 'c' }, { at: 2.505e6, core: 0 as const, name: null }];
+  const { bars, share } = turnsOf({ turns, now: 3e6 }, 'b', 0, 3); expect(share).toBeCloseTo(0.335, 3); expect(bars.match(/M/g)).toHaveLength(101); expect(bars).toMatch(/^M150 26V2h1V26z/); expect(bars).toMatch(/M250 26V14h1V26z$/); // the last one had it for half of that moment
+  expect(turnsOf({ turns, now: 3e6 }, 'c', 1, 3).share).toBeCloseTo(1 / 3, 3); expect(turnsOf({ turns: [], now: 0 }, 'a', 0, 3)).toEqual({ bars: '', share: 0 });
+  for (let now = 4e6; now < 4.2e6; now += 3333.3) expect(turnsOf({ turns: [{ at: 0, core: 0, name: 'a' }, { at: 2.1e6, core: 0, name: 'a' }], now }, 'a', 0, 4).bars.match(/V2h/g)).toHaveLength(300); // awkward moments leave no gaps
+});
+
+test('a battery has a line of its own, and says how long it would last', () => {
+  watchRoom(); hit('Storm beacon', 'Open it', 'Run'); wait(6); expect(says()[2]).toBe('Battery: 7 days'); expect(says()[3]).toBe('VSYS: 20.0 mA'); expect($('strip').textContent).toContain('Current 20 mA'); expect($('strip').textContent).not.toContain('undefined');
+  for (const swap of WATCH_ROOM.beacon!) type(...swap); hit('Load'); wait(8); expect(says()[2]).toMatch(/^Battery: \d weeks$/); expect(says()[3]).toBe('VSYS: 1.3 mA'); expect($('strip').textContent).toContain('Current 1.3 mA');
 });
