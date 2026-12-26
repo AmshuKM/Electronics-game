@@ -234,3 +234,54 @@ export const finished: (save: Save, room: string) => boolean;
 ### Task 13: A fresh review
 
 - [ ] One fresh reviewer reads the design, this plan and the branch, and tries to make it say something untrue. Fix what it finds, test first. Join the newest `main`. Record figures and rulings here. Commit. Merge nothing.
+
+## As built
+
+Built on 26 December 2026. Everything here was measured in Chrome on one computer, with the built game.
+
+| | Limit in the design | Now |
+|---|---|---|
+| The hallway's download, compressed | 40 KB | 23.9 KB |
+| Shapes in the hallway | 250 | 89 |
+| Triangles in the hallway | 100,000 | 39,594 |
+| The living room's script | shouldn't grow | 226.7 KB, from 221.8 after step 1 |
+
+The living room's script grew by 5 KB. The dim lamp, the doors, the floor plan and the words for a room that didn't arrive are all needed there.
+
+| | Here | Slowed 4 times |
+|---|---|---|
+| Through the door, from the tap until the next room can be used | 2.2 to 2.5 s, of which 1.5 is the door | 2.3 to 2.6 s |
+| Back to the living room by the floor plan | 2.5 to 3.2 s | 2.6 to 3.3 s |
+| The porch light's two evenings, worked out | 0.09 s | 0.44 s |
+| Pictures a second, hallway | 165 | 160 |
+| Pictures a second, stair light running | 165 | 55 |
+
+One picture is held up for 0.2 to 1 second on each trip, while the new room's paints are made ready. The screen is dark then.
+
+**The second opinion** agrees with the design on both ways of joining the porch light that let you down. It was worked out in Python from hand-written balances of current, outside this repository.
+
+**What changed in the design:** the porch light's table. Its sky moved every 15 seconds, and a smoother one gives up to 0.2 of a minute less and, on two rows, 1 lux more. Lighting costs 1.6 mAh a day and not 1.5. Nothing passes or fails differently.
+
+**What playing it found, that no test had:**
+
+- No finger could pick a wire on the new mats at 360 wide, where the posts are 48 pixels apart and took every tap. The door alarm's whole repair is one wire. A tap that's off a post's middle and right on a wire now means the wire.
+- A wire's menu opened under the post it was picked by, and the meter's mark took the tap meant for "Lift off".
+- The banner for a part in hand lay over the bottom rail, and the names of other wires took taps meant for posts.
+- The finished porch light glowed in the middle of the night, with a button to turn it off. It waits in the dark now, and "Let it be dusk" shows it.
+- "Rooms" pushed the last button onto a row of its own on the book light's mat at 1280 wide.
+
+**What the truth hunt found:** about twenty untrue sentences, each now with its own test. The commonest kind was a sentence written for the mat as it's found, said of one that had changed. It also asks the judge about every fixed sentence, whether a walk gets to it or not. That found a wrong answer's reply that no walk had reached.
+
+**Decisions made while building,** besides those above:
+
+- What counts as lit is 5 mA through an LED and 50 mA through a bulb, and as heard, half volume. A light that's on for less than 0.02 seconds hasn't come on.
+- The stair light's trial presses twice, and a doorbell has to stop within a minute.
+- The porch light's trial begins with 20 minutes of daylight that don't count. A light that's on for more than an hour isn't given a time.
+- A trial on a mat that can't be worked out gives no answer, and can't wait for ever.
+- A part in hand is shown where the tray was. With a mouse, another can't be picked up until that one is put back.
+- Cards on a phone have a steady height, so that the mat doesn't move between two taps.
+- The kitchen's door doesn't glow, since it leads nowhere yet.
+- The lamp by the armchair comes back only if it was mended before.
+- There's no page to print for the porch light until somebody has built one from real parts.
+
+**Not checked:** real parts, a real phone, a beginner or a teacher.

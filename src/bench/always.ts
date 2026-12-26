@@ -279,4 +279,5 @@ export const ALWAYS: RegExp[] = [
   /^It was waiting for something that never came\.$/,
   /^Make sure something will hold the current back\.$/,
   /^Then swap it for a new one from the tray\.$/,
+  /^Once what did it has been put right, swap it for a new one from the tray\.$/,
 ];
