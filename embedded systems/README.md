@@ -12,6 +12,8 @@ The course has seven floors, from a first line of code to updates, security and 
 - **The watch room:** a watch desk, a ship counter, a harbour alarm and a storm beacon, then a winter buoy to design. Here one chip has several jobs at once, on two cores, and a battery that has to last.
 - **The lamp room:** a lens controller, a remote switch, a fog detector and the great lamp, then a machine of your own. These have to look after themselves: they take new programs by radio, tell their keeper from a stranger, and get tested. A page says how to build your own machine with a real Pico.
 
+**Play it:** https://amshukm.github.io/Embedded-game/
+
 ## Run it
 
 It shares one install with the living house, so run these in the folder above this one. You need Node.js 22 or newer.
@@ -30,6 +32,10 @@ npm run build        # make the finished files in embedded systems/dist/
 - `src/game` moves the story on. `src/save` keeps progress in the browser.
 - `src/scene` draws the lighthouse and the mat in 3D. `src/ui` is the card, the program, the strip and the labels, and the page about building one for real.
 - The stage, paint, card styling, storage and sound come from the living house, in `../src`.
+
+## Publish it
+
+Pushing to `main` in the Embedded-game repository checks the lighthouse, builds it and puts it on the website. [`lighthouse.yml`](../.github/workflows/lighthouse.yml) says how. If a check fails, the website stays as it was.
 
 ## Add a machine
 
