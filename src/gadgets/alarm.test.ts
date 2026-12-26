@@ -37,3 +37,6 @@ test('it only went quiet by itself if that is what happened', () => {
   const g = open(doorAlarm).press('door').wait(); g.press('pack').wait().press('door').wait().press('pack').wait(0.5); expect(g.step).toBe('try'); g.press('door').wait().press('door').wait(); expect(g.title).toBe('It went quiet by itself');
   expect(open(doorAlarm).press('door').hints[1]).toBe('Tap Door: open.');
 });
+test('another wire moved so that it ends on A has moved, and is not off the mat', () => {
+  const g = upTo.mend().lift('wire-3'); g.do({ type: 'place', part: g.g.aside.find(q => q.id === 'wire-3')!, a: p(3, 3), b: A }); expect(g.step).toBe('mend'); expect(g.body).toMatch(/^One of the wires isn't where it was\./); expect(g.hints[0]).toBe('Look for what has moved.'); expect(g.hints[1]).toMatch(/^Lift it off\. Then tap/);
+});

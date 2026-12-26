@@ -16,7 +16,7 @@ const isOpen = (g: Game) => g.board.placed.some(p => p.part.kind === 'door' && p
 const push = (g: Game) => Math.abs(g.reading?.volts(A, MINUS) ?? 0);
 /** Laid out as it was found, but for the one wire, which joins A to B. */
 const mended = (g: Game) => { const same = wired(g.board); return !changed({ ...g, board: { ...g.board, placed: g.board.placed.filter(p => !isLink(p)) } }, [WIRE]) && same(A) === same(B) && same(A) !== same(PLUS); };
-const isLink = (p: Placed) => p.part.kind === 'wire' && [p.a, p.b].includes(A) && !START.some(s => s.part.id !== WIRE && s.a === p.a && s.b === p.b);
+const isLink = (p: Placed) => p.part.kind === 'wire' && [p.a, p.b].includes(A) && !START.some(s => s.part.id !== WIRE && (s.part.id === p.part.id || (s.a === p.a && s.b === p.b)));
 
 function known(g: Game): string | null {
   if (!!changed(g) || !on(g, A, MINUS) || push(g) < 5.5) return null;
