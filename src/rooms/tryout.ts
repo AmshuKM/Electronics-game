@@ -7,10 +7,10 @@ import type { RoomScene } from '../scene/roomView';
 import { kit } from './kit';
 import type { Room } from './rooms';
 
-const nowhere = (): RoomScene<string> => ({ scene: new Scene(), camera: new PerspectiveCamera(), show() {}, where: () => null, pick: () => null, point() {}, tick: () => 'still', towards() {}, approach() {} });
+function* nowhere(): Generator<void, RoomScene<string>> { return { scene: new Scene(), camera: new PerspectiveCamera(), show() {}, where: () => null, pick: () => null, point() {}, tick: () => 'still', towards() {}, approach() {} }; }
 const words = { title: '', body: '' };
 
 export const tryOutRoom: Room = {
-  id: 'try', name: 'try-out mat', things: [{ id: 'try-out', name: tryOut.name, gadget: tryOut }], first: words, last: '', done: words,
+  id: 'try', name: 'try-out mat', things: [{ id: 'try-out', name: tryOut.name, gadget: tryOut }], doors: [], first: words, last: '', done: words,
   view: nowhere, mat: calm => createMatView(calm, RAILS), warmth: () => 0, kit, only: { opens: 'try-out', back: 'living' },
 };

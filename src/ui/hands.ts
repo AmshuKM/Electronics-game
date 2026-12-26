@@ -34,11 +34,13 @@ export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
   }
 }
 
+/** Whether what's in hand can take the place of a part of this kind. On a mat with rails every wire is a good one, so swapping them would only get in the way of the posts. */
+export const swaps = (game: Game, holding: Part, kind: Part['kind'] | undefined): boolean => holding.kind === kind && !(kind === 'wire' && !!game.gadget.rails);
 export function tapPart(game: Game, hands: Hands, id: string): Tap {
   const kind = game.board.placed.find(p => p.part.id === id)?.part.kind;
   if (hands.holding) {
-    if (hands.holding.kind === kind) return act({ type: 'swap', id, part: hands.holding });
-    return only(hands, 'Pick two posts for this, or tap a part of the same kind to swap them.');
+    if (swaps(game, hands.holding, kind)) return act({ type: 'swap', id, part: hands.holding });
+    return only(hands, kind === 'wire' && hands.holding.kind === 'wire' ? 'Pick two posts for this wire.' : 'Pick two posts for this, or tap a part of the same kind to swap them.');
   }
   if (kind === 'switch' || kind === 'door' || (kind === 'pack' && game.gadget.rails)) return act({ type: 'press', id });
   return only({ ...emptyHands, selected: hands.selected === id ? null : id });

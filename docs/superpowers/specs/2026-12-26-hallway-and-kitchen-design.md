@@ -1,6 +1,6 @@
 # Hallway and kitchen (rooms 2 and 3): design
 
-Status: approved by the owner on 26 December 2026 ("Go for it. And merge it as well."). The lighthouse has been joined into `main`, at cbf488c. Step 1 is being built.
+Status: approved by the owner on 26 December 2026 ("Go for it. And merge it as well."). The lighthouse has been joined into `main`, at cbf488c. Step 1 is built and merged. Step 2 is being built.
 
 Companions: the [course map](../../course-map.md), the [living room design](2026-12-25-living-room-design.md) for everything these rooms inherit, and three pictures from throwaway mockups: the [hallway](../../../mockups/hallway.jpg), the [kitchen](../../../mockups/kitchen.jpg) and the [new mat on a phone](../../../mockups/timer-mat.jpg).
 
@@ -304,26 +304,30 @@ Four bars show how it does. They come from a trial of two whole evenings, with a
 
 | Known designs | On at | For | Nights |
 |---|---|---|---|
-| 33,000 ohms with the sensor, 270,000 ohms and 1000 µF | 43 lux | 4.7 min | 182 |
+| 33,000 ohms with the sensor, 270,000 ohms and 1000 µF | 44 lux | 4.6 min | 182 |
 | 47,000 ohms with the sensor, the same timing | 26 lux | 4.6 min | 206 |
-| 68,000 ohms with the sensor, the same timing | 15 lux | 4.6 min | 227 |
-| 47,000 ohms, 560,000 ohms and 470 µF | 27 lux | 4.6 min | 206 |
-| 47,000 ohms, 2,700,000 ohms and 100 µF | 27 lux | 4.7 min | 205 |
-| 47,000 ohms, 4.5 V pack, 68 ohms for the LED | 17 lux | 4.8 min | 259 |
-| **Fails:** 10,000 ohms with the sensor | 240 lux, too early | 4.7 min | 99 |
+| 68,000 ohms with the sensor, the same timing | 16 lux | 4.6 min | 227 |
+| 47,000 ohms, 560,000 ohms and 470 µF | 27 lux | 4.5 min | 206 |
+| 47,000 ohms, 2,700,000 ohms and 100 µF | 27 lux | 4.6 min | 205 |
+| 47,000 ohms, 4.5 V pack, 68 ohms for the LED | 17 lux | 4.6 min | 259 |
+| **Fails:** 10,000 ohms with the sensor | 240 lux, too early | 4.6 min | 99 |
 | **Fails:** 100,000 ohms with the sensor | 9 lux, too late | 4.6 min | 245 |
 | **Fails:** 10,000 ohms holding up the first transistor | 22 lux | 4.6 min | 125 |
+
+The minutes, and two of the light levels by 1 lux, were corrected on 26 December 2026. They first came from a sky that changed every 15 seconds, which made some lights last up to 0.2 of a minute too long. These come from a sky smooth enough not to matter, and hand-written balances give 4.5 to 4.6 for the three designs tried that way. No design passes or fails differently.
 
 **The two obvious ways to join the circuits both let you down,** because a real dusk is slow and gives the chip no clear moment to start.
 
 - **The sensor goes straight to the timer's legs.** The light stays on for 9 minutes at dusk, and comes on again at dawn.
 - **The night light's transistor powers the timer.** The chip gets its power so gradually that it restarts again and again while the dusk makes up its mind. In the trials the light then stayed on for only 1 to 3 minutes. The makers don't promise what a real chip does there, so it might do anything.
 
+**Both have been worked out a second time,** on 26 December 2026, from hand-written balances of current with no circuit engine. The first is on for 8.8 minutes at dusk and comes on again at dawn. The second starts about 340 times with 33,000 ohms above the sensor, and 360 with 47,000, before its power holds. Its light then lasts 2.6 minutes or 1.1. They agree with what's said here.
+
 The design that works joins them with the timing capacitor itself, which passes on the change and not the level. The second hint says exactly that.
 
 So a trial stops early if the chip keeps restarting, and the bar says so: "The timer keeps restarting at dusk." That's a fail even if the minutes come out right. It also keeps the game quick: a chip that restarted without its tenth of a second's wait did so 21,000 times in one dusk, which took 11 seconds to work out here.
 
-Waiting costs more than lighting: about 8 mAh a day to wait, and 1.5 to light. The card says so once it passes.
+Waiting costs more than lighting: about 8 mAh a day to wait, and 1.6 to light. The card says so once it passes.
 
 **In the room:** the lantern outside comes on each evening and throws the window's shape across the floor. The kitchen door opens a crack.
 

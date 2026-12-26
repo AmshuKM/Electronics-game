@@ -2,7 +2,8 @@
 
 export interface Box { x: number; y: number; w: number; h: number } // x and y are its middle
 
-const overlap = (a: Box, b: Box): number => {
+/** How much of each other two boxes cover. */
+export const overlap = (a: Box, b: Box): number => {
   const wide = (a.w + b.w) / 2 - Math.abs(a.x - b.x), tall = (a.h + b.h) / 2 - Math.abs(a.y - b.y);
   return wide > 0 && tall > 0 ? wide * tall : 0;
 };

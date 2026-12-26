@@ -31,7 +31,7 @@ function liveOf(placed: Placed, fused: boolean): LivePart {
   switch (part.kind) {
     case 'pack': return fused && !part.off ? { ...at, kind: 'pack', volts: part.volts, most: FUSE_AMPS } : joined(false);
     case 'wire': return joined(true);
-    case 'switch': return joined(part.on);
+    case 'switch': return part.on && part.corroded ? { ...at, kind: 'resistance', ohms: part.corroded } : joined(part.on);
     case 'button': return joined(part.down);
     case 'door': return joined(!part.open);
     case 'bulb': return { ...at, kind: 'resistance', ohms: part.ohms, most: (BLOWS_AT * part.volts) / part.ohms };

@@ -2,6 +2,7 @@
 // The new mat in a pretend browser: one and two taps, holding, sliders, the strip, and coming and going.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import page from '../../index.html?raw';
+import type { Game } from '../game/game';
 import { openStore } from '../save/store';
 import type { Save } from '../save/record';
 import type { HouseStage } from '../scene/stage';
@@ -11,12 +12,12 @@ import { isRail, post, rowCol, type Placed } from '../mat/board';
 import { createApp, type App } from './app';
 import type { Spot } from '../scene/matView';
 
-let stored: string | null, clock: number, app: App, at: string, entered: string[], picked: Spot | null;
+let stored: string | null, clock: number, app: App, at: string, entered: string[], picked: Spot | null, near: string | null;
 let spread: [number, number] = [50, 44];
 const place = (spot: Spot) => { if (!('post' in spot)) return { x: 100, y: 100 }; const [r, c] = rowCol(spot.post); return { x: 90 + spread[0] * (Number.isNaN(c) ? 2.5 : c), y: 100 + spread[1] * r }; };
 const middleOf = ({ part, a, b }: Placed) => { if (part.kind === 'transistor') return place({ post: a }); const [p, q] = [place({ post: a }), place({ post: b })]; return isRail(a) ? { x: q.x, y: (p.y + q.y) / 2 } : isRail(b) ? { x: p.x, y: (p.y + q.y) / 2 } : { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
 const stage = {
-  mat: { show() {}, live() {}, zoom() {}, box: () => ({ x: 0, y: 0, width: 300, height: 300 }), where: place, pick: () => picked },
+  mat: { show() {}, live() {}, zoom() {}, box: () => ({ x: 0, y: 0, width: 300, height: 300 }), where: place, pick: () => picked, wireAt: () => near },
   room: { show() {}, where: () => ({ x: 0, y: 0 }), pick: () => null }, moving: false, go(to: string) { at = to; }, frame() {}, onFrame() {}, enter(room: { id: string }) { entered.push(room.id); },
 } as unknown as HouseStage;
 const storage = { getItem: () => stored, setItem(_: string, to: string) { stored = to; } } as unknown as Storage, saved = () => openStore(storage).load() as Save;
@@ -31,7 +32,7 @@ const reads = () => $('reads').textContent!;
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false })); HTMLCanvasElement.prototype.getContext = (() => new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: () => true })) as never;
-  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); stored = null; clock = 0; at = ''; entered = []; picked = null;
+  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); stored = null; clock = 0; at = ''; entered = []; picked = near = null;
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { const e = this as HTMLElement, shows = e.classList.contains('part') ? [...e.children].filter(c => c.classList.contains('pill') && !(c as HTMLElement).hidden) : [e]; return shows.reduce((sum, c) => sum + 14 + 7 * c.textContent!.length, 0); } }); // about as wide as what shows on it Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { return 24; } });
   app = createApp(stage, { on: true, play() {} }, openStore(storage), () => ++clock, tryOutRoom, async () => living); run(0.2);
 });
@@ -47,7 +48,7 @@ test('a chip goes down with one tap, and a tap that cannot work says why', () =>
   tile('comparator'); hit(/^Post, row 3, column 1/); expect(said()).toMatch(/already/);
 });
 test('a transistor takes two taps: its middle leg, then the side that faces the load', () => {
-  hit('Empty mat'); tile('transistor'); expect($('held').textContent).toMatch(/middle leg/); hit(/^Post, row 2, column 5/); expect($('held').textContent).toMatch(/faces the lamp or motor/); hit(/^Post, row 1, column 5/);
+  hit('Empty mat'); tile('transistor'); expect($('held').textContent).toMatch(/middle leg/); hit(/^Post, row 2, column 5/); expect($('held').textContent).toMatch(/faces the part it works/); hit(/^Post, row 1, column 5/);
   expect(nameOf(find(/^Transistor/)!)).toMatch(/middle leg on Post, row 2, column 5.*facing Post, row 1, column 5.*Post, row 3, column 5/);
   hit(/^Transistor/, 'Turn round transistor'); expect(nameOf(find(/^Transistor/)!)).toMatch(/facing Post, row 3, column 5/);
   tile('transistor'); hit(/^Post, row 2, column 1/, /^Post, row 2, column 2/); expect(said()).toMatch(/no room/i);
@@ -118,4 +119,16 @@ test('a mat left half built is there after a reload, with nobody pressing anythi
 test('the way back leads to the living room, which works as it always has', async () => {
   hit('Back to the room'); await vi.waitFor(() => expect(entered.at(-1)).toBe('living')); expect(at).toBe('room'); expect($('title').textContent).toBe("The reading lamp won't turn on"); expect($('strip').hidden).toBe(true); expect(find('Reading lamp')).toBeDefined(); expect(find(/^Plus rail/)).toBeUndefined();
   hit('Open the reading lamp', 'Switch: off'); expect(find('Plus rail')).toBeUndefined(); expect(saved().gadgets.lamp!.step).toBe('measure');
+});
+test('with a wire in hand, no other wire gets between a finger and a post', () => { tile('wire'); expect(document.querySelectorAll('#tags .part.match')).toHaveLength(0); expect($('held').textContent).not.toMatch(/swap/); hit('Put in the tray'); tile('r1000'); expect(document.querySelectorAll('#tags .part.match').length).toBeGreaterThan(0); });
+test('a tap that is off the middle of a post and right on a wire means the wire, but not while a post is being waited for', () => {
+  const tap = (col: number, dx: number) => { const { x, y } = place({ post: post(0, col) }); find(new RegExp(`^Post, row 1, column ${col + 1}`))!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x + dx, clientY: y })); }, tools = () => [...document.querySelectorAll('.part.wire .tools')].filter(t => !(t as HTMLElement).hidden).length;
+  near = 'wire-1'; tap(3, 4); expect(tools()).toBe(0); expect(find(/^Post, row 1, column 4.*red lead/)).toBeDefined(); tap(4, 17); expect(tools()).toBe(0); expect(find(/^Post, row 1, column 5.*black lead/)).toBeDefined();
+  tap(3, 17); expect(tools()).toBe(1); expect(find('Lift off wire')).toBeDefined(); near = null; tap(3, 17); expect(tools()).toBe(0);
+  near = 'wire-1'; tile('wire'); tap(3, 17); expect($('held').textContent).toMatch(/second post/); hit('Put in the tray', /^Post, row 1, column 4/); expect(tools()).toBe(0);
+});
+test('the dotted line is where things are now, and not where they were when something last happened', () => {
+  stored = null; document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); const seen: (number | null)[] = []; const usual = tryOutRoom.things[0]!.gadget, store: Placed = { part: { id: 'store', name: '1000 \u00b5F capacitor', kind: 'capacitor', farads: 1e-3 }, a: '+', b: '-' }, gadget = { ...usual, start: [...usual.start, store], dotted: (g: Game) => { seen.push(g.reading ? g.reading.volts('+', '-') : null); return []; } };
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 200 }); app = createApp(stage, { on: true, play() {} }, openStore(storage), () => ++clock, { ...tryOutRoom, things: [{ ...tryOutRoom.things[0]!, gadget }] }, async () => living); run(0.2);
+  hit(/^Battery: on/); run(0.1); hit('Speed', 'Speed', 'Speed'); expect(nameOf(find('Speed')!)).toMatch(/slower/); hit(/^Battery: off/); run(0.1); expect(seen.at(-1)).toBeLessThan(4); run(9); expect(seen.at(-1)).toBeGreaterThan(5.9); // a capacitor across the battery holds it down at first
 });

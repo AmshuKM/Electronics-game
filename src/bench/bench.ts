@@ -153,12 +153,12 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
       if (trying?.name !== name) { const mat = imagine(atRest(game.board)); trying = { key, name, mat, slices: trial(mat) }; }
       for (;;) {
         const { done, value } = trying.slices.next();
-        if (done || trying.mat.flapping) { answers[name] = trying.mat.flapping ? FLAPS : value; trying = null; break; } // working out every flip could take minutes, and the answer would be no
+        if (done || trying.mat.flapping || trying.mat.failed) { answers[name] = trying.mat.flapping ? FLAPS : trying.mat.failed ? undefined : value; trying = null; break; } // working out every flip could take minutes, and the answer would be no
         if (enough?.()) break;
       }
       if (trying || enough?.()) break;
     }
-    const found: Found = Object.fromEntries(wanted.flatMap(([name]) => (name in answers ? [[name, answers[name]]] : [])));
+    const found: Found = Object.fromEntries(wanted.flatMap(([name]) => (answers[name] === undefined ? [] : [[name, answers[name]]])));
     if (Object.keys(found).length !== Object.keys(game.found).length || Object.keys(found).some(name => !Object.is(found[name], game.found[name]))) tell({ type: 'found', found });
   }
 

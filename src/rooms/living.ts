@@ -6,7 +6,7 @@ import type { Room } from './rooms';
 
 export const living: Room = {
   ...LIVING,
-  view: calm => createRoomView(calm) as RoomScene<string>,
+  view: calm => createRoomView(calm) as Generator<void, RoomScene<string>>,
   mat: calm => createMatView(calm),
-  warmth: isOn => Math.min(1, +isOn('lamp') + +isOn('lights') * 0.3),
+  warmth: (isOn, dim) => Math.min(1, +isOn('lamp') * (dim ? 0.3 : 1) + +isOn('lights') * 0.3),
 };

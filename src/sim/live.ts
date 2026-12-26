@@ -469,8 +469,10 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
     forget();
     if (!failed && parts.length === old.parts.length && parts.every((p, i) => onlyOhms(p, old.parts[i]!))) { // a sensor or a dial has moved, and nothing else has. This happens a lot, so it's quick
       const now = parts.map((p, i) => (p.kind === 'resistance' ? p : old.parts[i]!)); // the rest stay the very same objects, since that's how they're looked up
+      const jumped = made.chips.length > 0 && now.some((p, i) => { const o = old.parts[i]!; return p.kind === 'resistance' && o.kind === 'resistance' && Math.max(p.ohms / o.ohms, o.ohms / p.ohms) > 1.2; });
       made = { ...old, parts: now, byId: new Map(now.map(p => [p.id, p])) }; // readings already taken keep the old one
       fix(); instant();
+      if (jumped) step = Math.min(step, 0.01); // a chip only finds out at the end of a step, and after a long calm the next one could be seconds long
       return;
     }
     const alike = old.parts.length === parts.length && parts.every((p, i) => sameJoins(p, old.parts[i]!)); // the same joins, with other values

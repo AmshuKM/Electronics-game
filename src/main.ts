@@ -20,8 +20,8 @@ function storage(): Storage | null {
   try { return localStorage; } catch { return null; }
 }
 
-function open(stage: HouseStage, room: Room) {
-  const app = createApp(stage, createSound(), openStore(storage()), Date.now, room);
+function open(stage: HouseStage, room: Room, missing?: string) {
+  const app = createApp(stage, createSound(), openStore(storage()), Date.now, room, roomCalled, missing);
 
   canvas.addEventListener('click', e => app.click(e.clientX, e.clientY));
   canvas.addEventListener('pointermove', e => { canvas.style.cursor = app.over(e.clientX, e.clientY) ? 'pointer' : ''; });
@@ -51,11 +51,13 @@ function open(stage: HouseStage, room: Room) {
 async function begin() {
   let trouble = BROKEN;
   try {
-    const saved = openStore(storage()).load(), room = await (ADDRESSES[location.hash]?.() ?? roomCalled(saved === 'newer' ? 'living' : saved.room));
+    const saved = openStore(storage()).load(), last = saved === 'newer' ? 'living' : saved.room;
+    let missing: string | undefined;
+    const room = await (ADDRESSES[location.hash]?.() ?? roomCalled(last).catch(error => { console.error(error); missing = last; return roomCalled('living'); })); // the living room is always here
     trouble = NO_3D;
     const stage = createStage(canvas, matchMedia('(prefers-reduced-motion: reduce)').matches, room);
     trouble = BROKEN;
-    open(stage, room);
+    open(stage, room, missing);
     addEventListener('hashchange', () => { if (location.hash in ADDRESSES) location.reload(); });
   } catch (error) {
     console.error(error);

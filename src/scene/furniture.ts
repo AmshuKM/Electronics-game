@@ -1,13 +1,13 @@
 // Everything in the living room, built once. What changes later comes back by name; the rest just stands there.
 import {
   BoxGeometry, CircleGeometry, ConeGeometry, DoubleSide, ExtrudeGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Object3D, Path, PlaneGeometry, Shape, SpotLight, TorusGeometry, Vector3, type Sprite,
+  Object3D, Path, PlaneGeometry, Shape, SpotLight, TorusGeometry, Vector3, type CanvasTexture, type Material, type Sprite,
 } from 'three';
 import { glowSprite } from './models';
 import { add, ball, brass, canvasTexture, darkWire, paint, random, rod, softBox, steel, strokes, through, tube, turned } from './paint';
 
 export const WINDOW = { x: -1.75, y: 2.95, width: 2.3, height: 2.4 };
-const WALL = 4.9, BACK = -3, SIDE = -4;
+export const WALL = 4.9, BACK = -3, SIDE = -4;
 const TABLE = new Vector3(1.65, 1.52, -1.5), RUG = new Vector3(0, 0, 1.15), TRACK = { x: 2.35, z: 1.62 };
 
 const wood = () => paint('#93592e', { angle: 0, wobble: 0.1 }), dark = () => paint('#7a4a27', { angle: 0, wobble: 0.2 }), white = () => paint('#f4ead6', { contrast: 0.03 });
@@ -19,14 +19,14 @@ export interface Cat { body: Group; head: Group; tail: Group; open: Group; shut:
 export interface Torch { at: Vector3; from: Vector3; towards: Vector3; glass: MeshStandardMaterial }
 /** The open book on the armchair, and the light that gets clipped to it once it has been made. shine lights both, from 0 to 1. */
 export interface Book { at: Vector3; clip: Group; shine(power: number): void }
-/** The hallway door. open turns it, from 0 for shut to 1 for ajar. */
+/** A door to another room. open turns it, from 0 for shut to 1 for ajar, and on to 4 for wide open. */
 export interface Door { open(by: number): void }
 /** place puts the engine this far round the track, from 0 to 1, with its truck behind it. */
 export interface Train { place(lap: number): void; engine: Group; lamp: FairyLight }
 export interface Room { group: Group; shade: MeshStandardMaterial; lampBulb: Vector3; torch: Torch; strand: FairyLight[]; cat: Cat; train: Train; book: Book; door: Door; anchors: Record<'lamp' | 'lights' | 'torch' | 'train' | 'book', Vector3> }
 
 /** Puts a group somewhere, turned to face a way. */
-function set(parent: Object3D, x: number, y: number, z: number, turn = 0): Group {
+export function set(parent: Object3D, x: number, y: number, z: number, turn = 0): Group {
   const g = new Group();
   g.position.set(x, y, z);
   g.rotation.y = turn;
@@ -34,36 +34,61 @@ function set(parent: Object3D, x: number, y: number, z: number, turn = 0): Group
   return g;
 }
 
-export function buildRoom(): Room {
+/** Builds it a piece at a time, so that a phone can go on drawing meanwhile. */
+export function* buildRoom(): Generator<void, Room> {
   const group = new Group();
-  shell(group);
-  outside(group);
-  curtains(group);
-  rug(group);
-  const shade = lamp(group), torch = cabinet(group), cat = sleepingCat(group), train = railway(group), hall = door(group), book = armchair(group);
-  shelf(group);
-  pictures(group);
-  plant(group);
+  yield* shell(group, { floor: planks, paper: loops, hole: WINDOW });
+  outside(group); yield;
+  curtains(group); yield;
+  rug(group); yield;
+  const shade = lamp(group); yield;
+  const torch = cabinet(group); yield;
+  const cat = sleepingCat(group); yield;
+  const train = railway(group); yield;
+  const hall = door(group, { x: 3.14, paint: teal(), panels: paint('#195a58', { contrast: 0.05 }), glow: ['#8a4a22', '#ffd88f', '#b5692f'] }); yield;
+  const book = armchair(group); yield;
+  shelf(group); yield;
+  pictures(group); yield;
+  plant(group); yield;
   return {
     group, shade, torch, cat, train, book, door: hall, strand: fairyLights(group), lampBulb: TABLE.clone().add(new Vector3(0.08, 1.15, 0)),
     anchors: { lamp: TABLE.clone().add(new Vector3(0.08, 1.95, 0)), lights: new Vector3(WINDOW.x, WINDOW.y - 1.05, BACK + 0.4), torch: torch.at, train: train.engine.position.clone().setY(0.4), book: book.at },
   };
 }
 
-function shell(room: Group) {
+const planks = () => canvasTexture(1024, 1024, g => {
+  strokes(g, '#b9793f', { count: 900, angle: 0, wobble: 0.06, contrast: 0.07, length: 150 });
+  for (let i = 0; i < 9; i++) {
+    const y = (i * 1024) / 9;
+    g.fillStyle = `rgba(${random() > 0.5 ? '255,220,160' : '70,30,10'},${0.05 + random() * 0.12})`;
+    g.fillRect(0, y, 1024, 1024 / 9);
+    g.fillStyle = 'rgba(60,28,10,.6)';
+    g.fillRect(0, y, 1024, 4);
+    for (let j = 0; j < 2; j++) g.fillRect((random() * 0.5 + j * 0.5) * 1024, y, 4, 1024 / 9);
+  }
+});
+/** Wallpaper: little loops with a dot at each end, and a scatter of sparks. */
+const loops = () => new MeshStandardMaterial({ roughness: 0.92, map: canvasTexture(512, 512, g => {
+  strokes(g, '#dd8b70', { count: 700, angle: 1.4, wobble: 0.5, contrast: 0.035 });
+  g.lineWidth = 5;
+  g.strokeStyle = 'rgba(255,232,205,.5)';
+  g.fillStyle = 'rgba(150,52,40,.55)';
+  const dot = (x: number, y: number, r: number) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  for (const at of [128, 384]) { g.beginPath(); g.ellipse(at, at, 42, 60, 0, 0, 7); g.stroke(); dot(at, at - 60, 13); dot(at, at + 60, 9); }
+  for (const [x, y] of [[384, 128], [128, 384]] as const) {
+    g.beginPath();
+    for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4, dx = Math.cos(a) * 24, dy = Math.sin(a) * 24; g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); }
+    g.stroke();
+  }
+}, 0.62) });
+
+/** What a room's floor and walls are covered with, and the window in its back wall. */
+export interface Shell { floor(): CanvasTexture; paper(): MeshStandardMaterial; hole: typeof WINDOW }
+/** Two walls and a floor, with a skirting board and a rail. */
+export function* shell(room: Group, { floor, paper: papered, hole: pane }: Shell): Generator<void, void> {
   add(room, softBox(8.4, 0.5, 6.4, 0.1), paint('#8a5a35', { angle: 0, wobble: 0.1 }), 0, -0.27, 0);
-  const planks = canvasTexture(1024, 1024, g => {
-    strokes(g, '#b9793f', { count: 900, angle: 0, wobble: 0.06, contrast: 0.07, length: 150 });
-    for (let i = 0; i < 9; i++) {
-      const y = (i * 1024) / 9;
-      g.fillStyle = `rgba(${random() > 0.5 ? '255,220,160' : '70,30,10'},${0.05 + random() * 0.12})`;
-      g.fillRect(0, y, 1024, 1024 / 9);
-      g.fillStyle = 'rgba(60,28,10,.6)';
-      g.fillRect(0, y, 1024, 4);
-      for (let j = 0; j < 2; j++) g.fillRect((random() * 0.5 + j * 0.5) * 1024, y, 4, 1024 / 9);
-    }
-  });
-  add(room, new PlaneGeometry(8, 6), new MeshStandardMaterial({ map: planks, roughness: 0.7 }), 0, 0.001, 0).rotation.x = -Math.PI / 2;
+  const covered = floor(); yield;
+  add(room, new PlaneGeometry(8, 6), new MeshStandardMaterial({ map: covered, roughness: 0.7 }), 0, 0.001, 0).rotation.x = -Math.PI / 2;
   const shadow = new Mesh(new PlaneGeometry(13, 11), new MeshBasicMaterial({
     transparent: true, depthWrite: false, map: canvasTexture(128, 128, g => {
       const r = g.createRadialGradient(64, 64, 22, 64, 64, 64);
@@ -77,20 +102,8 @@ function shell(room: Group) {
   shadow.position.set(0, -0.75, 0.3);
   room.add(shadow);
 
-  // wallpaper: little loops with a dot at each end, and a scatter of sparks
-  const paper = new MeshStandardMaterial({ roughness: 0.92, map: canvasTexture(512, 512, g => {
-    strokes(g, '#dd8b70', { count: 700, angle: 1.4, wobble: 0.5, contrast: 0.035 });
-    g.lineWidth = 5;
-    g.strokeStyle = 'rgba(255,232,205,.5)';
-    g.fillStyle = 'rgba(150,52,40,.55)';
-    const dot = (x: number, y: number, r: number) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-    for (const at of [128, 384]) { g.beginPath(); g.ellipse(at, at, 42, 60, 0, 0, 7); g.stroke(); dot(at, at - 60, 13); dot(at, at + 60, 9); }
-    for (const [x, y] of [[384, 128], [128, 384]] as const) {
-      g.beginPath();
-      for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4, dx = Math.cos(a) * 24, dy = Math.sin(a) * 24; g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); }
-      g.stroke();
-    }
-  }, 0.62) });
+  yield;
+  const paper = papered(); yield;
   const plaster = paint('#f0dcc0');
   const wall = (width: number, hole?: typeof WINDOW) => {
     const s = new Shape();
@@ -102,7 +115,7 @@ function shell(room: Group) {
     }
     return new ExtrudeGeometry(s, { depth: 0.22, bevelEnabled: false });
   };
-  add(room, wall(8.2, WINDOW), [paper, plaster], 0, 0, BACK - 0.2);
+  add(room, wall(8.2, pane), [paper, plaster], 0, 0, BACK - 0.2);
   add(room, wall(6.2), [paper, plaster], SIDE - 0.2, 0, 0).rotation.y = Math.PI / 2;
   // skirting and rail, along the back wall as far as the door, then along the side
   for (const [height, deep, y] of [[0.38, 0.1, 0.2], [0.09, 0.12, 1.32]] as const) {
@@ -167,20 +180,20 @@ function fairyLights(room: Group): FairyLight[] {
   });
 }
 
-/** It hangs from its left edge, with the lit hallway behind it. */
-function door(room: Group): Door {
-  const g = set(room, 3.14, 0, BACK + 0.04), leaf = set(g, -0.62, 0, 0), paintwork = teal();
-  const hall = add(g, new PlaneGeometry(1.24, 3.3), new MeshBasicMaterial({ toneMapped: false, map: canvasTexture(64, 128, c => {
+/** A door in the back wall. It hangs from its left edge, with light from the next room behind it: at the top, the middle and the bottom. */
+export function door(room: Group, { x: across, paint: paintwork, panels, glow: lit }: { x: number; paint: Material; panels: Material; glow: [string, string, string] }): Door {
+  const g = set(room, across, 0, BACK + 0.04), leaf = set(g, -0.62, 0, 0);
+  const beyond = add(g, new PlaneGeometry(1.24, 3.3), new MeshBasicMaterial({ toneMapped: false, map: canvasTexture(64, 128, c => {
     const glow = c.createLinearGradient(0, 0, 0, 128);
-    glow.addColorStop(0, '#8a4a22');
-    glow.addColorStop(0.45, '#ffd88f');
-    glow.addColorStop(1, '#b5692f');
+    glow.addColorStop(0, lit[0]);
+    glow.addColorStop(0.45, lit[1]);
+    glow.addColorStop(1, lit[2]);
     c.fillStyle = glow;
     c.fillRect(0, 0, 64, 128);
   }) }), 0, 1.65, -0.012);
-  hall.castShadow = hall.receiveShadow = false;
+  beyond.castShadow = beyond.receiveShadow = false;
   add(leaf, softBox(1.24, 3.3, 0.1, 0.03), paintwork, 0.62, 1.65, 0);
-  for (const [x, y, w, h] of [[-0.28, 2.5, 0.4, 1.1], [0.28, 2.5, 0.4, 1.1], [-0.28, 0.95, 0.4, 1.1], [0.28, 0.95, 0.4, 1.1]] as const) add(leaf, softBox(w, h, 0.05, 0.02), paint('#195a58', { contrast: 0.05 }), 0.62 + x, y, 0.05);
+  for (const [x, y, w, h] of [[-0.28, 2.5, 0.4, 1.1], [0.28, 2.5, 0.4, 1.1], [-0.28, 0.95, 0.4, 1.1], [0.28, 0.95, 0.4, 1.1]] as const) add(leaf, softBox(w, h, 0.05, 0.02), panels, 0.62 + x, y, 0.05);
   add(leaf, ball(0.07), brass, 1.1, 1.62, 0.13);
   for (const x of [-0.7, 0.7]) add(g, softBox(0.17, 3.46, 0.16, 0.03), white(), x, 1.73, 0);
   add(g, softBox(1.62, 0.19, 0.2, 0.03), white(), 0, 3.46, 0);
@@ -340,7 +353,7 @@ function plant(room: Group) {
   }
 }
 
-function sleepingCat(room: Group): Cat {
+export function sleepingCat(room: Group): Cat {
   const body = set(room, RUG.x - 0.35, 0.06, RUG.z + 0.2, 0.5), fur = paint('#dc8a3c', { contrast: 0.07 }), stripe = paint('#a8561f'), pale = paint('#f6dfb8');
   add(body, ball(0.5), fur, 0, 0.25, 0).scale.set(1.12, 0.6, 0.86);
   for (const x of [-0.24, -0.06, 0.12]) { // stripes over the back

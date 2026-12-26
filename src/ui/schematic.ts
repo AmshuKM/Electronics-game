@@ -59,7 +59,7 @@ function symbol(p: Placed, board: Board, more?: Symbols): string {
   const text = (words: string, along: number, off: number) => { const [x, y] = to(along, off); return words && `<text x="${round(x)}" y="${round(y + 8)}">${words}</text>`; };
   const upright = Math.abs(uy) > Math.abs(ux), beside = (off: number) => (upright ? -off : off) * (ux < 0 || uy < 0 ? -1 : 1); // the same side whichever way round it is
   /** Ohms written beside a box. Next to an upright one, a long number starts further out, clear of it. */
-  const ohms = (n: number, clear: number) => { const words = `${showOhms(n)} \u03a9`; return text(words, 0, beside(upright ? Math.max(54, clear + words.length * 7) : 32)); };
+  const ohms = (n: number, clear: number) => { const words = `${showOhms(n)} \u03a9`; if (more && upright && words.length > 6) { const [x, y] = to(0, beside(14 + words.length * 4.2)); return `<text class="small" x="${round(x)}" y="${round(y + 5)}">${words}</text>`; } return text(words, 0, beside(upright ? Math.max(54, clear + words.length * 7) : 32)); };
   const box = () => legs(22) + path(`${line(to(-22, -9), to(22, -9), to(22, 9), to(-22, 9))}Z`, 'box');
   const ring = (letter: string) => { const [x, y] = to(0); return `${legs(19)}<circle cx="${round(x)}" cy="${round(y)}" r="19"/>${text(letter, 0, 0)}`; };
 

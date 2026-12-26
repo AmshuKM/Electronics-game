@@ -3,6 +3,7 @@ import { createBench } from '../bench/bench';
 import { imagine } from '../bench/trial';
 import { handMixer, stairLight } from '../mat/circuits';
 import { createHum } from '../ui/hum';
+import { remind } from '../ui/remind';
 import { createStrip } from '../ui/strip';
 import { symbols } from '../ui/symbols';
 import type { Kit } from './rooms';
@@ -24,4 +25,4 @@ function timing(): () => string | null {
   };
 }
 
-export const kit: Kit = { bench: createBench, symbols, strip: createStrip, hum: createHum, timing };
+export const kit: Kit = { bench: createBench, symbols, strip: createStrip, remind, hum: createHum, timing };

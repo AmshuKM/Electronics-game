@@ -29,10 +29,14 @@ export interface Choice {
   lays?: Placed[]; // clears the mat, and lays these out
   times?: true; // times how fast this device works the mat out; the app handles it
   leave?: true; // back to the room; the app handles it
+  remind?: true; // shows circuits to look back at; the app handles it
+  evening?: true; // plays an evening in the room; the app handles that too
   guide?: true; // opens the page for building it; the app handles that too
 }
 export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
 export interface Spare { id: string; label: string; make(): Part }
+/** How a design measures up to one thing its note asks for. fill runs from 0 to 1, with what's needed in the middle. says is what's on the bar, and full is the whole sentence. */
+export interface Bar { id: string; name: string; short: string; is: 'pass' | 'fail' | 'waiting'; fill: number; says: string; full: string; flat?: true; quiet?: true } // flat: there's nothing to fill. quiet: it's only waiting for an answer, so it isn't read out
 
 /** A gadget is a description: its parts, its fault, its spares and its story. */
 export interface Gadget {
@@ -52,7 +56,7 @@ export interface Gadget {
   fixed(board: Board): boolean;
   lit(board: Board): boolean;
   warmth(g: Game): number;
-  /** Things worth remembering about what the learner has just seen. "found" means they've located the fault. */
+  /** Things worth remembering about what the learner has just seen. "found" means they've located the fault. One that begins with ! is forgotten again. */
   notice(g: Game): string[];
   remark(g: Game, action: Action): string | null;
   /** Its mat has two rails and a clock, and is worked out by the bench. The rest of these are only for that kind. */
@@ -66,6 +70,10 @@ export interface Gadget {
   dotted?(g: Game): { volts: number; says: string }[];
   /** What the card needs to find out on an imagined copy, by name. One called "mended" says whether it is. Eight at most. */
   trials?(g: Game): Record<string, Trial>;
+  /** How a design brief measures up, if it isn't the book light. */
+  bars?(g: Game): Bar[];
+  /** Circuits worth another look, by name. */
+  reminders?: { name: string; says: string; placed: Placed[] }[];
   /** What the meter says of a part that's off the mat. */
   test?(part: Part): string;
 }
@@ -152,11 +160,13 @@ const TRYING: Step = {
   choices: [{ label: 'Back to the room', leave: true }],
   done: () => false,
 };
+/** Whether the trial called "mended" says yes. Its answer can be a plain yes, or everything it saw, with whether it works among that. */
+const works = ({ mended }: Found): boolean => mended === true || (typeof mended === 'object' && !!mended && (mended as { works?: unknown }).works === true);
 /** Whether it's mended as it is now. On a mat with rails only a trial can say, so it isn't until the answer is in. */
-export const isFixed = (g: Game): boolean => (g.gadget.rails ? g.found.mended === true : g.gadget.fixed(g.board));
-export const isLit = (g: Game): boolean => (g.gadget.rails ? g.found.mended === true : g.gadget.lit(g.board));
+export const isFixed = (g: Game): boolean => (g.gadget.rails ? works(g.found) : g.gadget.fixed(g.board));
+export const isLit = (g: Game): boolean => (g.gadget.rails ? works(g.found) : g.gadget.lit(g.board));
 /** Whether a trial has said that it isn't mended. While nobody knows, a card mustn't say either. */
-const isBroken = (g: Game): boolean => (g.gadget.rails ? g.found.mended === false || g.found.mended === FLAPS : !g.gadget.fixed(g.board));
+const isBroken = (g: Game): boolean => (g.gadget.rails ? 'mended' in g.found && !works(g.found) : !g.gadget.fixed(g.board));
 export const stepOf = (g: Game): Step =>
   (g.stepId === 'works' || g.stepId === 'end') && isBroken(g) ? CHANGED : (g.stepId === 'works' || g.stepId === 'end') && g.gadget.rails && !isFixed(g) ? TRYING : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early ?? g.gadget.steps[0]!;
 
@@ -168,7 +178,7 @@ export function play(game: Game, action: Action): Game {
 function act(game: Game, action: Action): Game {
   const choice = action.type === 'choose' ? stepOf(game).choices?.[action.index] : undefined;
   if (action.type === 'again' || choice?.again) return game.gadget.early ? start(game.gadget, game.settle) : cleared(game);
-  if (choice?.leave || choice?.guide || choice?.times) return game;
+  if (choice?.leave || choice?.guide || choice?.times || choice?.remind || choice?.evening) return game;
 
   const g: Game = { ...game, say: '', event: null, happened: QUIET };
   switch (action.type) {
@@ -218,7 +228,7 @@ function act(game: Game, action: Action): Game {
     case 'choose':
       if (!choice) return game;
       if (choice.adds) return finish(addAll(g, choice.adds), action);
-      if (choice.lays) return finish({ ...change(g, { placed: choice.lays, fuse: 'ok' }, 'place', []), wiped: true }, action);
+      if (choice.lays) { const laid: Game = { ...change(g, { placed: choice.lays, fuse: 'ok' }, 'place', []), wiped: true }; return finish(choice.did ? did(laid, choice.did) : laid, action); }
       return finish(choice.did ? did(g, choice.did) : { ...g, say: choice.reply ?? '', event: 'wrong' }, action);
     case 'stuck': {
       const hint = g.hint === 0 ? 1 : 2;
@@ -227,7 +237,7 @@ function act(game: Game, action: Action): Game {
   }
 }
 
-const did = (g: Game, what: string): Game => ({ ...g, did: new Set(g.did).add(what) });
+const did = (g: Game, what: string): Game => ({ ...g, did: new Set(g.did).add(what) }), undid = (g: Game, what: string): Game => (g.did.has(what) ? { ...g, did: new Set([...g.did].filter(w => w !== what)) } : g);
 
 /** On a design brief, a second pack has to take the first one's place. On a mat with rails there's only the one box. */
 export const tooMany = (g: Game, part: Part): boolean => (!g.gadget.early || !!g.gadget.rails) && part.kind === 'pack' && g.board.placed.some(p => p.part.kind === 'pack');
@@ -287,7 +297,7 @@ function testPart(g: Game, part: Part): Game {
   const said = g.gadget.test?.(part);
   if (said) return did({ ...free, tested: { id: part.id, text: said }, event: 'probe' }, `tested:${part.id}`);
   const open = part.fault === 'open' || (part.kind === 'switch' && !part.on);
-  const text = open ? 'no path' : part.kind === 'led' ? 'one way' : part.kind === 'gauge' ? '1 million ohms' : `${showOhms('ohms' in part && !part.fault ? part.ohms : 0)} ohms`;
+  const text = open ? 'no path' : part.kind === 'led' ? 'one way' : part.kind === 'gauge' ? '1 million ohms' : `${showOhms(part.fault ? 0 : 'ohms' in part ? part.ohms : part.kind === 'switch' ? part.corroded ?? 0 : 0)} ohms`;
   return did({ ...free, tested: { id: part.id, text }, event: 'probe' }, `tested:${part.id}`);
 }
 
@@ -330,7 +340,7 @@ export function meterShows(g: Game): { text: string; unit: 'V' | 'mA' | 'ohm' | 
 
 /** Moves the story on, then decides what to say. */
 function finish(g: Game, action: Action): Game {
-  const next = advance(g.gadget.notice(g).reduce((now, fact) => did(now, fact), g));
+  const next = advance(g.gadget.notice(g).reduce((now, fact) => (fact[0] === '!' ? undid(now, fact.slice(1)) : did(now, fact)), g));
   const say = !next.reading ? UNSOLVED : next.say || next.gadget.remark(next, action) || '';
   return { ...next, say, hint: next.stepId === g.stepId ? next.hint : 0 };
 }

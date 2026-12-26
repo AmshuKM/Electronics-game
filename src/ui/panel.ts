@@ -7,12 +7,12 @@ import { meterShows, read, readouts, showOhms, stepOf, tooMany, type Action, typ
 import { cellsIn, isSmallPack, mostOf, SENSES, TRIMMER_STEP, type Part, type Placed } from '../mat/board';
 import type { Rect } from '../scene/camera';
 import { MOST, type Zoom } from '../scene/zoom';
-import type { Hands } from './hands';
+import { swaps, type Hands } from './hands';
 import { schematic, type Symbols } from './schematic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-export function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
+export function button(label: string, className: string, onClick: (e: MouseEvent) => void): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = className;
@@ -33,7 +33,7 @@ function rich(text: string): Node[] {
 
 interface Does {
   send(a: Action): void; hold(p: Part | null): void; test(): void; leave(): void;
-  open(thing: string): void; toggle(thing: string): void; startOver(): void; setSound(on: boolean): void; flip(): void; step(times: number): void; whole(): void;
+  act(does: RoomCard['buttons'][number]['does'], thing: string): void; startOver(): void; setSound(on: boolean): void; flip(): void; step(times: number): void; whole(): void;
 }
 
 /** A slider for something that turns or senses: how far it goes, where it is, what it's called, what that is in words, and what moving it does. */
@@ -50,7 +50,7 @@ function sliderFor(part: Part): { most: number; step: number; at: number; name: 
   return { most: 100, step: 1, at: Math.round((100 * Math.log(level / least)) / Math.log(times)), name: 'Light', does: 'Light the sensor, or shade it', says: `${LIGHT.find(([lux]) => level < lux)![1]}.`, to: (at, held) => to(at === 100 ? most : least * times ** (at / 100), held) };
 }
 
-export function createPanel({ send, hold, test, leave, open, toggle, startOver, setSound, flip, step, whole }: Does) {
+export function createPanel({ send, hold, test, leave, act, startOver, setSound, flip, step, whole }: Does) {
   const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), fixes = $('fixes');
   const tray = $('tray'), holding = $('holding'), held = $('held');
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
@@ -183,7 +183,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       showPlace('room');
       showBack(null, false);
       showTurning(null, null);
-      showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => (b.does === 'open' ? open : toggle)(b.thing), b.does === 'open']));
+      showCard('room', { heading, words, note }, buttons.map(b => [b.label, () => act(b.does, b.thing), ['open', 'go', 'play', 'mat'].includes(b.does)]));
       fixes.replaceChildren();
       fixes.dataset.for = '';
       tell(say);
@@ -215,7 +215,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       const from = inHand && tileOf(inHand);
       for (const b of tray.children) if ((b as HTMLElement).dataset.id !== 'meter') b.setAttribute('aria-pressed', String(b === from));
       holding.hidden = !h.holding;
-      if (h.holding) held.textContent = `${h.holding.name}: ${h.first ? (h.holding.kind === 'transistor' ? 'now tap the post beside it that faces the lamp or motor' : 'now tap the second post') : placing(g, h.holding)}`;
+      if (h.holding) held.textContent = `${h.holding.name}: ${h.first ? (h.holding.kind === 'transistor' ? 'now tap the post beside it that faces the part it works' : 'now tap the second post') : placing(g, h.holding)}`;
 
       if (putDown) tileOf(putDown)?.focus();
       $('test').hidden = g.gadget.meter !== 'two leads';
@@ -263,9 +263,9 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
 function placing(g: Game, part: Part): string {
   const { kind } = part;
   if (tooMany(g, part)) return `tap the ${g.gadget.rails ? 'battery' : 'pack'} on the mat to swap them`;
-  const plus = ['pack', 'led', 'gauge', 'diode'].includes(kind) || (kind === 'capacitor' && part.farads > 1e-6);
-  const posts = kind === 'wire' ? 'tap any two posts' : kind === 'chip' ? 'tap a lit post for leg 1' : kind === 'transistor' ? 'tap a post for its middle leg' : `tap two posts next to each other${g.gadget.rails ? ', or a rail and a post' : ''}${plus ? ', plus side first' : ''}`;
-  return posts + (g.board.placed.some(p => p.part.kind === kind) ? ', or tap a part to swap' : '');
+  const plus = ['pack', 'led', 'gauge', 'diode'].includes(kind) || (kind === 'capacitor' && part.farads > 1e-6), swap = g.board.placed.some(p => swaps(g, part, p.part.kind));
+  if (g.gadget.rails) return `${kind === 'wire' ? 'tap any two posts' : kind === 'chip' ? 'tap a lit post for leg 1' : kind === 'transistor' ? 'tap a post for its middle leg' : plus ? 'tap the post for its plus side, then the other' : 'tap the two posts it goes between'}${swap ? ', or tap one to swap' : ''}`; // short, since on a phone it has to fit in the tray's place
+  return `${kind === 'wire' ? 'tap any two posts' : `tap two posts next to each other${plus ? ', plus side first' : ''}`}${swap ? ', or tap a part to swap' : ''}`;
 }
 
 const ink = 'stroke="#17302f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';

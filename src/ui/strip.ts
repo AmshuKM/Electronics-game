@@ -62,7 +62,7 @@ export function createStrip({ pause, speed }: StripDoes) {
     if (canvas.width !== Math.round(w * dense) || canvas.height !== Math.round(h * dense)) { canvas.width = Math.round(w * dense); canvas.height = Math.round(h * dense); }
     const g = canvas.getContext('2d');
     if (!g || !bench) return;
-    const s = sheet(), { game } = bench, pack = game.board.placed.find(p => p.part.kind === 'pack')?.part, most = pack?.kind === 'pack' ? pack.volts : 6, lines = (game.gadget.dotted?.(game) ?? []).filter(l => l.volts > 0), low = Math.min(0, s.low), high = Math.max(most, s.high), folded = h < 60, foot = folded ? 5 : 17, pad = 6;
+    const s = sheet(), { game } = bench, pack = game.board.placed.find(p => p.part.kind === 'pack')?.part, most = pack?.kind === 'pack' ? pack.volts : 6, lines = (game.gadget.dotted?.({ ...game, reading: bench.speed < 1 ? bench.now : bench.steady }) ?? []).filter(l => l.volts > 0), low = Math.min(0, s.low), high = Math.max(most, s.high), folded = h < 60, foot = folded ? 5 : 17, pad = 6;
     const x = (t: number) => ((t - s.from) / (s.to - s.from)) * w, y = (v: number) => h - foot - ((v - low) / (high - low)) * (h - foot - pad);
     g.setTransform(dense, 0, 0, dense, 0, 0);
     g.clearRect(0, 0, w, h);

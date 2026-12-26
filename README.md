@@ -4,7 +4,7 @@ A small house full of broken gadgets. You learn electronics by opening them up, 
 
 **Play it:** https://amshukm.github.io/Electronics-game/
 
-Two stages are built. Stage 1 is the reading lamp: a circuit you can take apart, rewire and measure, with every reading worked out by a real circuit simulator. Stage 2 is the living room around it: the lamp and the fairy lights can both be mended and come alive in the room, the mat flips over to show the circuit in symbols, and progress is kept in the browser. The torch and the toy train are there to see, but can't be opened yet.
+The reading lamp, the living room and the hallway are built. Stage 1 is the reading lamp: a circuit you can take apart, rewire and measure, with every reading worked out by a real circuit simulator. Stage 2 is the living room around it: the lamp, the fairy lights, the torch and the toy train can all be mended and come alive in the room, the mat flips over to show the circuit in symbols, and progress is kept in the browser. Through the door is the hallway at night: a night light, a doorbell, a stair light and a door alarm to mend, and a porch light to build from a note that says only what it has to do. The kitchen beyond it isn't built yet.
 
 ## Run it
 
@@ -19,7 +19,7 @@ npm run build    # make the finished files in dist/
 
 ## The try-out mat
 
-The next two rooms, a hallway and a kitchen, need a bigger mat with a clock: chips, capacitors, sensors and motors. It's built, and nothing in the game leads to it yet. Put `#try` at the end of the address to play with it, as in `http://localhost:5173/#try`. Its "Speed test" says how fast your device works it out.
+The hallway's mat is bigger and has a clock: chips, capacitors and sensors. Put `#try` at the end of the address for a mat with nothing to mend, as in `http://localhost:5173/#try`. Its "Speed test" says how fast your device works it out.
 
 ## The sleeping lighthouse
 
@@ -39,6 +39,6 @@ A second course lives in [`embedded systems`](embedded%20systems/README.md): a l
 
 - [Course map](docs/course-map.md)
 - [Living room design](docs/superpowers/specs/2026-12-25-living-room-design.md)
-- [Hallway and kitchen design](docs/superpowers/specs/2026-12-26-hallway-and-kitchen-design.md), and the [plan for its first step](docs/superpowers/plans/2026-12-26-rooms-step-1-simulator-and-mat.md)
+- [Hallway and kitchen design](docs/superpowers/specs/2026-12-26-hallway-and-kitchen-design.md), and the [plan for its first step](docs/superpowers/plans/2026-12-26-rooms-step-1-simulator-and-mat.md) and [its second](docs/superpowers/plans/2026-12-26-rooms-step-2-hallway.md)
 - [Stage 1 build plan](docs/superpowers/plans/2026-12-25-stage-1-reading-lamp.md)
 - [Stage 2 build plan](docs/superpowers/plans/2026-12-25-stage-2-living-room.md)

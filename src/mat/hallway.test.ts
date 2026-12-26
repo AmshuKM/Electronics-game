@@ -83,22 +83,22 @@ describe('door alarm', () => {
 });
 
 describe('porch light', () => {
-  const DAYS: [seconds: number, lux: number][] = [[0, 1000], [1200, 300], [3000, 3.4], [4800, 0.05], [40800, 0.05], [42600, 3.4], [48000, 1000], [86400, 1000]], STEP = 15;
+  const DAYS: [seconds: number, lux: number][] = [[0, 1000], [1200, 300], [3000, 3.4], [4800, 0.05], [40800, 0.05], [42600, 3.4], [48000, 1000], [86400, 1000]];
   const lux = (t: number) => { const i = DAYS.findIndex(([at]) => at >= t); if (i < 1) return 1000; const [a, x] = DAYS[i - 1]!, [b, y] = DAYS[i]!; return x * (y / x) ** ((t - a) / (b - a)); };
   /** Two whole days: when it came on, for how long, and how many nights 2000 mAh would last. */
   function evenings(placed: Placed[]) {
-    const m = mat(placed), spells: { lux: number; minutes: number }[] = []; let on: [number, number] | null = null, charge = 0;
-    for (let day = 0; day < 2; day++) for (let t = 0; t < 86400; t += STEP) {
-      m.sense('sensor', lux(t));
+    const m = mat(placed), spells: { lux: number; minutes: number }[] = []; let on: [number, number] | null = null, charge = 0, step = 0;
+    for (let day = 0; day < 2; day++) for (let t = 0; t < 86400; t += step) {
+      step = lux(t) < 400 && lux(t) > 3 ? 4 : 15; m.sense('sensor', lux(t + step / 2)); // a real dusk doesn't go in steps
       let was = m.amps('pack');
-      m.go(STEP, h => { const led = m.amps('led'), now = m.amps('pack'); charge += (h * (now + was)) / 2; was = now; if (!on && led > 0.005) on = [m.seconds, lux(t)]; else if (on && led < 0.005) { spells.push({ lux: on[1], minutes: (m.seconds - on[0]) / 60 }); on = null; } });
+      m.go(step, h => { const led = m.amps('led'), now = m.amps('pack'); charge += (h * (now + was)) / 2; was = now; if (!on && led > 0.005) on = [m.seconds, lux(t)]; else if (on && led < 0.005) { spells.push({ lux: on[1], minutes: (m.seconds - on[0]) / 60 }); on = null; } });
     }
     return { spells, nights: 2000 / ((charge / 3.6) / 2) };
   }
   for (const [name, change, at, minutes, nights] of [
-    ['33,000 ohms with the sensor', { top: { ohms: 33_000 } }, 43, 4.7, 182], ['47,000', {}, 26, 4.6, 206], ['68,000', { top: { ohms: 68_000 } }, 15, 4.6, 227],
-    ['560,000 and 470 \u00b5F', { timing: { ohms: 560_000 }, capacitor: { farads: 470e-6 } }, 27, 4.6, 206], ['2,700,000 and 100 \u00b5F', { timing: { ohms: 2_700_000 }, capacitor: { farads: 100e-6 } }, 27, 4.7, 205],
-    ['a 4.5 V pack and 68 ohms', { pack: { volts: 4.5 }, 'for-led': { ohms: 68 } }, 17, 4.8, 259], ['10,000 fails: too early', { top: { ohms: 10_000 } }, 240, 4.7, 99],
+    ['33,000 ohms with the sensor', { top: { ohms: 33_000 } }, 44, 4.6, 182], ['47,000', {}, 26, 4.6, 206], ['68,000', { top: { ohms: 68_000 } }, 16, 4.6, 227],
+    ['560,000 and 470 \u00b5F', { timing: { ohms: 560_000 }, capacitor: { farads: 470e-6 } }, 27, 4.5, 206], ['2,700,000 and 100 \u00b5F', { timing: { ohms: 2_700_000 }, capacitor: { farads: 100e-6 } }, 27, 4.6, 205],
+    ['a 4.5 V pack and 68 ohms', { pack: { volts: 4.5 }, 'for-led': { ohms: 68 } }, 17, 4.6, 259], ['10,000 fails: too early', { top: { ohms: 10_000 } }, 240, 4.6, 99],
     ['100,000 fails: too late', { top: { ohms: 100_000 } }, 9, 4.6, 245], ['10,000 holding up the first transistor fails', { 'pull-up': { ohms: 10_000 } }, 22, 4.6, 125],
   ] as [string, Record<string, object>, number, number, number][]) test(name, () => {
     const { spells, nights: lasts } = evenings(Object.entries(change).reduce((placed, [id, more]) => but(placed, id, more), porchLight));

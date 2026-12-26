@@ -53,7 +53,7 @@ test('a book light comes back exactly, with how much its pack holds, and still c
 
 test('a record from before the book light keeps everything that was mended, and is written in the new form', () => {
   const gadgets = Object.fromEntries([lamp, lights, torch, train].map((gadget, i) => [gadget.id, { ...pack(run(start(gadget), press), i + 3), fixed: true, on: i % 2 === 0 }]));
-  expect(parse(JSON.stringify({ version: 3, run: 2, sound: false, gadgets }))).toEqual({ version: 5, run: 2, sound: false, room: 'living', gadgets });
+  expect(parse(JSON.stringify({ version: 3, run: 2, sound: false, gadgets }))).toEqual({ version: 6, run: 2, sound: false, room: 'living', gadgets });
 });
 
 test('a pack that holds nothing sensible drops only that gadget, and one that does not say is kept', () => {
@@ -64,7 +64,7 @@ test('a pack that holds nothing sensible drops only that gadget, and one that do
 
 test('a record from before the train keeps its lamp, lights and torch, and is written in the new form', () => {
   const gadgets = { lamp: { ...pack(start(lamp), 3), fixed: true, on: true }, lights: pack(run(start(lights), press), 4), torch: { ...pack(run(start(torch), press), 5), fixed: true } };
-  expect(parse(JSON.stringify({ version: 2, run: 2, sound: false, gadgets }))).toEqual({ version: 5, run: 2, sound: false, room: 'living', gadgets });
+  expect(parse(JSON.stringify({ version: 2, run: 2, sound: false, gadgets }))).toEqual({ version: 6, run: 2, sound: false, room: 'living', gadgets });
 });
 
 test('a trimmer turned past its ends, or a motor with no ohms, drops only that gadget', () => {
@@ -77,7 +77,7 @@ test('a trimmer turned past its ends, or a motor with no ohms, drops only that g
 
 test('a record from before the torch keeps its lamp and lights, and is written in the new form', () => {
   const works = run(start(lamp), { type: 'swap', id: 'old-wire', part: spare(lamp, 'wire') }, press), gadgets = { lamp: pack(works, 3), lights: pack(run(start(lights), press), 4) };
-  expect(parse(JSON.stringify({ version: 1, run: 2, sound: false, gadgets }))).toEqual({ version: 5, run: 2, sound: false, room: 'living', gadgets });
+  expect(parse(JSON.stringify({ version: 1, run: 2, sound: false, gadgets }))).toEqual({ version: 6, run: 2, sound: false, room: 'living', gadgets });
 });
 
 test('a resistor or a fault that makes no sense drops only that gadget', () => {
@@ -114,7 +114,7 @@ test('damaged records never stop the game, and only lose what is damaged', () =>
   for (const text of [null, '', '{', '[]', '7', 'null', '{"version":1}', '{"version":1,"gadgets":3}', '{"version":"1","gadgets":{}}']) expect(parse(text)).toEqual(emptySave);
   const good = pack(start(lamp), 1), bad = { ...good, placed: [{ ...good.placed[0]!, a: 'r9c9' }] };
   expect(Object.keys((parse(JSON.stringify({ ...emptySave, gadgets: { lamp: good, lights: bad } })) as Save).gadgets)).toEqual(['lamp']);
-  expect(parse('{"version":6}')).toBe('newer');
+  expect(parse('{"version":7}')).toBe('newer');
 });
 
 test('anything that could not have come from the game is left out', () => {
@@ -170,7 +170,7 @@ const { found, but } = circuits;
 
 test('a record from each earlier version opens with everything mended, on the mats as they were left', () => {
   const all = [lamp, lights, torch, train, book], gadgets = Object.fromEntries(all.map((gadget, i) => [gadget.id, { ...pack(start(gadget), i + 1), fixed: true, on: i % 2 === 0 }]));
-  for (const version of [1, 2, 3, 4]) expect(parse(JSON.stringify({ version, run: 2, sound: false, gadgets }))).toEqual({ version: 5, run: 2, sound: false, room: 'living', gadgets });
+  for (const version of [1, 2, 3, 4, 5]) expect(parse(JSON.stringify({ version, run: 2, sound: false, gadgets }))).toEqual({ version: 6, run: 2, sound: false, room: 'living', gadgets });
 });
 test('every part of the hallway and the kitchen comes back, on its rails, whatever state it was in', () => {
   const mats = [circuits.nightLight, circuits.doorbell, circuits.stairLight, circuits.doorAlarm, circuits.porchLight, circuits.deskFan, circuits.handMixer, circuits.fridgeAlarm, circuits.kitchenScale, circuits.cookerFan, ...Object.values(found), but(circuits.stairLight, 'pack', { off: true }), but(circuits.stairLight, 'capacitor', { name: 'Burst 100 \u00b5F capacitor', fault: 'open' })];
@@ -191,4 +191,10 @@ test('a new part that makes no sense drops only its own gadget', () => {
 test('it remembers which room you were in, and anything odd there means the living room', () => {
   const room = (is: unknown) => (parse(JSON.stringify({ ...emptySave, room: is })) as Save).room; expect(room('hallway')).toBe('hallway'); for (const odd of [undefined, 7, '', '<b>', 'x'.repeat(99)]) expect(room(odd)).toBe('living');
   expect(merge({ ...emptySave, room: 'hallway' }, { ...emptySave, room: 'kitchen' }).room).toBe('kitchen'); // the copy that's being written
+});
+
+// version 6: a switch that holds current back
+test('a corroded switch comes back corroded, and one that makes no sense drops only its own gadget', () => {
+  const corroded = (ohms: unknown) => laid(start(lamp).board.placed.map(q => (q.part.id === 'switch' ? { ...q, part: { ...q.part, corroded: ohms } as Placed['part'] } : q)));
+  expect(there(corroded(40))).toEqual(corroded(40)); for (const odd of [0, -1, 'some', null]) expect(there(corroded(odd)), String(odd)).toBeUndefined();
 });
