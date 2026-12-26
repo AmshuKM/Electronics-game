@@ -286,7 +286,8 @@ Two days of the porch light, in steps of 15 seconds, took 0.1 s here and 0.8 s s
 
 - A coil with nowhere at all to go is stopped at 200 V, as if it sparked.
 - A timer rests 2 millionths of a second between flips, as a comparator does. Nothing in the design is near that fast.
-- A meter sees through a transistor if it could pass a trickle, as a real one would.
+- The meter on the mat is a real one: 10 million ohms between its leads, in the circuit. So a leg with nothing else on it reads what a real meter shows, whichever lead goes on first. It changes a circuit a little, as a real one does: the stair light lasts about 1% longer with a lead on leg 6.
+- With no meter in the circuit, as in a trial, two posts with nothing joining them read 0. A transistor's middle leg counts as joined to a leg that it holds up, and its outer legs to each other if it could pass what a real meter takes. A trial that has to read a loose leg should put the 10 million ohms in.
 - Each game carries its own way of settling a board, `Game.settle`. Stories stay plain functions.
 - A gadget says which chips it wants to hear about, `hears`. A mixer flips 800 times a second.
 - The kitchen's notebook has no field in the record. `did` already keeps short facts. If step 3 needs more, that's version 6.

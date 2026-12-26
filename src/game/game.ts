@@ -18,7 +18,7 @@ export type Action =
 /** What trials have found out about the mat as it's wired now, by name. Nothing is here until its answer is in. */
 export type Found = Readonly<Record<string, unknown>>;
 /** Works out what a changed board reads, and what that has blown. */
-export type Settle = (board: Board) => { board: Board; reading: Reading | null; popped: boolean; blown: string[] };
+export type Settle = (board: Board, leads?: Leads) => { board: Board; reading: Reading | null; popped: boolean; blown: string[] }; // leads: where the meter's are, on a mat with rails, where it's a part of the circuit
 export type GameEvent = 'press' | 'place' | 'lift' | 'probe' | 'fuse' | 'blown' | 'lit' | 'wrong';
 
 export type Text = string | ((g: Game) => string);
@@ -117,7 +117,8 @@ const NOTHING: Found = {}, QUIET: readonly Happening[] = [];
 /** Why the fuse has just popped. */
 export const fusePopped = (board: Board): string => (isShorted(board) || board.placed.filter(p => p.part.kind === 'pack').length > 1 ? FUSE_POPPED : FUSE_SHARED);
 
-export function start(gadget: Gadget, how: Settle = settle): Game {
+const still: Settle = board => settle(board);
+export function start(gadget: Gadget, how: Settle = still): Game {
   const board: Board = { placed: gadget.start, fuse: 'ok' };
   return {
     gadget, settle: how, board, aside: [], before: null, reading: how(board).reading, shown: {}, probe: null, leads: OFF, meter: 'modern', across: {}, tested: null, through: null,
@@ -126,7 +127,7 @@ export function start(gadget: Gadget, how: Settle = settle): Game {
 }
 
 /** Picks up a saved game where it was left. A story that has changed since then starts from the beginning. */
-export function resume(gadget: Gadget, saved: SavedGadget, how: Settle = settle): Game {
+export function resume(gadget: Gadget, saved: SavedGadget, how: Settle = still): Game {
   const fits = gadget.rails ? saved.placed.some(p => p.part.kind === 'pack' && isRail(p.a)) : !saved.placed.some(p => isRail(p.a) || isRail(p.b) || needsBench(p.part)); // on its own kind of mat, with parts that go there
   if (!fits || ![...gadget.steps, gadget.early].some(s => s?.id === saved.step)) return start(gadget, how);
   const fresh = start(gadget, how), { board, reading } = how({ placed: saved.placed, fuse: saved.fuse });
@@ -193,11 +194,11 @@ function act(game: Game, action: Action): Game {
       return there ? finish(readCurrent(g, action.id), action) : game;
     }
     case 'hold': {
-      const { board, reading } = g.settle(hold(g.board, action.id, action.down)), next: Game = { ...g, board, reading, event: action.down ? 'press' : null };
+      const { board, reading } = g.settle(hold(g.board, action.id, action.down), g.leads), next: Game = { ...g, board, reading, event: action.down ? 'press' : null };
       return finish(action.down ? did(next, 'pressed') : { ...next, say: game.say }, action);
     }
     case 'sense': {
-      const { board, reading } = g.settle(sense(g.board, action.id, action.level)), next: Game = { ...g, board, reading, found: NOTHING };
+      const { board, reading } = g.settle(sense(g.board, action.id, action.level), g.leads), next: Game = { ...g, board, reading, found: NOTHING };
       return action.held ? { ...next, say: game.say } : finish(next, action);
     }
     case 'happened': return finish({ ...g, board: action.board, reading: action.reading, happened: action.what, say: action.say || game.say, event: action.event, ...(action.board !== game.board && { found: NOTHING }) }, action);
@@ -206,7 +207,7 @@ function act(game: Game, action: Action): Game {
       return finish({ ...next, ...(known && { worked: isFixed(next) }), event: known && isFixed(next) && !game.worked ? 'lit' : null }, action);
     }
     case 'set': {
-      const { board } = g.settle(set(g.board, action.id, action.ohms)), before = { board: g.board, aside: g.aside };
+      const { board } = g.settle(set(g.board, action.id, action.ohms), g.leads), before = { board: g.board, aside: g.aside };
       const next = connect({ ...g, board, before, wiped: false, found: NOTHING, across: {}, through: g.through && { ...g.through, amps: currentIn({ ...g, board }, g.through.id) } }, g.leads);
       if (action.held) return { ...next, say: game.say };
       const done = finish(next, action);
@@ -252,7 +253,7 @@ const without = (aside: Part[], part: Part): Part[] => aside.filter(p => p.id !=
 
 /** Settles a changed board. Old meter readings no longer describe it, so they go. */
 function change(g: Game, board: Board, event: GameEvent, aside = g.aside): Game {
-  const settled = g.settle(board), rails = g.gadget.rails, died = settled.board.placed.filter(p => settled.blown.includes(p.part.id)), leds = died.filter(p => p.part.kind === 'led').length;
+  const settled = g.settle(board, g.leads), rails = g.gadget.rails, died = settled.board.placed.filter(p => settled.blown.includes(p.part.id)), leds = died.filter(p => p.part.kind === 'led').length;
   const lights = !rails && !g.gadget.lit(g.board) && g.gadget.lit(settled.board), still = rails && settled.board.placed.some(p => p.part.id === g.through?.id);
   return {
     ...g, aside, board: settled.board, reading: settled.reading, shown: {}, probe: null, leads: rails ? g.leads : OFF, across: {}, tested: null, through: still ? g.through : null, found: NOTHING, // on a mat with rails the meter goes on reading, so its leads stay where they are
@@ -265,9 +266,9 @@ function change(g: Game, board: Board, event: GameEvent, aside = g.aside): Game 
 /** Puts the leads somewhere, and works out what the meter reads. Grandad's is one more resistor in the circuit for as long as both its leads touch. */
 function connect(g: Game, leads: Leads, meter = g.meter): Game {
   const { red, black } = leads;
-  if (!red || !black) return { ...g, leads, meter, reading: g.settle(g.board).reading };
+  if (!red || !black) return { ...g, leads, meter, reading: g.settle(g.board, leads).reading };
   const old: Placed[] = meter === 'old' ? [{ part: { id: 'old-meter', name: "Grandad's meter", kind: 'resistor', ohms: OLD_METER_OHMS }, a: red, b: black }] : [];
-  const { reading } = g.settle(old.length ? { ...g.board, placed: [...g.board.placed, ...old] } : g.board), volts = reading?.volts(red, black) ?? 0;
+  const { reading } = g.settle(old.length ? { ...g.board, placed: [...g.board.placed, ...old] } : g.board, leads), volts = reading?.volts(red, black) ?? 0;
   return { ...g, leads, meter, reading, across: { ...g.across, ...Object.fromEntries(g.board.placed.filter(p => between(p, red, black)).map(p => [p.part.id, volts])) } };
 }
 

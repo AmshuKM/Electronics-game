@@ -142,6 +142,19 @@ describe('what each part does', () => {
     const at = (base: number) => { const live = createLive([pack(6), ohms('up', '+', 'b', 1e4), ohms('down', 'b', '-', base), npn('q', 'c', 'b', '-')]); live.go(0.01); return [live.now.volts('+', 'c'), live.now.volts('c', '-')]; };
     expect(at(1e6)[0]).toBeCloseTo(6, 1); expect(at(1e6)[1]).toBeCloseTo(0, 1); expect(at(1)).toEqual([0, 0]);
   });
+  describe('a leg with nothing else on it reads what holds it up', () => {
+    const reads = (parts: LivePart[], a: string, b: string, loaded = false) => { const live = createLive([pack(6), ...parts, ...(loaded ? [ohms('meter', a, b, 1e7)] : [])]); live.go(0.05); return live.now.volts(a, b); };
+    const y = ohms('r', '+', 'y', 1e4), half = ohms('s', 'y', '-', 1e4), led: LivePart = { id: 'l', kind: 'led', legs: ['+', 'x'] };
+    const held: [string, LivePart[]][] = [['third leg, load at +', [y, npn('q', '+', 'y', 'x')]], ['third leg, load through 60 ohms', [y, ohms('b', '+', 'z', 60), npn('q', 'z', 'y', 'x')]], ['third leg, middle at half the battery', [y, half, npn('q', '+', 'y', 'x')]], ['load leg, the others at +', [npn('q', 'x', '+', '+')]], ['load leg, only the middle joined', [y, npn('q', 'x', 'y', 'w')]], ['third leg, only the middle joined', [y, npn('q', 'w', 'y', 'x')]], ['a diode', [diode('d', '+', 'x')]], ['an LED', [led]]];
+    for (const [what, parts] of held) test(what, () => {
+      const real = reads(parts, 'x', '-', true); expect(real).toBeGreaterThan(2.5); expect(Math.abs(reads(parts, 'x', '-') - real)).toBeLessThan(0.55); expect(reads(parts, '-', 'x')).toBeCloseTo(-reads(parts, 'x', '-'), 9); // a junction drops about half a volt more once a real meter draws on it
+      expect(reads(parts, '+', 'x', true)).toBeLessThan(0.2); // a real meter draws the other way round there, and nothing can hold it down
+    });
+    test('a load leg under a transistor that is all but off reads what a real meter would, on or off', () => {
+      for (const n of [1, 100, 300, 500, 600, 700, 900, 1000, 1200, 10_000]) { const parts = [ohms('r', '+', 'b', 1e4), ohms('s', 'b', '-', n), npn('q', 'x', 'b', '-')], real = reads(parts, '+', 'x', true); expect(reads(parts, '+', 'x') > 3, `${n}: ${real}`).toBe(real > 3); expect(reads(parts, 'x', '-')).toBeCloseTo(0, 2); }
+    });
+    test('and one that nothing holds up reads nothing, until a real meter draws through it', () => { for (const [parts, real] of [[[npn('q', '+', 'x', '-')], 5.4], [[diode('d', 'x', '-')], 5.7], [[{ ...led, legs: ['x', '-'] }], 3.1]] as [LivePart[], number][]) { expect(reads(parts, 'x', '-')).toBe(0); expect(reads(parts, '+', 'x')).toBe(0); expect(reads(parts, '+', 'x', true)).toBeCloseTo(real, 1); } expect(reads([diode('d', 'x', '+')], 'x', '-', true)).toBeCloseTo(0, 2); expect(reads([diode('d', 'x', '+')], 'x', '-')).toBe(0); });
+  });
   test('with no battery, or nothing at all, everything reads 0', () => {
     for (const parts of [[], [ohms('r', 'x', 'y', 100), cap('c', 'x', 'y', 1e-4)]] as LivePart[][]) { const live = createLive(parts); expect(live.go(1)).toEqual([]); expect(live.now.volts('x', 'y')).toBe(0); expect(live.now.amps('r')).toBe(0); expect(live.failed).toBe(false); }
   });

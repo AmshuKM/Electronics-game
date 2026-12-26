@@ -86,6 +86,29 @@ describe('readings of things that pulse', () => {
   });
 });
 
+describe('a leg with nothing else on it, on the mat', () => {
+  const t = (a: string, b: string): Placed => at({ id: 't', name: 'Transistor', kind: 'transistor' }, a, b), led = (a: string, b: string): Placed => at({ id: 'l', name: 'LED 1', kind: 'led' }, a, b), ten = (a: string, b: string, id = 'r'): Placed => at(ohms(10_000, id), a, b);
+  // a transistor lies in a straight line: its load side, its middle leg, and its third leg beyond
+  const mats: [string, Placed[], string, number, number][] = [
+    ['third leg loose, load at +', [t(post(0, 1), '+'), ten('+', post(0, 2)), at(wire(), post(0, 2), post(0, 1))], post(1, 1), 5.5, 0],
+    ['third leg loose, load through a bulb', [t(post(1, 1), post(0, 1)), at({ id: 'bulb', name: 'Bulb', kind: 'bulb', ohms: 60, volts: 6 }, '+', post(0, 1)), ten('+', post(0, 2)), at(wire(), post(0, 2), post(1, 1))], post(2, 1), 5.5, 0],
+    ['third leg loose, middle at half the battery', [t(post(0, 1), '+'), ten('+', post(0, 2)), at(wire(), post(0, 2), post(0, 1)), ten(post(3, 3), '-', 's'), at(wire('w2'), post(3, 3), post(0, 2))], post(1, 1), 2.6, 0],
+    ['load leg loose, the others at +', [t(post(0, 1), post(1, 1)), at(wire(), post(0, 1), '+')], post(1, 1), 5.5, 0],
+    ['only the middle leg joined', [t(post(1, 1), post(0, 1)), ten('+', post(0, 2)), at(wire(), post(0, 2), post(1, 1))], post(2, 1), 5.5, 0],
+    ['an LED joined to minus only', [led(post(3, 1), '-')], post(3, 1), 0, 3.1],
+  ];
+  for (const [what, placed, loose, toMinus, fromPlus] of mats) test(what, () => {
+    for (const [red, black, want] of [[loose, '-', toMinus], ['-', loose, -toMinus], ['+', loose, fromPlus], [loose, '+', -fromPlus]] as const) {
+      const b = open([box(), ...placed]); run(b, 0.1); b.send(measure(red)); b.send(measure(black)); expect(Number(b.meter().text), `${red} ${black} at once`).toBeCloseTo(want, 1); run(b, 0.3); expect(Number(b.meter().text), `${red} ${black}`).toBeCloseTo(want, 1);
+      expect(b.paper.at(b.paper.seconds)!.volts, 'on the paper').toBeCloseTo(Number(b.meter().text), 0); expect(b.game.reading!.volts(red, black), 'to the story').toBeCloseTo(want, 1);
+    }
+  });
+  test('the meter comes off with its leads, and a circuit with it on is hardly changed', () => {
+    const b = open(stairLight); run(b, 0.2); const lasts = () => { b.tap('button'); const from = b.seconds; run(b, 0.3); while (b.now!.amps('bulb') > 0.05 && b.seconds < from + 20) run(b, 1 / 60); return b.seconds - from; };
+    const bare = lasts(); b.send(measure(post(1, 2))); b.send(measure('-')); const metered = lasts(); expect(metered / bare).toBeGreaterThan(1.002); expect(metered / bare).toBeLessThan(1.015); b.send(measure('+')); expect(lasts()).toBeCloseTo(bare, 1); // one lead on its own measures nothing
+  });
+});
+
 describe('while things go on happening', () => {
   test('when one failure follows another, the first is still explained, and the fuse blames the way straight round', () => {
     const b = open([box(), at({ id: 't', name: 'Transistor', kind: 'transistor' }, post(1, 1), post(0, 1)), at(wire('w1'), post(0, 1), '+'), at(ohms(1000), post(1, 1), post(1, 0)), at(wire('w2'), post(1, 0), '+'), at(wire('w3'), post(2, 1), '-')]); run(b, 1.5);

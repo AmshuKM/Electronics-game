@@ -29,7 +29,7 @@ export interface Live {
   readonly seconds: number;
   readonly steps: number;
   /** As things are at this moment. It doesn't move afterwards. */
-  readonly now: Reading;
+  readonly now: Reading; // its volts are what a meter that draws nothing would show. Where that isn't good enough, put a real one's 10 million ohms in the circuit
   /** True once the circuit couldn't be worked out. It stays quiet until it's changed. */
   readonly failed: boolean;
   /** Runs on, and says what happened on the way. each is told how long every step was. enough can stop it early. */
@@ -49,6 +49,7 @@ const GAIN = 200, BACKWARDS = 5, LOAD_OHMS = 0.7, MOST_VOLTS = 45, MOST_WATTS = 
 type Bend = readonly [knee: number, ohms: number, soft: number, still: number]; // still: what the round corner alone would pass with no push at all. It's taken off, or a part would make a push out of nothing
 const bent = (knee: number, ohms: number, soft: number): Bend => [knee, ohms, soft, (soft / ohms) * Math.log1p(Math.exp(-knee / soft))];
 const DIODE = bent(0.65, 0.5, 0.03), GATE = bent(0.8, 20, 0.026), INPUT = bent(0.65, 50, 0.03), LED = bent(LED_VOLTS, LED_OHMS, LED_SOFT), JUMP = bent(SPARK, 5, 0.05), GIVES = bent(MOST_VOLTS, 5, 0.05); // volts, ohms and roundness. JUMP: a spark. GIVES: a transistor with too many volts across it
+const METER_TAKES = 2.5e-7; // amps. What a real meter takes when it reads half a battery
 const LONG = 0.01, BURST = 1, BACK_VOLTS = 1; // how long too much lasts before something blows, and before a backwards capacitor bursts
 const CAP_OHMS = 0.05, CHIP_FARADS = 1e-7, CHIP_OHMS = 1, GATE_FARADS = 1e-9;
 const WAKES = 2, SLEEPS = 1.5, WAIT = 0.1, RESET = 1; // the timer's supply volts, seconds, and leg 4's volts
@@ -600,11 +601,10 @@ function snapshot(made: Made, x: Float64Array, y: Float64Array, flow: Float64Arr
         const [a, b, c] = p.legs.map(made.at) as [number, number, number];
         if (p.kind === 'pack' || p.kind === 'resistance' || p.kind === 'capacitor' || p.kind === 'motor') tie(a, b);
         else if (p.kind === 'led' || p.kind === 'diode') { if (legAmps(p, 0) > 1e-14) tie(a, b); }
-        else if (p.kind === 'transistor') { // through its middle leg either way, and right across if it could pass even a trickle
-          const [third, load] = [c, a].map(leg => { bend(x[b]! - x[leg]!, ...GATE); return bentAmps; }) as [number, number];
-          if (third > 1e-13) tie(b, c);
-          if (load > 1e-13) tie(b, a);
-          if (p.stuck || GAIN * Math.max(third, load) > 1e-10) tie(a, c);
+        else if (p.kind === 'transistor') { // from its middle leg to one that it holds up, and right across if its middle leg lets it pass as much as a meter takes
+          const most = Math.max(...[c, a].map(leg => { bend(x[b]! - x[leg]!, ...GATE); return bentAmps; }));
+          for (const leg of [a, c]) { const under = x[b]! - x[leg]!; if (x[leg]! > 0.1 && under > -1e-6 && under < GATE[0]) tie(b, leg); } // going by the volts. On a leg with nothing else on it the current is too small to go by
+          if (p.stuck || GAIN * most > METER_TAKES) tie(a, c);
         }
         else if (p.kind === 'timer' || p.kind === 'comparator') for (const [from, to] of within(p.legs.map(made.at), p, memory.get(p.id)!)) tie(from, to);
         else if (p.kind === 'op-amp') { const l = p.legs.map(made.at); for (const out of [0, 6, 7]) tie(l[out]!, l[3]!); }

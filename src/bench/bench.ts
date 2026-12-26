@@ -4,7 +4,7 @@ import { FLAPS, meterShows, play, resume, showMilliamps, showVolts, start, stepO
 import { fail, hold, type Board, type Reading } from '../mat/board';
 import { circuitOf } from '../mat/rails';
 import type { SavedGadget } from '../save/record';
-import { createLive, type Happening, type Live } from '../sim/live';
+import { createLive, type Happening, type Live, type LivePart } from '../sim/live';
 import { createPaper, type Paper } from './paper';
 import { broke, imagine, type Imagined, type Trial } from './trial';
 
@@ -46,6 +46,9 @@ const TOGETHER = 2; // seconds on the wall. When one thing breaks this soon afte
 /** The mat with only these buttons held down, and nobody's finger on any other. */
 const atRest = (board: Board, held?: ReadonlyMap<string, unknown>): Board => board.placed.reduce((b, { part }) => (part.kind === 'button' && part.down && !held?.has(part.id) ? hold(b, part.id, false) : b), board);
 
+/** The circuit with the meter on it. A real one is a very large resistance, and it's what decides what a post reads when hardly anything else is joined to it. */
+const withMeter = (board: Board, { red, black }: Partial<Game['leads']> = {}): LivePart[] => [...circuitOf(board), ...(red && black ? [{ id: 'the meter', kind: 'resistance' as const, legs: [red, black], ohms: 1e7 }] : [])];
+
 /** Several moments as one. A current is how much flowed, whichever way it mostly went. */
 const together = (shots: readonly Reading[]): Reading => {
   const mean = (of: (r: Reading) => number) => shots.reduce((sum, r) => sum + of(r), 0) / shots.length;
@@ -61,14 +64,14 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
   let pressed = new Map<string, { until: number; up: boolean }>();
 
   /** Puts a board to the simulator. Switching the battery box off or on empties everything, so that starts a new one. */
-  const settle: Settle = given => {
+  const settle: Settle = (given, leads) => {
     const board = atRest(given, pressed); // after an undo a button can say it's down with nobody holding it. A chip would notice even for an instant
     const isOff = board.placed.some(p => p.part.kind === 'pack' && !!p.part.off);
-    if (fresh || isOff !== off) { before += live.seconds; live = createLive(circuitOf(board)); fresh = false; off = isOff; }
-    else live.change(circuitOf(board));
+    if (fresh || isOff !== off) { before += live.seconds; live = createLive(withMeter(board, leads)); fresh = false; off = isOff; }
+    else live.change(withMeter(board, leads));
     return { board, reading: live.failed ? null : live.now, popped: false, blown: [] };
   };
-  const anew: Settle = board => { fresh = true; return settle(board); }; // resuming lays out the starting mat first, and the saved one mustn't remember it
+  const anew: Settle = (board, leads) => { fresh = true; return settle(board, leads); }; // resuming lays out the starting mat first, and the saved one mustn't remember it
   let game = saved ? { ...resume(gadget, { ...saved, placed: atRest({ placed: saved.placed, fuse: 'ok' }).placed }, anew), settle } : start(gadget, settle);
   live.watch(gadget.watch?.(game) ?? []);
 
@@ -106,11 +109,11 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
   /** Lets the mat run on. It gets as far as it can before enough says to stop. */
   function run(seconds: number, enough?: () => boolean): { done: number; news: Happening[] } {
     const { red, black } = game.leads, from = clock(), wire = game.through && live.through(game.through.id), swing = wire ? SWING_AMPS : SWING;
-    const read = wire ?? (red && black ? live.probe(red, black) : null), joined = !!read && (!!wire || live.now.volts(red!, black!) !== 0 || Math.abs(read()) < 1e-6); // a meter reads nothing across a gap
+    const read = wire ?? (red && black ? live.probe(red, black) : null);
     const shift = { passed: 0, time: 0, sum: 0, turns: 0 };
     const news = live.go(seconds, passed => {
       if (!read) return;
-      const volts = joined ? read() : 0;
+      const volts = read();
       if (!wire) paper.add(passed, volts);
       shift.time += passed; shift.sum += volts * passed;
       if (heading > 0 ? volts > peak : volts < peak) peak = volts;
@@ -126,7 +129,7 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     if (!what.length) return;
     let board: Board = game.board;
     for (const h of broken) board = fail(board, h.id, h.what);
-    if (broken.length) live.change(circuitOf(board));
+    if (broken.length) live.change(withMeter(board, game.leads));
     const fuse = board.fuse !== game.board.fuse;
     let say = broken.length ? aboutFailure(broken, board) : '';
     if (say && lived - told.at < TOGETHER && game.say.includes(told.words)) say = told.words.includes(say) ? told.words : `${told.words} ${say}`;
