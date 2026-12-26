@@ -126,6 +126,10 @@ describe('what each part does', () => {
     const live = createLive([pack(6), ohms('r', '+', 'x', 1e4), ohms('apart', 'p', 'q', 100), { id: 'gap', kind: 'open', legs: ['x', 'p'] }]); live.go(0.01);
     expect(live.now.volts('x')).toBeCloseTo(6, 3); expect(live.now.volts('p')).toBe(0); expect(live.now.volts('p', 'x')).toBe(0); expect(live.now.volts('nowhere', '+')).toBe(0);
   });
+  test("a meter sees through a transistor that's on, even with nothing flowing yet, and not through one that's off", () => {
+    const at = (base: number) => { const live = createLive([pack(6), ohms('up', '+', 'b', 1e4), ohms('down', 'b', '-', base), npn('q', 'c', 'b', '-')]); live.go(0.01); return [live.now.volts('+', 'c'), live.now.volts('c', '-')]; };
+    expect(at(1e6)[0]).toBeCloseTo(6, 1); expect(at(1e6)[1]).toBeCloseTo(0, 1); expect(at(1)).toEqual([0, 0]);
+  });
   test('with no battery, or nothing at all, everything reads 0', () => {
     for (const parts of [[], [ohms('r', 'x', 'y', 100), cap('c', 'x', 'y', 1e-4)]] as LivePart[][]) { const live = createLive(parts); expect(live.go(1)).toEqual([]); expect(live.now.volts('x', 'y')).toBe(0); expect(live.now.amps('r')).toBe(0); expect(live.failed).toBe(false); }
   });
@@ -147,6 +151,10 @@ describe('answers it once got wrong', () => {
   test('two transistors that hold each other off come on with one of them winning, not balanced between', () => {
     const live = createLive([pack(6), ohms('buzzer', '+', 'c1', 200), ohms('top', '+', 'b1', 15_000), npn('q1', 'c1', 'b1', '-'), ohms('base', 'c1', 'b2', 1e4), npn('q2', 'b1', 'b2', '-')]);
     live.go(0.1); expect(live.now.amps('buzzer')).toBeLessThan(0.001);
+  });
+  test('nothing with no way to get there climbs above the battery', () => {
+    const live = createLive([pack(4.5), diode('d', '+', 'c'), ohms('r1', '+', 'b', 470), ohms('r2', 'b', '-', 550), npn('q', 'loose', 'b', 'c')]); let most = 0;
+    live.go(1, () => { most = Math.max(most, live.now.volts('c')); }); expect(most).toBeLessThan(4.6);
   });
   test('a wheel that gets small kicks creeps round, and is not stopped between them', () => {
     // 12 mA for a third of the time, where 10 mA is just enough to turn it

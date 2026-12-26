@@ -12,7 +12,7 @@ const SLICE = 40; // steps between chances to stop
 export const broke = (h: Happening): h is Happening & { what: 'blew' | 'burst' | 'overvolts' | 'overheated' } => ['blew', 'burst', 'overvolts', 'overheated'].includes(h.what);
 
 /** The copy starts as if its battery had just been switched on, with everything empty. */
-export function imagine(from: Board, options?: { finer?: number }) {
+export function imagine(from: Board, options?: { finer?: number; reuse?: boolean }) {
   let board = from, live = createLive(circuitOf(board), options), lines: Line[] = [];
   const change = (to: Board) => { board = to; live.change(circuitOf(board)); };
   const mat = {
