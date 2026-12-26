@@ -396,7 +396,7 @@ That makes three ways a capacitor can let you down: dried out, leaking, and shor
 - **Circuit:** 4.5 V pack. Four 350 ohm resistors make two middle points side by side, which is a bridge. One of the four is glued to a metal beam, and changes a little as the beam bends. An op-amp chip makes the difference bigger. Two resistors set how much bigger. A gauge like the train's shows it, but this one is full at 2.0 V, which means 5 kg.
 - **Fault:** one of those two resistors, 1800 ohms, has cracked. Without it, the chip passes the signal on without making it any bigger.
 - **Finding it:** with 5 kg on the pan, the bridge gives 4.5 mV. That's tiny, but it's there, so the sensing half works. What comes out is the same 4.5 mV, on a dial that needs 2 V. The fault is in the half that's meant to multiply.
-- **Fix:** work out how many times bigger it has to be, and pick from the tray.
+- **Fix:** work out how many times bigger it has to be, and pick from the tray. It's 450 times what the bridge gave by itself. With a good resistor in, the bridge gives only 3.8 mV, since the resistor and the gauge both draw a little through it. So the chip has to multiply by about 550, and that's why 2200 ohms, at 455, reads light.
 - **What if** you take the other resistor away, the one that brings the answer back to the chip? Half a kilogram is enough to slam the needle to full. Without it, an op-amp is just the fridge's comparator.
 - **In the room:** the needle swings, and the recipe on the fridge can finally be followed.
 

@@ -74,7 +74,7 @@ Each starts with tests that fail, and ends with a commit.
 - [x] **9. The room and the way in and out.** Tests as for the hallway, and: each repair brings the morning closer, whatever is switched on; the lamp comes back after anything here is mended, if it was mended before; no sentence anywhere says that the kitchen isn't built.
 - [x] **10. The truth hunt** over all five, with air that moves, the blue lead, notes and hints. The judge imports nothing from the stories.
 - [x] **11. Play it** in the built game: real touches at 360 by 740 and at 1280 by 800, by keyboard alone, with reduced motion, sideways at 740 by 360 and 667 by 375, and at 320 by 568. Wrong turns, reloads, no connection at the door, records from versions 1 to 6. Speed, sizes and shapes.
-- [ ] **12. One fresh review** of the whole branch, one pass to mend what matters, the full hunt again, "As built" here, and the design corrected where building proved it wrong.
+- [x] **12. One fresh review** of the whole branch, one pass to mend what matters, the full hunt again, "As built" here, and the design corrected where building proved it wrong.
 
 ## As built
 
@@ -126,3 +126,13 @@ The living room's script grew by 1.9 KB. The notebook, the row that asks for hel
 - The cooker fan's trial stops at eight temperatures, with a small step before each of the three that are measured.
 - The old part stays in the tray, as it does everywhere else in the house.
 - There's no page to print for the cooker fan, as for the porch light, until somebody has built one from real parts.
+- Moving a slider that the trial sets for itself is no new question, so a finished cooker fan stays finished while you warm it.
+- The last cards of the fan, the mixer and the fridge alarm say never to open up one that plugs into the wall, and so does "About".
+
+**The fresh review** found three critical faults, seven important ones and six smaller, and all sixteen are mended. Thirteen have a test that failed first. The other three are the hunt itself, a card's height and a label's place. The three critical ones:
+
+- A transistor killed by a motor's kick was said, on its card, to have got too hot. What a part died of is remembered now.
+- A diode in backwards beside a motor killed the transistor and popped the fuse. After that the card only ever said "Press the fuse", and pressing it popped it again. It names the diode now.
+- "It multiplies by about 460 every time" was true only against a reading taken before the good resistor went in. The meter shows about 550, because the bridge gives a little less once something is joined to it. The reason on the card, 350 more ohms from the bridge, was wrong as well.
+
+**Why the hunt had missed them:** the judge knew that a part had died and not what of, and some sentences sat in the list of things that are always true. It now keeps a cause for each part, and nine sentences moved from that list to checks of their own. With the old fault put back, it's found within a few walks on three of the mats.

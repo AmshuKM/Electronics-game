@@ -45,7 +45,7 @@ export function cookerBars(g: Game): Bar[] {
   if (!has(g, 'pack')) return all('nothing to judge without a battery.');
   if (!has(g, 'motor')) return all('nothing to judge without a motor.');
   if (e === undefined) return all('still being worked out.', true);
-  if (e === FLAPS) return all('nothing to judge, since the trial stopped early.').map(b => (b.id === 'follows' ? bar('follows', 'fail', "won't settle", 'the chip switches on and off thousands of times a second.') : b));
+  if (e === FLAPS) return all('nothing to judge, since the trial stopped early.').map(b => (b.id === 'follows' ? bar('follows', 'fail', 'too fast', 'the chip switches on and off thousands of times a second.') : b));
   if (e.ends) return all(`nothing to judge. On an imagined copy, ${e.ends}.`);
   const is = verdict(e), judged = (ok: boolean) => (ok ? 'pass' : 'fail'), off = between(e), [cold, warm, hot] = e.shares;
   return [
@@ -75,7 +75,7 @@ function designing(g: Game): Card {
   if (walking(g) && !isFixed(g)) return towards(g);
   if (!has(g, 'motor')) return { title: 'A fan that minds itself', body: `Barely there at 20 degrees, going for it at 80, and somewhere in between on the way. ${chipOf(g) ? (hasPower(g) ? "The chip has its power. What it's told, and what it works, are up to you." : "The chip has no power as it is: one of its legs has to be on the plus side, and one on the minus side.") : 'There\'s no chip on the mat now, and the tray has both kinds.'}`, ...usual(g) };
   if (e === undefined) return { title: 'Warming the hob', body: 'An imagined copy is going from 20 degrees to 80, to see what the fan does.', ...usual(g) };
-  if (e === FLAPS) return { title: "The chip won't settle", body: `${copy} it switched on and off thousands of times a second.`, nudge: 'What sets how long each pulse is?', hint: 'A capacitor that fills and empties does, and the resistors it does that through. More of either makes it slower.' };
+  if (e === FLAPS) return { title: 'Too fast to follow', body: `${copy} it switched on and off thousands of times a second, so the trial stopped early.`, nudge: 'What sets how long each pulse is?', hint: 'A capacitor that fills and empties does, and the resistors it does that through. More of either makes it slower.' };
   if (e.ends) return { title: 'Something gives out', ...givesOut(e) };
   const is = verdict(e), [cold, warm, hot] = e.shares, off = between(e);
   if (Math.max(cold, warm, hot) < 0.02) return { title: "It doesn't turn yet", body: `${copy} the fan stood still from 20 degrees to 80.`, ...(!has(g, 'transistor') ? { nudge: "The chip can't give a motor what it needs. What works the motor in the hand mixer?", hint: 'A transistor does. The chip pushes its middle leg, and then it lets the motor have all it needs.' }
