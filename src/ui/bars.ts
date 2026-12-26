@@ -47,7 +47,7 @@ export function createBars(tell: (words: string) => void): { show(g: Game | null
   let shownFor = '';
   return {
     show(g) {
-      const brief = !!g && !g.gadget.early, opening = shownFor !== (g?.gadget.id ?? ''), changed: string[] = [];
+      const brief = !!g && !g.gadget.early && !g.gadget.rails, opening = shownFor !== (g?.gadget.id ?? ''), changed: string[] = [];
       shownFor = g?.gadget.id ?? '';
       list.hidden = !brief;
       if (brief) {

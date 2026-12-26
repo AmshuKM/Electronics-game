@@ -7,12 +7,17 @@ const overlap = (a: Box, b: Box): number => {
   return wide > 0 && tall > 0 ? wide * tall : 0;
 };
 
-/** For each label, which of its spots to use: the first that's clear of those before it, or else the one that covers least. */
-export function arrange(labels: Box[][], taken: Box[] = []): number[] {
+/** For each label, which of its spots to use: the first that's clear of those before it, or else the one that covers least. Then each may think again, this many times, now that it knows where the others went. */
+export function arrange(labels: Box[][], taken: Box[] = [], again = 0): number[] {
   const there = [...taken];
-  return labels.map(spots => {
+  const chosen = labels.map(spots => {
     const covers = spots.map(spot => there.reduce((sum, box) => sum + overlap(spot, box), 0)), best = covers.indexOf(Math.min(...covers));
     there.push(spots[best]!);
     return best;
   });
+  for (let i = 0; i < again; i++) labels.forEach((spots, n) => {
+    const others = [...taken, ...labels.flatMap((s, m) => (m === n ? [] : [s[chosen[m]!]!]))], covers = spots.map(spot => others.reduce((sum, box) => sum + overlap(spot, box), 0));
+    chosen[n] = covers.indexOf(Math.min(...covers));
+  });
+  return chosen;
 }

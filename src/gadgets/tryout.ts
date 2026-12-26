@@ -4,7 +4,7 @@ import { bulbWatts, type Action, type Gadget, type Game } from '../game/game';
 import type { Board, Placed } from '../mat/board';
 import { handMixer, stairLight } from '../mat/circuits';
 import { aboutLeg, liftedSays, liftedText, showFarads, waitingFor } from './parts';
-import { deadMat, lower, PICK, spare } from './shared';
+import { deadMat, lower, spare } from './shared';
 
 const WATCHED = 60; // seconds after the press
 interface Pressed { what: string; lasts: number | null } // null: still on at the end
@@ -32,17 +32,17 @@ const press: Trial = function* (mat) {
 const buttons = (board: Board) => board.placed.filter(p => p.part.kind === 'button').length;
 
 const same = (board: Board, laid: Placed[]) => board.fuse === 'ok' && board.placed.length === laid.length && laid.every(l => board.placed.some(p => p.part.id === l.part.id && p.a === l.a && p.b === l.b && p.part.name === l.part.name && !p.part.fault && !(p.part.kind === 'capacitor' && p.part.leak)));
-const INTRO = "This is the mat for the next two rooms. It isn't part of the game yet, so take it apart and build what you like.";
+const INTRO = "It isn't part of the game yet.";
 function body(g: Game): string {
-  const laid = same(g.board, stairLight) ? " It's laid out as the stair light: press its button." : same(g.board, handMixer) ? " It's laid out as the hand mixer. Tap the dial to turn it, and measure leg 3 to see its pulses." : '';
-  if (g.found.press === FLAPS) return `${INTRO}${laid} **On an imagined copy, just switched on,** the chip flips on and off thousands of times a second.`;
+  const laid = same(g.board, stairLight) ? " It's laid out as the stair light." : same(g.board, handMixer) ? " It's laid out as the hand mixer. Tap its dial, and measure leg 3." : ' Build what you like.';
+  if (g.found.press === FLAPS) return `${INTRO}${laid} **On an imagined copy,** the chip flips on and off thousands of times a second.`;
   const tried = g.found.press as Pressed | null | undefined, it = tried ? (/^LED/.test(tried.what) ? tried.what : `the ${lower(tried.what)}`) : '';
-  const would = tried === undefined ? '' : ` **Tried on an imagined copy, just switched on:** one press ${!tried ? "doesn't light anything." : tried.lasts === null ? `lights ${it}, and a minute later it's still on.` : `lights ${it} for ${tried.lasts < 1 ? 'less than a second' : `about ${tried.lasts < 9.95 ? tried.lasts.toFixed(1) : Math.round(tried.lasts)} seconds`}.`}`;
+  const would = tried === undefined ? '' : ` **On an imagined copy,** one press ${!tried ? "doesn't light anything." : tried.lasts === null ? `lights ${it}, and a minute later it's still on.` : `lights ${it} for ${tried.lasts < 1 ? 'less than a second' : `about ${tried.lasts < 9.95 ? tried.lasts.toFixed(1) : Math.round(tried.lasts)} seconds`}.`}`;
   return `${INTRO}${laid}${would}`;
 }
 
 const cap = (micro: number, more = {}) => ({ name: `${showFarads(micro / 1e6)} capacitor`, kind: 'capacitor' as const, farads: Number(`${micro}e-6`), ...more });
-const ohms = (n: number) => { const said = n.toLocaleString('en', { useGrouping: n >= 1e4 }); return spare(`r${n}`, `${said} ohm resistor`, { name: `${said} ohm resistor`, kind: 'resistor', ohms: n }); };
+const ohms = (n: number) => { const said = n.toLocaleString('en', { useGrouping: n >= 1e4 }); return spare(`r${n}`, `${said} ohms`, { name: `${said} ohm resistor`, kind: 'resistor', ohms: n }); };
 
 export const tryOut: Gadget = {
   id: 'try-out',
@@ -60,7 +60,7 @@ export const tryOut: Gadget = {
     spare('wire', 'Wire', { name: 'Wire', kind: 'wire' }),
     spare('button', 'Button', { name: 'Button', kind: 'button', down: false }),
     ...[100, 0.22, 220, 1000].map(n => spare(`c${String(n).replace('.', '_')}`, cap(n).name, cap(n))),
-    spare('leaky', 'Leaky 100 \u00b5F capacitor', cap(100, { name: 'Leaky 100 \u00b5F capacitor', leak: 100_000 })),
+    spare('leaky', 'Leaky 100 \u00b5F', cap(100, { name: 'Leaky 100 \u00b5F capacitor', leak: 100_000 })),
     ...[68, 470, 1000, 4700, 10_000, 100_000, 1_000_000].map(ohms),
     spare('transistor', 'Transistor', { name: 'Transistor', kind: 'transistor' }), spare('diode', 'Diode', { name: 'Diode', kind: 'diode' }),
     spare('led', 'LED', { name: 'LED', kind: 'led' }), spare('bulb', 'Bulb', { name: 'Bulb', kind: 'bulb', ohms: 60, volts: 6 }),
@@ -80,10 +80,10 @@ export const tryOut: Gadget = {
   test: liftedText,
   steps: [{
     id: 'try',
-    title: 'A mat to try things on',
+    title: 'The try-out mat',
     body,
-    hints: ['Tap two posts to put the meter\'s leads on them, and watch the paper.', PICK],
-    choices: [{ label: 'Stair light', lays: stairLight }, { label: 'Hand mixer', lays: handMixer }, { label: 'Empty mat', lays: stairLight.slice(0, 1) }, { label: 'Time this device', times: true }],
+    hints: ['', ''],
+    choices: [{ label: 'Stair light', lays: stairLight }, { label: 'Hand mixer', lays: handMixer }, { label: 'Empty mat', lays: stairLight.slice(0, 1) }, { label: 'Speed test', times: true }],
     done: () => false,
   }],
   remark(g: Game, action: Action): string | null {

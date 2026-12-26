@@ -1,6 +1,6 @@
 // The page for building a book light with real parts, on screen and on paper. It sits inside the game, so it works offline and needs no web page of its own.
 import { BREADBOARD, pageFor, toBuild, type Hole } from '../gadgets/build';
-import type { Board } from '../mat/board';
+import { rowCol, type Board } from '../mat/board';
 import { button } from './panel';
 import { schematic } from './schematic';
 
@@ -59,7 +59,7 @@ ${page.differs && `<p class="differs">${page.differs.replace(/^(.+?\.)/, '<b>$1<
 
 /** Only the part of the drawing that has anything in it, with room for what's written on the right. */
 function used(board: Board): string {
-  const at = board.placed.flatMap(p => [p.a, p.b]).map(post => (post.match(/\d+/g) ?? []).map(Number)), rows = at.map(([row = 0]) => row), cols = at.map(([, col = 0]) => col);
+  const at = board.placed.flatMap(p => [p.a, p.b]).map(rowCol), rows = at.map(([row]) => row), cols = at.map(([, col]) => col);
   const x = 100 * Math.min(...cols), y = 90 * Math.min(...rows);
   return `${x} ${y} ${100 * Math.max(...cols) + 170 - x} ${90 * Math.max(...rows) + 120 - y}`;
 }

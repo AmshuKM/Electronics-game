@@ -1,6 +1,6 @@
 // The book light: nothing is broken. The mat starts empty, and whatever meets the note counts, however it's wired.
 import type { Action, Choice, Gadget, Game, Step } from '../game/game';
-import { canPlace, COLS, isBlown, isShorted, isWire, joined, lift, place, post, resetFuse, ROWS, settle, swap, TRICKLE, turn, unharmed, withSwitches, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
+import { canPlace, COLS, isBlown, isShorted, isWire, joined, lift, place, post, resetFuse, rowCol, ROWS, settle, swap, TRICKLE, turn, unharmed, withSwitches, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 import { LIGHT, measure, meets, NIGHT, NIGHTS, now, showNights, shown, stops, type Measured } from './measure';
 import { aboutCurrent, aboutLeads, aboutTest, lower, once, spare, type Card } from './shared';
 
@@ -36,7 +36,7 @@ const measured = once((g: Game) => measure(g.board, g.reading));
 const conducts = (part: Part) => isWire(part) || part.kind === 'resistor' || part.kind === 'bulb';
 const isEmpty = (board: Board, at: PostId) => !board.placed.some(p => p.a === at || p.b === at);
 
-const spot = (at: PostId) => { const [row = 0, col = 0] = (at.match(/\d+/g) ?? []).map(Number); return `row ${row + 1}, column ${col + 1}`; };
+const spot = (at: PostId) => { const [row, col] = rowCol(at); return `row ${row + 1}, column ${col + 1}`; };
 /** "LED 2", or "the wire from row 1, column 2 to row 3, column 2", since wires all look alike. */
 const where = ({ part, a, b }: Placed) => (part.kind === 'led' ? part.name : `the ${lower(part.name)} from ${spot(a)} to ${spot(b)}`);
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');

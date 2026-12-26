@@ -6,13 +6,16 @@ import { buildRoom, STATION, WINDOW } from './furniture';
 import { glowSprite } from './models';
 import { canvasTexture } from './paint';
 
-export interface RoomState { on: ThingId[]; next: ThingId | null; made?: true } // next: null once the room is finished. made: the book light has been designed, so it's there to see
-export interface RoomView {
+export interface RoomState { on: string[]; next: string | null; made?: true } // next: null once the room is finished. made: the book light has been designed, so it's there to see
+/** Any room as a scene. Each has names of its own for its things. */
+export interface RoomView<Id extends string = ThingId> {
   show(state: RoomState): void;
   /** Where a thing's label goes, in window pixels. */
-  where(thing: ThingId): { x: number; y: number } | null;
-  pick(x: number, y: number): ThingId | null;
+  where(thing: Id): { x: number; y: number } | null;
+  pick(x: number, y: number): Id | null;
 }
+/** What the stage needs of a room as well: something to move towards, and how near it is. */
+export type RoomScene<Id extends string = ThingId> = RoomView<Id> & View & { towards(thing: Id): void; approach(near: number): void };
 
 const WHOLE: Look = { at: new Vector3(-0.25, 1.95, -0.1), yaw: 0.62, pitch: 0.44, halfWidth: 5.6, halfHeight: 3.7 };
 const FRAME = 1 / 30; // the room is never quite still, so its small movements are drawn at half speed to spare a phone's battery
@@ -27,7 +30,7 @@ const THINGS: Record<ThingId, { up: number; beside?: [x: number, z: number]; rea
 };
 const IDS = Object.keys(THINGS) as ThingId[];
 
-export function createRoomView(calm: boolean): RoomView & View & { towards(thing: ThingId): void; approach(near: number): void } {
+export function createRoomView(calm: boolean): RoomScene {
   const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), room = buildRoom(), { cat, strand, anchors, train, book, door } = room;
   scene.add(room.group);
 
@@ -141,10 +144,11 @@ export function createRoomView(calm: boolean): RoomView & View & { towards(thing
 
     glow.visible = beckon > 0;
     if (state.next) {
-      glow.position.copy(anchors[state.next]);
+      const next = state.next as ThingId;
+      glow.position.copy(anchors[next]);
       if (state.next === 'lamp') glow.position.y -= 0.7;
       if (state.next === 'lights') glow.position.y += 1.1;
-      glow.scale.setScalar(THINGS[state.next].glow);
+      glow.scale.setScalar(THINGS[next].glow);
     }
     glow.material.opacity = beckon * (calm ? 0.55 : 0.5 + 0.25 * Math.sin(time * 1.7)) * (1 + lamp * 0.35); // it has more to compete with once the lamp is on
 

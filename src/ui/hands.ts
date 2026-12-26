@@ -1,6 +1,6 @@
 // What a tap means, given what's in hand. Labels and the 3D mat both go through here.
 import { ONE_PACK, tooMany, type Action, type Game } from '../game/game';
-import { canPlace, type Part, type PostId } from '../mat/board';
+import { canPlace, chipAt, type Part, type PostId } from '../mat/board';
 
 export interface Hands { holding: Part | null; first: PostId | null; selected: string | null }
 export interface Tap { hands: Hands; action: Action | null; say: string | null }
@@ -15,6 +15,11 @@ export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
   const { holding, first } = hands;
   if (!holding) return act({ type: 'measure', post: at });
   if (tooMany(game, holding)) return only({ ...hands, first: null }, ONE_PACK);
+  if (holding.kind === 'chip') { // one tap does it, since it only goes in one way round
+    const a = chipAt(at), b = a && a.replace(/^r\d/, r => `r${Number(r[1]) - 1}`);
+    if (!a || !b) return only(hands, 'It lies across the two middle rows. Tap one of the two lit posts, and leg 1 goes there.');
+    return canPlace(game.board, holding, a, b) === 'ok' ? act({ type: 'place', part: holding, a, b }) : only(hands, "There's already something in its way. Lift that off first.");
+  }
   if (first === null) return only({ ...hands, first: at });
   switch (canPlace(game.board, holding, first, at)) {
     case 'ok': return act({ type: 'place', part: holding, a: first, b: at });
@@ -34,7 +39,7 @@ export function tapPart(game: Game, hands: Hands, id: string): Tap {
     if (hands.holding.kind === kind) return act({ type: 'swap', id, part: hands.holding });
     return only(hands, 'Pick two posts for this, or tap a part of the same kind to swap them.');
   }
-  if (kind === 'switch') return act({ type: 'press', id });
+  if (kind === 'switch' || kind === 'door' || (kind === 'pack' && game.gadget.rails)) return act({ type: 'press', id });
   return only({ ...emptyHands, selected: hands.selected === id ? null : id });
 }
 
@@ -45,7 +50,7 @@ export function handsAfter(hands: Hands, action: Action, game: Game): Hands {
     const lifted = game.before?.board.placed.find(p => p.part.id === action.id)?.part;
     return lifted ? pickUp(hands, lifted) : emptyHands;
   }
-  const turning = ['set', 'measure'].includes(action.type) && game.board.placed.some(p => p.part.id === hands.selected && p.part.kind === 'trimmer'); // its slider stays open, so the leads can go on meanwhile
+  const turning = ['set', 'sense', 'measure', 'hold'].includes(action.type) && game.board.placed.some(p => p.part.id === hands.selected && (p.part.kind === 'trimmer' || p.part.kind === 'sensor')); // its slider stays open, so the leads can go on meanwhile
   const backOnMat = game.board.placed.some(p => p.part.id === hands.holding?.id);
   return EMPTIES.includes(action.type) || backOnMat ? emptyHands : { ...hands, selected: turning ? hands.selected : null };
 }

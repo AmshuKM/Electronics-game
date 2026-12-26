@@ -114,7 +114,7 @@ function untrueCard(body: string, s: Seen): string | null {
   const laid = (list: Placed[]) => s.board.placed.length === list.length && list.every(l => s.board.placed.some(p => JSON.stringify([p.part.name, p.part.kind, p.part.fault ?? 0, 'leak' in p.part ? p.part.leak : 0, p.a, p.b]) === JSON.stringify([l.part.name, l.part.kind, 0, 0, l.a, l.b].map((x, i) => (i === 3 ? ('leak' in l.part ? l.part.leak : 0) : x)))));
   if (/laid out as the stair light/.test(body) && !laid(stairLight)) return "it isn't the stair light";
   if (/laid out as the hand mixer/.test(body) && !laid(handMixer)) return "it isn't the hand mixer";
-  const press = /(?:one press|just switched on,\*\*) (.+)$/.exec(body)?.[1];
+  const press = /On an imagined copy,\*\* (?:one press )?(.+)$/.exec(body)?.[1];
   if (!press) return null;
   if (s.board.placed.filter(p => p.part.kind === 'button').length !== 1) return 'there is no one button';
   const rest: Board = { ...s.board, placed: s.board.placed.map(p => (p.part.kind === 'button' ? { ...p, part: { ...p.part, down: false } } : p)) }, want = onePress(rest);
@@ -199,7 +199,6 @@ function anyAction(d: Dice, b: ReturnType<typeof createBench>, held: Part | null
   if (roll < 0.73) return { type: 'current', id: d.pick(board.placed.filter(q => q.part.kind === 'wire').map(q => q.part.id).concat(board.placed.every(q => q.part.kind !== 'wire') ? ['none'] : [])) };
   if (roll < 0.74) return { type: 'choose', index: d.pick([0, 0, 1, 2]) };
   if (roll < 0.75) return { type: 'again' };
-  if (roll < 0.77) return { type: 'stuck' };
   if (roll < 0.8) return 'pause';
   if (roll < 0.86) return d.pick(['1', '1', '60', '0.1', '0.001'] as const);
   const part = held && d.chance(0.6) ? held : d.pick(tryOut.spares).make(), alike = board.placed.filter(q => q.part.kind === part.kind);

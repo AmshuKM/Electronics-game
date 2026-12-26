@@ -1,10 +1,10 @@
 // The card that tells the story, the tray of parts, and everything along the top. In the room, only the card and some buttons.
 import { gaugeSays } from '../gadgets/gauge';
-import type { RoomCard, ThingId } from '../gadgets/house';
+import type { RoomCard } from '../gadgets/house';
 import { lower } from '../gadgets/shared';
 import { STRIPE_COLOURS, stripes } from '../gadgets/stripes';
 import { meterShows, read, readouts, showOhms, stepOf, tooMany, type Action, type Game } from '../game/game';
-import { cellsIn, isSmallPack, TRIMMER_MOST, type Part, type Placed } from '../mat/board';
+import { cellsIn, isSmallPack, mostOf, SENSES, TRIMMER_STEP, type Part, type Placed } from '../mat/board';
 import type { Rect } from '../scene/camera';
 import { MOST, type Zoom } from '../scene/zoom';
 import type { Hands } from './hands';
@@ -33,7 +33,21 @@ function rich(text: string): Node[] {
 
 interface Does {
   send(a: Action): void; hold(p: Part | null): void; test(): void; leave(): void;
-  open(thing: ThingId): void; toggle(thing: ThingId): void; startOver(): void; setSound(on: boolean): void; flip(): void; step(times: number): void; whole(): void;
+  open(thing: string): void; toggle(thing: string): void; startOver(): void; setSound(on: boolean): void; flip(): void; step(times: number): void; whole(): void;
+}
+
+/** A slider for something that turns or senses: how far it goes, where it is, what it's called, what that is in words, and what moving it does. */
+function sliderFor(part: Part): { most: number; step: number; at: number; name: string; does: string; says: string; to(at: number, held?: true): Action } {
+  const { id } = part;
+  if (part.kind !== 'sensor') {
+    const most = part.kind === 'trimmer' ? mostOf(part) : 0, ohms = part.kind === 'trimmer' ? part.ohms : 0, name = most > 5000 ? 'Dial' : 'Trimmer';
+    return { most, step: Math.max(TRIMMER_STEP, most / 100), at: ohms, name, does: `Turn the ${name.toLowerCase()}`, says: most > 5000 ? `${showOhms(ohms)} ohms.` : `${Math.round((ohms / most) * 100)} percent round.`, to: (at, held) => ({ type: 'set', id, ohms: at, ...(held && { held }) }) };
+  }
+  const { least, most } = SENSES[part.of], { level } = part, to = (level: number, held?: true): Action => ({ type: 'sense', id, level, ...(held && { held }) });
+  if (part.of === 'warmth') return { most, step: 1, at: level, name: 'Warmth', does: 'Warm the sensor, or cool it', says: `${Math.round(level)} \u00b0C.`, to };
+  if (part.of === 'weight') return { most, step: 0.1, at: level, name: 'Weight', does: 'Put more on the pan, or take some off', says: `${level.toFixed(1)} kg.`, to };
+  const times = most / least, LIGHT: [number, string][] = [[0.5, 'Dark'], [5, 'Nearly dark'], [40, 'Dusk'], [200, 'A dim room'], [500, 'A bright room'], [Infinity, 'Daylight']]; // by how many times brighter, as eyes judge it
+  return { most: 100, step: 1, at: Math.round((100 * Math.log(level / least)) / Math.log(times)), name: 'Light', does: 'Light the sensor, or shade it', says: `${LIGHT.find(([lux]) => level < lux)![1]}.`, to: (at, held) => to(at === 100 ? most : least * times ** (at / 100), held) };
 }
 
 export function createPanel({ send, hold, test, leave, open, toggle, startOver, setSound, flip, step, whole }: Does) {
@@ -59,8 +73,8 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   // The trimmer's slider. Until it's let go, only the circuit changes, so the card can't move it from under a finger.
   const slide = $<HTMLInputElement>('slide'), turning = $('turning');
   let knob: Placed | null = null, sliding = '', key = false; // sliding: the trimmer that's still held. key: an arrow key is down, and browsers send "change" at every step of it
-  const letGo = () => { const id = sliding; sliding = ''; if (id) send({ type: 'set', id, ohms: Number(slide.value) }); };
-  slide.addEventListener('input', () => { if (knob) { sliding = knob.part.id; send({ type: 'set', id: sliding, ohms: Number(slide.value), held: true }); } });
+  const letGo = () => { const was = sliding; sliding = ''; if (was && knob) send(sliderFor(knob.part).to(Number(slide.value))); };
+  slide.addEventListener('input', () => { if (knob) { sliding = knob.part.id; send(sliderFor(knob.part).to(Number(slide.value), true)); } });
   slide.addEventListener('change', () => { if (!key) letGo(); });
   slide.addEventListener('keydown', () => { key = true; });
   for (const [on, type] of [[slide, 'keyup'], [slide, 'blur'], [slide, 'pointercancel'], [window, 'blur']] as const) on.addEventListener(type, () => { key = false; letGo(); });
@@ -68,7 +82,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   $('lift-trimmer').addEventListener('click', () => { if (knob) send({ type: 'lift', id: knob.part.id }); });
   $('done').addEventListener('click', () => hold(null));
 
-  let stepShown = '', trayShown = '', inHand: Part | null = null;
+  let stepShown = '', trayShown = '', inHand: Part | null = null, extra: Symbols | undefined; // extra: how the parts of a mat with rails are drawn
   /** The tile a part goes back to: its own if it came with the gadget, otherwise the spare it's one of. */
   const tileOf = (part: Part) => {
     const tiles = [...tray.children] as HTMLElement[];
@@ -101,7 +115,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     if (g) button.hidden = !g.gadget.flips;
     if (flipped) $('tags').hidden = true;
     $('shelf').inert = flipped;
-    if (g && flipped) back.innerHTML = schematic(g.board, g.reading); // numbers and fixed words only
+    if (g && flipped) back.innerHTML = schematic(g.board, g.reading, 'schematic', extra); // numbers and fixed words only
     if (back.hidden === !flipped) return;
     back.hidden = !flipped;
     document.body.classList.toggle('flipped', flipped);
@@ -127,7 +141,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
         hold(t.take());
       });
       b.dataset.id = t.id;
-      b.append(icon(t.part), t.label);
+      b.append(icon(t.part, extra), t.label);
       return b;
     }));
     if (!other) return;
@@ -148,12 +162,13 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     tray.style.visibility = placed ? 'hidden' : ''; // it keeps its place, so nothing on the mat moves
     if (opening) card.style.minHeight = `${card.offsetHeight}px`; // on a phone the slider sits on the card, so a shorter card would move it from under a thumb
     if (!placed) card.style.minHeight = '';
-    if (!g || placed?.part.kind !== 'trimmer') return left;
-    const { ohms } = placed.part, gauges = g.board.placed.filter(p => p.part.kind === 'gauge').map(p => gaugeSays(g.reading?.volts(p.a, p.b) ?? 0)), { text, unit } = meterShows(g);
-    const says = [gauges.length ? `Gauge: ${gauges.join(', ')}.` : '', g.leads.red && g.leads.black ? `Meter: ${text}${unit && ` ${unit}`}.` : ''].filter(Boolean), words = says.join(' ');
+    if (!g || !placed) return left;
+    const slider = sliderFor(placed.part), gauges = g.board.placed.filter(p => p.part.kind === 'gauge').map(p => gaugeSays(g.reading?.volts(p.a, p.b) ?? 0)), { text, unit } = meterShows(g);
+    const says = g.gadget.rails ? [`${slider.name}: ${slider.says}`] : [gauges.length ? `Gauge: ${gauges.join(', ')}.` : '', g.leads.red && g.leads.black ? `Meter: ${text}${unit && ` ${unit}`}.` : ''].filter(Boolean), words = g.gadget.rails ? '' : says.join(' '); // a mat with rails has its meter on show
     $('turned').replaceChildren(...(says.length ? says : ['Trimmer']).flatMap((text, i) => { const whole = document.createElement('span'); whole.textContent = text; return i ? [' ', whole] : [whole]; })); // each stays on one line
-    slide.setAttribute('aria-valuetext', `${Math.round((ohms / TRIMMER_MOST) * 100)} percent round. ${words}`.trim());
-    if (Number(slide.value) !== ohms) slide.value = String(ohms);
+    if (opening) { slide.max = String(slider.most); slide.step = String(slider.step); slide.setAttribute('aria-label', slider.does); turning.setAttribute('aria-label', slider.name); }
+    slide.setAttribute('aria-valuetext', `${slider.says} ${words}`.trim());
+    if (Number(slide.value) !== slider.at) slide.value = String(slider.at);
     if (opening) slide.focus({ preventScroll: true });
     return false;
   }
@@ -161,6 +176,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   return {
     showTurning,
     showRoom({ title: heading, body: words, note, buttons }: RoomCard, say: string) {
+      document.body.classList.remove('railed');
       showPlace('room');
       showBack(null, false);
       showTurning(null, null);
@@ -170,13 +186,16 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       tell(say);
     },
 
-    showMat(g: Game, h: Hands, say: string, flipped: boolean) {
+    showMat(g: Game, h: Hands, say: string, flipped: boolean, symbols?: Symbols) {
+      extra = symbols;
+      document.body.classList.toggle('railed', !!g.gadget.rails);
       showPlace('mat');
       showBack(g, flipped);
       const step = stepOf(g);
       showCard(`${g.gadget.id} ${step.id}`, { heading: read(step.title, g), words: read(step.body, g) }, (step.choices ?? []).map((c, index) => [c.label, () => send({ type: 'choose', index })]));
       tell(say);
-      $('again').textContent = g.gadget.early ? 'Reset' : 'Clear';
+      $('stuck').hidden = !read(step.hints[0], g); // a mat with nothing to get stuck on
+      $('again').textContent = g.gadget.early || g.gadget.start.length ? 'Reset' : 'Clear';
       const emptied = !g.board.placed.length && (g.before?.board.placed.length ?? 0) > 1; // the mat has just been cleared, so let it be brought back
       const wanted = !g.reading || emptied ? 'undo' : g.board.fuse === 'popped' ? 'fuse' : '';
       if (fixes.dataset.for !== wanted) {
@@ -193,7 +212,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       const from = inHand && tileOf(inHand);
       for (const b of tray.children) if ((b as HTMLElement).dataset.id !== 'meter') b.setAttribute('aria-pressed', String(b === from));
       holding.hidden = !h.holding;
-      if (h.holding) held.textContent = `${h.holding.name}: ${h.first ? 'now tap the second post' : placing(g, h.holding)}`;
+      if (h.holding) held.textContent = `${h.holding.name}: ${h.first ? (h.holding.kind === 'transistor' ? 'now tap the post beside it that faces the lamp or motor' : 'now tap the second post') : placing(g, h.holding)}`;
 
       if (putDown) tileOf(putDown)?.focus();
       $('test').hidden = g.gadget.meter !== 'two leads';
@@ -240,8 +259,9 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
 /** How to put down what's in hand. The first post gets the plus side of anything that has one. */
 function placing(g: Game, part: Part): string {
   const { kind } = part;
-  if (tooMany(g, part)) return 'tap the pack on the mat to swap them';
-  const posts = kind === 'wire' ? 'tap any two posts' : `tap two posts next to each other${['pack', 'led', 'gauge'].includes(kind) ? ', plus side first' : ''}`;
+  if (tooMany(g, part)) return `tap the ${g.gadget.rails ? 'battery' : 'pack'} on the mat to swap them`;
+  const plus = ['pack', 'led', 'gauge', 'diode'].includes(kind) || (kind === 'capacitor' && part.farads > 1e-6);
+  const posts = kind === 'wire' ? 'tap any two posts' : kind === 'chip' ? 'tap a lit post for leg 1' : kind === 'transistor' ? 'tap a post for its middle leg' : `tap two posts next to each other${g.gadget.rails ? ', or a rail and a post' : ''}${plus ? ', plus side first' : ''}`;
   return posts + (g.board.placed.some(p => p.part.kind === kind) ? ', or tap a part to swap' : '');
 }
 
