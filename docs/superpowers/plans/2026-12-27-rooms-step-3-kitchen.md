@@ -82,13 +82,13 @@ Built on 27 December 2026. Everything here was measured in Chrome on one compute
 
 | | Limit in the design | Now |
 |---|---|---|
-| The kitchen's download, compressed | 40 KB | 25.5 KB |
+| The kitchen's download, compressed | 40 KB | 26.0 KB |
 | Shapes in the kitchen | 250 | 128 |
 | Triangles in the kitchen | 100,000 | 51,714 |
-| The living room's script | shouldn't grow | 228.9 KB, from 227.0 after step 2 |
-| The whole game, compressed | 600 KB | 382 KB |
+| The living room's script | shouldn't grow | 229.1 KB, from 227.0 after step 2 |
+| The whole game, compressed | 600 KB | 384 KB |
 
-The living room's script grew by 1.9 KB. The notebook, the row that asks for help, the second line on the paper and the finer meter are in the parts of the page that every mat shares.
+The living room's script grew by 2.1 KB. The notebook, the row that asks for help, the second line on the paper and the finer meter are in the parts of the page that every mat shares.
 
 | | Here | Slowed 4 times |
 |---|---|---|
