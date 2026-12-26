@@ -1,6 +1,6 @@
 // One game state and one function that changes it. No drawing, and nothing about any particular gadget.
 import type { Trial } from '../bench/trial';
-import { between, canPlace, hold, isRail, isShorted, lift, needsBench, place, press, resetFuse, sense, set, settle, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
+import { between, canPlace, hold, isRail, lift, needsBench, place, press, resetFuse, sense, set, settle, straightThrough, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 import type { SavedGadget } from '../save/record';
 import type { Happening, Line } from '../sim/live';
 
@@ -74,7 +74,7 @@ export interface Gadget {
   /** The levels that a chip is waiting for on the paper, once the learner has met them. */
   dotted?(g: Game): { volts: number; says: string }[];
   /** What the card needs to find out on an imagined copy, by name. One called "mended" says whether it is. Eight at most. */
-  trials?(g: Game): Record<string, Trial>;
+  trials?(g: Game): Record<string, Trial>; sets?: Part['kind'][]; // sets: what the trials set for themselves, so that a new setting is no new question
   /** How a design brief measures up, if it isn't the book light. */
   bars?(g: Game): Bar[];
   /** A finer meter, with a second pen. */
@@ -137,9 +137,11 @@ const HANGING = "That's already on the mat.";
 const NOT_OHMS = 'Measure a battery in volts, not ohms.';
 const UNSOLVED = "The mat can't work this circuit out, so it's gone quiet. Undo your last change and try another way.";
 
+/** What the trials found still holds when all that has moved is something they set for themselves. */
+const holds = (g: Game, id: string): Found => (g.board.placed.some(p => p.part.id === id && g.gadget.sets?.includes(p.part.kind)) ? g.found : NOTHING);
 const NOTHING: Found = {}, QUIET: readonly Happening[] = [];
 /** Why the fuse has just popped. */
-export const fusePopped = (board: Board): string => (isShorted(board) || board.placed.filter(p => p.part.kind === 'pack').length > 1 ? FUSE_POPPED : FUSE_SHARED);
+export const fusePopped = (board: Board): string => (straightThrough(board) || board.placed.filter(p => p.part.kind === 'pack').length > 1 ? FUSE_POPPED : FUSE_SHARED);
 
 const still: Settle = board => settle(board);
 export function start(gadget: Gadget, how: Settle = still): Game {
@@ -205,7 +207,7 @@ function act(game: Game, action: Action): Game {
   const g: Game = { ...game, say: '', event: null, happened: QUIET };
   switch (action.type) {
     case 'press': {
-      const next = change(g, press(g.board, action.id), 'press');
+      const next = { ...change(g, press(g.board, action.id), 'press'), found: holds(g, action.id) };
       const on = next.board.placed.some(p => p.part.id === action.id && p.part.kind === 'switch' && p.part.on);
       return finish(on ? did(next, 'switched-on') : next, action);
     }
@@ -230,17 +232,18 @@ function act(game: Game, action: Action): Game {
       return finish(action.down ? did(next, 'pressed') : { ...next, say: game.say }, action);
     }
     case 'sense': {
-      const { board, reading } = g.settle(sense(g.board, action.id, action.level), g.leads), next: Game = { ...g, board, reading, found: NOTHING };
+      const { board, reading } = g.settle(sense(g.board, action.id, action.level), g.leads), next: Game = { ...g, board, reading, found: holds(g, action.id) };
       return action.held ? { ...next, say: game.say } : finish(next, action);
     }
-    case 'happened': return finish({ ...g, board: action.board, reading: action.reading, happened: action.what, say: action.say || game.say, event: action.event, ...(action.board !== game.board && { found: NOTHING }) }, action);
+    case 'happened': { const kicked = action.what.filter(h => h.what === 'overvolts').map(h => `kicked:${h.id}`); // what killed it is still to be told long after the message has gone
+      return finish({ ...g, board: action.board, reading: action.reading, happened: action.what, say: action.say || game.say, event: action.event, ...(action.board !== game.board && { found: NOTHING }), ...(kicked.length && { did: new Set([...g.did, ...kicked]) }) }, action); }
     case 'found': {
       const next: Game = { ...g, found: action.found, say: game.say }, known = 'mended' in action.found;
       return finish({ ...next, ...(known && { worked: isFixed(next) }), event: known && isFixed(next) && !game.worked ? 'lit' : null }, action);
     }
     case 'set': {
       const { board } = g.settle(set(g.board, action.id, action.ohms), g.leads), before = { board: g.board, aside: g.aside };
-      const next = connect({ ...g, board, before, wiped: false, found: NOTHING, across: {}, through: g.through && { ...g.through, amps: currentIn({ ...g, board }, g.through.id) } }, g.leads);
+      const next = connect({ ...g, board, before, wiped: false, found: holds(g, action.id), across: {}, through: g.through && { ...g.through, amps: currentIn({ ...g, board }, g.through.id) } }, g.leads);
       if (action.held) return { ...next, say: game.say };
       const done = finish(next, action);
       return done.stepId !== g.stepId && isLit(done) ? { ...done, event: 'lit' } : done;

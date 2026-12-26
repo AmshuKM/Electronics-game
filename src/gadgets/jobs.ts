@@ -6,7 +6,7 @@ import type { Happening } from '../sim/live';
 import { gaveOut } from './parts';
 
 /** ends: what gave out on the way, as in "the LED has died". */
-export interface Job { works: boolean; ends?: string }
+export interface Job { works: boolean; ends?: string; died?: 'overvolts' | 'overheated' } // died: what a transistor died of, if that's all that gave out
 export const LIT = { led: 0.005, bulb: 0.05 }; // amps. Over this it's on, and under half of it it's off
 export const HEARD = 0.015, SILENT = 0.005; // amps through a chime or a buzzer: half its volume, and too little to hear
 const PRESS = 0.1; // seconds, for a short press
@@ -28,7 +28,7 @@ export function begin(mat: Imagined) {
     /** Presses these for a moment. */
     *press(which: Placed[], each?: (passed: number) => void) { for (const id of ids(which)) mat.hold(id, true); yield* on.wait(PRESS, each); for (const id of ids(which)) mat.hold(id, false); },
     /** What a job comes to: it only works if nothing gave out while it did. */
-    end<T extends object>(works: boolean, more: T): Job & T { const ends = gaveOut(whole, news); return { works: works && !ends, ...more, ...(ends && { ends }) }; },
+    end<T extends object>(works: boolean, more: T): Job & T { const ends = gaveOut(whole, news), causes = new Set(news.filter(broke).map(h => h.what)), [cause] = causes; return { works: works && !ends, ...more, ...(ends && { ends }), ...(causes.size === 1 && (cause === 'overvolts' || cause === 'overheated') && { died: cause }) }; },
     get gone() { return news.some(broke); },
     noted(h: Happening) { news.push(h); },
   };

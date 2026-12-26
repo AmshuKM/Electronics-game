@@ -1,6 +1,6 @@
 // What any repair on a mat with rails needs to say: what stops everything, what's different from how it was found, and how to fit a new part. It only ever states what's there, and never blames it.
 import { isFixed, type Game, type Gadget, type Step } from '../game/game';
-import { between, isBlown, isRail, isShorted, legsOf, lift, PLUS, rowCol, type Part, type Placed, type PostId } from '../mat/board';
+import { between, isBlown, isRail, isShorted, legsOf, lift, PLUS, rowCol, straightThrough, type Part, type Placed, type PostId } from '../mat/board';
 import { hasPlus } from '../mat/rails';
 import { liftedText, wired } from './parts';
 import { aName, called, extraName, lower, once, sentence, type Card } from './shared';
@@ -24,6 +24,8 @@ export function honest(value: number, places: number, least: number, most = Infi
 /** "A", "the plus rail", or "row 2, column 3". */
 export const spot = (g: Game, p: PostId): string => { const [row, col] = rowCol(p); return isRail(p) ? `the ${p === PLUS ? 'plus' : 'minus'} rail` : g.gadget.labels[p] ?? `row ${row + 1}, column ${col + 1}`; };
 export const ends = (g: Game, { a, b, part }: Placed) => (part.kind === 'transistor' ? `${spot(g, a)} for its middle leg, then ${spot(g, b)}` : part.kind === 'chip' ? `${spot(g, a)} for its leg 1` : `${spot(g, a)}, then ${spot(g, b)}`);
+/** "the diode from row 1, column 4 to the plus rail", where there may be two of a kind. */
+export const which = (g: Game, { part, a, b }: Placed) => `the ${lower(part.name)}${part.kind === 'transistor' || part.kind === 'chip' ? ` on ${spot(g, a)}` : ` from ${spot(g, a)} to ${spot(g, b)}`}`;
 const ROWS_COUNT = ' Rows count down from the top.';
 export const counted = (words: string) => (/row \d/.test(words) ? words + ROWS_COUNT : words);
 /** Whether the red lead is on one of these and the black on the other, going by wires. */
@@ -45,12 +47,17 @@ const died: Partial<Record<Part['kind'], { title: string; body: string }>> = {
   transistor: { title: 'The transistor has died, stuck on', body: 'It got too hot. Once what did it has been put right, swap it for a new one from the tray.' },
   capacitor: { title: 'The capacitor has burst', body: 'It was in backwards, so it warmed up until it burst. Lift it off, and fit a new one the other way round.' },
 };
+const KICKED = "A motor's current was cut off with nowhere to go, and the push across this shot past 45 V. Once that current has a way round, swap this for a new one from the tray.";
 /** What comes before anything else: a popped fuse, a battery that's switched off, or something that has given out. told: a kind of part whose end the story tells for itself. */
 export function blocked(g: Game, told?: Part['kind']): Card | null {
   const { board } = g, { start } = g.gadget;
   if (board.fuse === 'popped') {
     const title = 'The fuse has popped', nudge = 'Nothing can work until the fuse is pressed.';
-    if (!isShorted(board)) return { title, nudge, body: 'Nothing can work until you press it.', hint: 'Tap Press the fuse.' };
+    if (!isShorted(board)) {
+      const way = straightThrough(board), named = (p: Placed) => (g.gadget.early && board.placed.filter(q => q.part.name === p.part.name).length < 2 ? `the ${lower(p.part.name)}` : which(g, p)), diode = way?.find(p => p.part.kind === 'diode'); // with no short, there's one in any such way
+      if (!way || !diode) return { title, nudge, body: 'Nothing can work until you press it.', hint: 'Tap Press the fuse.' };
+      return { title, nudge: 'It would only pop again as things are.', body: counted(`The battery's push goes straight through ${way.map(named).join(' and ')}, with nothing to slow it down. Turn the diode round, then press the fuse.`), hint: counted(`Tap ${named(diode)}, then Turn round. Then tap Press the fuse.`) };
+    }
     const one = [...board.placed].reverse().find(p => !start.some(s => isHome(p, s)) && !isShorted(lift(board, p.part.id)));
     const name = one && (g.gadget.early ? `extra ${lower(one.part.name)}` : `${lower(one.part.name)} from ${spot(g, one.a)} to ${spot(g, one.b)}`); // on a design brief nothing is extra
     return name ? { title, nudge, body: `The ${name} lets the battery's push straight round. Lift it off, then press the fuse.`, hint: `Tap the ${name}, then Lift off. Then tap Press the fuse.` }
@@ -59,7 +66,7 @@ export function blocked(g: Game, told?: Part['kind']): Card | null {
   const pack = board.placed.find(p => p.part.kind === 'pack')?.part;
   if (pack?.kind === 'pack' && pack.off) return { title: 'The battery box is switched off', nudge: "It's at the top of the mat.", body: "Nothing will happen until it's switched back on.", hint: 'Tap Battery: off.' };
   const dead = board.placed.find(p => isBlown(p.part) && p.part.kind !== told), said = dead && died[dead.part.kind], home = dead && start.find(s => s.part.kind === dead.part.kind);
-  return said ? { ...said, nudge: 'The tray never runs out.', hint: dead.part.kind === 'capacitor' ? counted(`Lift the burst one off. Take a new one from the tray, then tap ${home ? ends(g, home) : `${spot(g, dead.b)}, then ${spot(g, dead.a)}`}.`) : `Tap a new one in the tray, then tap the dead one.` } : null;
+  return said ? { ...said, ...(g.did.has(`kicked:${dead.part.id}`) && { body: KICKED }), nudge: 'The tray never runs out.', hint: dead.part.kind === 'capacitor' ? counted(`Lift the burst one off. Take a new one from the tray, then tap ${home ? ends(g, home) : `${spot(g, dead.b)}, then ${spot(g, dead.a)}`}.`) : `Tap a new one in the tray, then tap the dead one.` } : null;
 }
 
 /** The tile for a new one, if what was here has given out and is off the mat. There's no use in putting that one back. */

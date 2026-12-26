@@ -138,6 +138,15 @@ export function joined({ placed }: Pick<Board, 'placed'>, by: (part: Part) => bo
 export const isWire = (part: Part): boolean => part.fault === 'bridged' || (!part.fault && (part.kind === 'wire' || (part.kind === 'switch' && part.on && !part.corroded) || (part.kind === 'button' && part.down) || (part.kind === 'door' && !part.open) || (part.kind === 'trimmer' && part.ohms < 1)));
 /** Whether the push can get straight round a battery. */
 export const isShorted = (board: Board): boolean => { const find = joined(board, isWire); return board.placed.some(p => p.part.kind === 'pack' && find(p.a) === find(p.b)); };
+/** The parts that the push goes straight through on its way round the battery, counting a diode that lies along the way as well as what's stuck on. Null if there's no such way. */
+export function straightThrough({ placed }: Pick<Board, 'placed'>): Placed[] | null {
+  const pack = placed.find(p => p.part.kind === 'pack' && !p.part.off), came = new Map<PostId, Placed[]>(pack ? [[pack.a, []]] : []), next = pack ? [pack.a] : [];
+  for (let at = next.shift(); at !== undefined; at = next.shift()) for (const p of placed) {
+    const both = isWire(p.part), [a, , c] = legsOf(p), to = p.part.kind === 'transistor' ? c! : p.b, on = (both || (p.part.kind === 'diode' && !p.part.fault)) && a === at ? to : both && to === at ? a! : null;
+    if (on !== null && !came.has(on)) { came.set(on, [...came.get(at)!, ...(p.part.kind === 'wire' ? [] : [p])]); next.push(on); }
+  }
+  return pack ? came.get(pack.b) ?? null : null;
+}
 
 /** Whether current crosses the part from its a post to its b post. Inside a pack it runs from minus to plus. */
 export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== (part.kind === 'pack');

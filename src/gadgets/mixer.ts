@@ -1,6 +1,6 @@
 // The hand mixer: a small capacitor that has shorted, so the chip is always being told to go, and the motor never gets a rest.
 import { inVolts, isFixed, type Gadget, type Game } from '../game/game';
-import { MINUS, PLUS, post, type Part, type Placed } from '../mat/board';
+import { between, MINUS, PLUS, post, type Part, type Placed } from '../mat/board';
 import { but, found, handMixer as good } from '../mat/circuits';
 import { blocked, changed, early, ending, fitting, guess, or, railed, seeing, story, testing, untouched, usual } from './hall';
 import { asHints, guided, jot, noted, notebook, open, reads, taking, type Hints, type Note } from './kitchen';
@@ -31,7 +31,8 @@ const fit = (g: Game) => fitting(g, OLD, { name: 'capacitor', tray: '0.22 \u00b5
 function hints(g: Game): Hints {
   const old = onMat(g, OLD);
   if (!old && g.board.placed.some(p => p.part.kind === 'capacitor')) return asHints(fit(g));
-  if (knows(g)) return ['What joins leg 2 to the minus rail?', 'The small capacitor does. It should fill and empty, over and over, and let nothing straight through.', fit(g).hint];
+  const there = g.board.placed.some(p => p.part.kind === 'capacitor' && between(p, post(3, 1), MINUS));
+  if (knows(g)) return [`What ${there ? 'joins' : 'should join'} leg 2 to the minus rail?`, `${there ? 'The small capacitor does. It should' : 'A small capacitor should. It would'} fill and empty, over and over, and let nothing straight through.`, fit(g).hint];
   return ['Is it the motor, or is it what the motor is being told? Look at what comes out of the chip.', 'Leg 3, at A, is what works the motor. Leg 2, at B, is what tells the chip to go. Read them both against the minus rail, and turn the dial.',
     old ? 'Leg 2 never gets a push, so the chip is always being told to go. Lift off the small capacitor that joins it to the minus rail, and test it.' : "With the old capacitor in, leg 2 never got a push. Test it. It's in your hand, or in the tray."];
 }
@@ -53,6 +54,7 @@ export const handMixer: Gadget = {
     ...[47, 470, 4700].map(ohms => spare(`r${ohms}`, `${ohms} ohms`, { name: `${ohms} ohm resistor`, kind: 'resistor', ohms })),
   ],
   warmth: () => 0,
+  sets: ['trimmer'],
   trials: g => ({ mended: mixerJob, ...(g.did.has('carry-on') && isSlowed(g) && { takes: takesJob }) }),
   dotted: waitingFor,
   notebook: notebook(NOTES),
@@ -94,7 +96,7 @@ export const handMixer: Gadget = {
       id: 'answer', title: g => (g.did.has('guess:right') ? 'The resistor takes more. You called it.' : 'The resistor takes more'), hints: ['Both numbers are for the whole mixer, chip and all.', PICK], choices: [{ label: 'Put it back', lays: MENDED, did: 'finish' }], done: g => g.did.has('finish'),
       body: g => { const [, turns, mA] = [...g.did].find(f => f.startsWith('took:'))?.split(':') ?? []; return `On an imagined copy, the resistor let the motor turn ${turns} times a minute, and the battery gave ${mA} mA. With pulses it takes about 44 mA to go nearly as fast. The difference turns into heat, in the resistor.`; },
     },
-    ending('The hand mixer works again', "A motor like this is only ever on or off, and the gaps are what slow it down. The small capacitor had shorted. That's one of three ways a capacitor can let you down: it can also dry out, or leak."),
+    ending('The hand mixer works again', "A motor like this is only ever on or off, and the gaps are what slow it down. The small capacitor had shorted. That's one of three ways a capacitor can let you down: it can also dry out, or leak. This mixer runs on batteries. Never open up one that plugs into the wall."),
   ],
   early: early(g => seeing(g, OLD, 'capacitor')),
   remark: (g, action) => remarks(g, action),

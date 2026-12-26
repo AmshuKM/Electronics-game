@@ -24,11 +24,14 @@ const backOhms = (g: Game) => g.board.placed.flatMap(p => (p.part.kind === 'resi
 /** How often it has begun to sound with the slider where it is, and with nothing on the mat changed. */
 const count = (g: Game): { at: number; times: number } => { const [, at, times] = [...g.did].map(f => /^beeps:([\d.]+):(\d+)$/.exec(f)).find(m => m) ?? []; return { at: Number(at ?? NaN), times: Number(times ?? 0) }; };
 
+/** The same, of those that both pens were on for. */
+const crossed = (g: Game): number => Number([...g.did].map(f => /^crossed:(\d+)$/.exec(f)?.[1]).find(Boolean) ?? 0);
+
 const NOTES: Note[] = [
   { id: 'chatter', sees: g => plain(g) && count(g).times >= 3 && count(g).at.toFixed(1), says: at => `At about ${at} \u00b0C, it kept on starting and stopping.` },
   { id: 'quiet', sees: g => plain(g) && reads(g, B) && buzz(g) <= SILENT && settled(g) && line(g), says: v => `With the alarm quiet, the line at B read ${v}.` },
   { id: 'loud', sees: g => plain(g) && reads(g, B) && buzz(g) >= HEARD && settled(g) && line(g), says: v => `While it sounded, the line at B read ${v}.` },
-  { id: 'both', sees: g => plain(g) && both(g, A, B) && count(g).times >= 2 && started(g), says: 'On the paper, the line from A wobbled back and forth across the one from B.' },
+  { id: 'both', sees: g => plain(g) && both(g, A, B) && crossed(g) >= 2 && started(g), says: 'On the paper, the line from A wobbled back and forth across the one from B.' },
   { id: 'back', sees: g => g.tested?.id === OLD, says: 'The resistor from the output back to the line was 2,200,000 ohms.' },
 ];
 const knows = (g: Game) => g.did.has('found');
@@ -44,7 +47,7 @@ const fit = (g: Game) => fitting(g, OLD, { name: 'resistor', tray: '220,000 ohms
 function hints(g: Game): Hints {
   if (!onMat(g, OLD)) return asHints(fit(g));
   if (knows(g)) return ['How far does the line move when the alarm sounds? And how far does the air wobble?', 'The big resistor should pull the line well out of reach as soon as it sounds. This one hardly moves it.', fit(g).hint];
-  return ["It can't make up its mind. What is it comparing with what?", "The chip compares A, which follows the sensor, with B, which is the line to cross. Put the red lead on A, the black lead on the minus rail, and the blue lead from the tray on B. Then warm the sensor to a little over 8 degrees.",
+  return ["It can't make up its mind. What is it comparing with what?", "The chip compares A, which follows the sensor, with B, which is the line to cross. Put the red lead on A, the black lead on the minus rail, and the blue lead from the tray on B. Then set the sensor to a little over 8 degrees.",
     'Once it sounds, the big resistor from the output should move the line out of reach. This one is too big to move it far. Swap it for one that\'s ten times smaller: 220,000 ohms.'];
 }
 const WARM = 'Tap Warmth sensor, and slide it to 8.4 \u00b0C. Then wait a few seconds.';
@@ -65,13 +68,16 @@ export const fridgeAlarm: Gadget = {
     spare('transistor', 'New transistor', { name: 'Transistor', kind: 'transistor' }), spare('wire', 'Wire', { name: 'Wire', kind: 'wire' }),
   ],
   warmth: () => 0,
-  trials: () => ({ mended: fridgeJob }),
+  trials: () => ({ mended: fridgeJob }), sets: ['sensor'],
   watch: g => g.board.placed.flatMap(p => (p.part.kind === 'sounder' ? [{ id: 'sounds', post: p.a, from: p.b, volts: HEARD * p.part.ohms }] : [])),
   notebook: notebook(NOTES),
   notice: g => {
     const { at, times } = count(g), was = [...g.did].filter(f => f.startsWith('beeps:')), rose = started(g), same = plain(g) && at === level(g);
     const facts = rose || !same ? was.map(f => `!${f}`) : [];
     if (rose && plain(g)) facts.push(`beeps:${level(g)}:${same ? times + 1 : 1}`);
+    const penned = same && both(g, A, B), before = crossed(g); // the paper only shows what happened since they went on
+    if (before && (rose || !penned)) facts.push(`!crossed:${before}`);
+    if (rose && penned) facts.push(`crossed:${before + 1}`);
     facts.push(...jot(NOTES, taking(g, facts)));
     const now = taking(g, facts);
     if (noted(now, 'both') || noted(now, 'quiet', 'loud')) facts.push('found');
@@ -81,7 +87,7 @@ export const fridgeAlarm: Gadget = {
   steps: [
     open({ besides: [OLD], hints }),
     ...guided(
-      { id: 'try', ...story(or([OLD], g => ({ title: "It can't make up its mind", nudge: 'It happens between 8 degrees and 8.6.', body: `This should sound once the fridge has got too warm, and then go on. ${near(g) ? 'The sensor is warm enough now. Wait, and watch the buzzer.' : 'Tap the warmth sensor, and warm it to a little over 8 degrees. Then watch the buzzer.'}`, hint: WARM }), OLD)), done: g => noted(g, 'chatter') || knows(g) },
+      { id: 'try', ...story(or([OLD], g => ({ title: "It can't make up its mind", nudge: 'It happens between 8 degrees and 8.6.', body: `This should sound once the fridge has got too warm, and then go on. ${near(g) ? 'The sensor is warm enough now. Wait, and watch the buzzer.' : 'Tap the warmth sensor, and set it to a little over 8 degrees. Then watch the buzzer.'}`, hint: WARM }), OLD)), done: g => noted(g, 'chatter') || knows(g) },
       { id: 'pens', ...story(or([OLD], g => ({ title: 'What is it comparing?', nudge: 'The blue lead is the first thing in the tray.', body: `The chip is a **comparator**. It compares A, which follows the sensor, with B, which is the line to cross. Put the red lead on A, the black lead on the minus rail, and the blue lead on B.${near(g) ? ' Then watch the paper.' : ' Then keep the sensor a little over 8 degrees, and watch the paper.'}`, hint: 'Tap A, then the minus rail. Then tap Blue lead in the tray, and B.' }), OLD)), done: knows },
       {
         id: 'blame', title: 'The line hardly moves', body: "The air in a fridge never holds still, so A wobbles. Each time it crosses B, the chip changes its mind. The big resistor runs from the output back to the line, so that sounding moves the line a little. What does this alarm need?",
@@ -101,7 +107,7 @@ export const fridgeAlarm: Gadget = {
         : { title: 'Now find out', nudge: "It's in the tray.", body: 'Swap the 22,000 ohm resistor in for the one from the output back to the line. Then warm the sensor until it sounds.', hint: `Tap 22,000 ohms, then tap ${backOhms(g) ? `the ${showOhms(backOhms(g)!)} ohm resistor` : 'row 1, column 3, then row 1, column 4. Rows count down from the top'}.` })), done: g => g.did.has('late'),
     },
     { id: 'answer', title: g => (g.did.has('guess:right') ? 'It waits too long. You called it.' : 'It waits too long'), body: "With 22,000 ohms it keeps quiet until the fridge is at about 16 \u00b0C, and that's no use to the milk. If the line moves too little, the alarm chatters. If it moves too far, the alarm is late.", hints: ['Try them both, and compare.', PICK], choices: [{ label: 'Put the other one back', lays: MENDED, did: 'finish' }], done: g => g.did.has('finish') },
-    ending('The fridge alarm works again', "Nothing was broken. One resistor had one stripe of the wrong colour, and was ten times too big. When something can't make up its mind, look for what should hold it to its choice. How cold a real fridge ought to be is for its maker to say, and not for this one."),
+    ending('The fridge alarm works again', "Nothing was broken. One resistor had one stripe of the wrong colour, and was ten times too big. When something can't make up its mind, look for what should hold it to its choice. How cold a real fridge ought to be is for its maker to say, and not for this one. Never open up anything that plugs into the wall."),
   ],
   early: early(() => "To see what was wrong, press Reset. Then put the red lead on A, the blue one on B and the black one on the minus rail, and warm the sensor to a little over 8 degrees."),
   remark: (g, action) => remarks(g, action),

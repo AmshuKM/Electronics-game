@@ -3,7 +3,7 @@ import type { Trial } from '../bench/trial';
 import { FLAPS, isFixed, type Bar, type Choice, type Gadget, type Game } from '../game/game';
 import { canPlace, isBlown, legsOf, MINUS, PLUS, type Part, type Placed } from '../mat/board';
 import { cookerFan as pulsed, fridgeAlarm, handMixer, rampFan } from '../mat/circuits';
-import { blocked, counted, ends, honest, isHome, isTurned, railed, sizeOf, spot, story } from './hall';
+import { blocked, counted, ends, honest, isHome, isTurned, railed, sizeOf, spot, story, which } from './hall';
 import { BETWEEN, cookerJob, QUIET, STRONG, verdict, WATTS, type CookerJob } from './kitchenjobs';
 import { walking } from './kitchen';
 import { remarks, waitingFor, wired } from './parts';
@@ -62,14 +62,9 @@ const MIXER: Hints = { nudge: 'What sets how fast the motor goes in the hand mix
 const COMPARE: Hints = { nudge: 'One half of the chip can make a ramp, and the other can compare the warmth with it.', hint: 'Let one half fill a capacitor and empty it again, so that its push goes up and down. Compare that with a point that rises as the sensor warms, and the other half is on for longer the hotter it gets.' };
 const LOUD: Hints = { nudge: 'Shorter pulses, or longer gaps, would slow it down.', hint: "In the mixer's circuit the 4700 ohms set how long each pulse is. With less there, the pulses are shorter." }, WEAK: Hints = { nudge: 'Longer pulses, or shorter gaps, would speed it up.', hint: "In the mixer's circuit the 4700 ohms set how long each pulse is. With more there, the pulses are longer." };
 const usual = (g: Game): Hints => (chipOf(g) === 'comparator' ? COMPARE : MIXER);
-/** Whether every motor has a diode beside it, from one of its ends to the other. */
-function guarded(g: Game): boolean {
-  const same = wired(g.board), { placed } = g.board, across = (p: Placed, q: Placed) => (same(p.a) === same(q.a) && same(p.b) === same(q.b)) || (same(p.a) === same(q.b) && same(p.b) === same(q.a));
-  return placed.every(m => m.part.kind !== 'motor' || placed.some(d => d.part.kind === 'diode' && across(d, m)));
-}
-function givesOut(g: Game, what: string): Pick<Card, 'body' | 'nudge' | 'hint'> {
-  const body = `On an imagined copy, ${what}.`;
-  if (/transistor/.test(what) && !guarded(g)) return { body, nudge: "What happens to a motor's current when it's cut off?", hint: 'It shoves until something gives. A diode beside the motor gives it a way round, with its plus side on the end that faces the transistor.' };
+function givesOut({ ends, died }: CookerJob): Pick<Card, 'body' | 'nudge' | 'hint'> {
+  const what = ends!, body = `On an imagined copy, ${what}.${died === 'overvolts' ? ' The push across it shot past 45 V.' : died === 'overheated' ? ' It got too hot.' : ''}`;
+  if (died === 'overvolts') return { body, nudge: "What happens to a motor's current when it's cut off?", hint: 'It shoves until something gives. A diode beside the motor gives it a way round, with its plus side on the end that faces the transistor.' };
   if (/fuse/.test(what)) return { body: `${body} At some point, too much was let through.`, nudge: 'Follow the push from the plus rail to the minus rail.', hint: 'Look for a way round with nothing in it to hold the current back.' };
   return { body, nudge: 'What was it asked to carry?', hint: 'Change one thing at a time, and see what the bars say.' };
 }
@@ -81,9 +76,10 @@ function designing(g: Game): Card {
   if (!has(g, 'motor')) return { title: 'A fan that minds itself', body: `Barely there at 20 degrees, going for it at 80, and somewhere in between on the way. ${chipOf(g) ? (hasPower(g) ? "The chip has its power. What it's told, and what it works, are up to you." : "The chip has no power as it is: one of its legs has to be on the plus side, and one on the minus side.") : 'There\'s no chip on the mat now, and the tray has both kinds.'}`, ...usual(g) };
   if (e === undefined) return { title: 'Warming the hob', body: 'An imagined copy is going from 20 degrees to 80, to see what the fan does.', ...usual(g) };
   if (e === FLAPS) return { title: "The chip won't settle", body: `${copy} it switched on and off thousands of times a second.`, nudge: 'What sets how long each pulse is?', hint: 'A capacitor that fills and empties does, and the resistors it does that through. More of either makes it slower.' };
-  if (e.ends) return { title: 'Something gives out', ...givesOut(g, e.ends) };
+  if (e.ends) return { title: 'Something gives out', ...givesOut(e) };
   const is = verdict(e), [cold, warm, hot] = e.shares, off = between(e);
-  if (Math.max(cold, warm, hot) < 0.02) return { title: "It doesn't turn yet", body: `${copy} the fan stood still from 20 degrees to 80.`, nudge: "Does the motor's own transistor ever get a push on its middle leg?", hint: 'Warm the sensor yourself, and measure from that middle leg to the minus rail. It takes about 0.8 V.' };
+  if (Math.max(cold, warm, hot) < 0.02) return { title: "It doesn't turn yet", body: `${copy} the fan stood still from 20 degrees to 80.`, ...(!has(g, 'transistor') ? { nudge: "The chip can't give a motor what it needs. What works the motor in the hand mixer?", hint: 'A transistor does. The chip pushes its middle leg, and then it lets the motor have all it needs.' }
+    : { nudge: 'Does the transistor ever get a push on its middle leg?', hint: `${has(g, 'sensor') ? 'Warm the sensor yourself, and measure' : 'Measure'} from that middle leg to the minus rail. It takes about 0.8 V.` }) };
   if (!has(g, 'sensor')) return { title: 'It takes no notice of the hob', body: `${copy} it went at ${percent(cold)}% of full speed, and the hob made no difference. Nothing on the mat can feel the warmth.`, ...usual(g) };
   if (off === 'backwards') return { title: 'It slows down as it gets hotter', body: `${copy} it went at ${percent(cold)}% of full speed at 20 degrees, and ${percent(hot)}% at 80.`, nudge: 'A warmth sensor lets more through as it warms. What does that do here?', hint: "Put the sensor where letting more through makes the fan faster. In the mixer's circuit, that's where the dial is." };
   if (!is.cool) return { title: 'The transistor cooks', body: `${copy} one took ${heat(e)} watts, with the hob at about ${e.at} degrees. In warm air like this it can only shed ${WATTS}.`, nudge: "A transistor that's half on holds back a push and carries a current at once. That's what heats it.", hint: 'Keep it either fully on or fully off, a hundred times a second or more. Let the warmth decide how long it\'s on for each time.' };
@@ -117,8 +113,6 @@ const WHY: Record<'timer' | 'comparator', Whys> = {
 const tileFor = (g: Game, part: Part) => g.gadget.spares.find(s => { const p = s.make(); return p.kind === part.kind && sizeOf(p) === sizeOf(part) && (p.kind !== 'chip' || p.type === (part as typeof p).type); })!.label;
 /** Where a part goes, as a sentence. */
 const goes = (g: Game, { part, a, b }: Placed) => (part.kind === 'transistor' ? `Its middle leg goes on ${spot(g, a)}, and the leg that faces the motor on ${spot(g, b)}.` : part.kind === 'chip' ? `Its leg 1 goes on ${spot(g, a)}.` : `It goes from ${spot(g, a)} to ${spot(g, b)}.`);
-/** "the diode from row 1, column 4 to the plus rail", since there may be two of a kind. */
-const which = (g: Game, { part, a, b }: Placed) => `the ${lower(part.name)}${part.kind === 'transistor' || part.kind === 'chip' ? ` on ${spot(g, a)}` : ` from ${spot(g, a)} to ${spot(g, b)}`}`;
 /** The next thing to do on the way to a design that passes, whatever has been built so far. */
 function towards(g: Game): Card {
   const type = chipOf(g) === 'comparator' ? 'comparator' : 'timer', design = type === 'timer' ? pulsed : rampFan, order = [...POWER[type], ...WHY[type]];
@@ -158,6 +152,7 @@ export const cookerFan: Gadget = {
     spare('timer', 'Timer chip', { name: 'Timer chip', kind: 'chip', type: 'timer' }), spare('comparator', 'Comparator chip', { name: 'Comparator chip', kind: 'chip', type: 'comparator' }), spare('pack6', '6 V pack', { name: '6 V pack', kind: 'pack', volts: 6 }),
   ],
   warmth: () => 0,
+  sets: ['sensor'],
   trials: (g): Record<string, Trial> => (has(g, 'motor') && has(g, 'pack') ? { mended: cookerJob } : {}),
   dotted: waitingFor,
   bars: cookerBars,

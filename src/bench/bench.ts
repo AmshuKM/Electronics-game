@@ -1,7 +1,7 @@
 // The bench: runs a mat with rails, keeps its clock, holds the pen, and tells the game's story when something happens. No drawing, and nothing about any particular gadget.
 import { aboutFailure, EMPTIED } from '../gadgets/parts';
 import { FLAPS, inVolts, meterShows, play, resume, showMilliamps, start, stepOf, type Action, type Found, type Gadget, type Game, type Settle } from '../game/game';
-import { fail, hold, lift, type Board, type Reading } from '../mat/board';
+import { fail, hold, lift, type Board, type Part, type Reading } from '../mat/board';
 import { circuitOf } from '../mat/rails';
 import type { SavedGadget } from '../save/record';
 import { createLive, type Happening, type Live, type LivePart } from '../sim/live';
@@ -176,7 +176,7 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
   let restFor: Board | null = null, restKey = '';
   function think(enough?: () => boolean) {
     if (!gadget.trials) return;
-    if (game.board !== restFor) { restFor = game.board; restKey = JSON.stringify(atRest(game.board)); }
+    if (game.board !== restFor) { restFor = game.board; restKey = JSON.stringify(atRest(gadget.sets ? { ...game.board, placed: game.board.placed.map(p => (gadget.sets!.includes(p.part.kind) ? { ...p, part: { ...p.part, level: 0, on: false, ohms: 0 } as unknown as Part } : p)) } : game.board)); }
     const key = restKey, wanted: [string, Trial][] = Object.entries(gadget.trials(game)).slice(0, MOST_TRIALS);
     let answers = known.get(key);
     if (!answers) known.set(key, (answers = {}));

@@ -50,8 +50,10 @@ function hints(g: Game): Hints {
 }
 /** Putting a new transistor in, and catching what kills it. */
 function watching(g: Game): Card {
+  if (transistor(g) && !transistor(g)!.part.fault && transistor(g)!.b !== A) return fitting(g, OLD, { name: 'transistor', why: '' });
+  if (diode(g) && !diode(g)!.part.fault && !caught(g)) return fitting(g, DIODE, { name: 'diode', why: '' });
   const t = transistor(g), dead = !!t?.part.fault && t.part.id !== OLD, there = reads(g, A), title = dead ? 'That one is dead as well' : 'Put a new one in, and watch', leads = 'Put the red lead on A and the black lead on the minus rail, to see the push across it.';
-  if (!t || t.part.fault) return { title, nudge: 'The tray never runs out.', body: `${dead && noted(g, 'again') ? 'It worked until the switch went off. ' : ''}Fit ${dead ? 'another one' : 'a new transistor'}${t ? '' : ' where the old one was'}.${there ? '' : ` ${leads}`}`, hint: `Tap New transistor, then tap ${t ? `the ${dead ? 'dead' : 'old'} one` : 'B for its middle leg, then A'}.` };
+  if (!t || t.part.fault) return { title, nudge: 'The tray never runs out.', body: `${dead && g.did.has(`ended:${t.part.id}`) ? 'It worked until the switch went off. ' : ''}Fit ${dead ? 'another one' : 'a new transistor'}${t ? '' : ' where the old one was'}.${there ? '' : ` ${leads}`}`, hint: `Tap New transistor, then tap ${t ? `the ${dead ? 'dead' : 'old'} one` : 'B for its middle leg, then A'}.` };
   if (!there) return { title, nudge: 'The paper needs both leads before it can draw.', body: `There's a good transistor in. ${leads}`, hint: 'Tap A, then the minus rail.' };
   if (!switchOn(g)) return { title, nudge: "Give the wheel a second or two to get up to speed.", body: 'Switch the fan on, and let it get going.', hint: 'Tap Switch: off.' };
   return { title, nudge: "What happens lasts a few millionths of a second, so the clock has to go very slowly.", body: 'Now slow the clock right down with the speed button. Then switch off, and watch the paper.', hint: 'Tap the speed button until it says 1000x slower. Then tap Switch: on.' };
@@ -72,7 +74,7 @@ export const deskFan: Gadget = {
     spare('wire', 'Wire', { name: 'Wire', kind: 'wire' }), spare('r1000', '1000 ohms', { name: '1000 ohm resistor', kind: 'resistor', ohms: 1000 }),
   ],
   warmth: () => 0,
-  trials: () => ({ mended: fanJob }),
+  trials: () => ({ mended: fanJob }), sets: ['switch'],
   watch: g => g.board.placed.flatMap(p => (p.part.kind === 'bulb' ? [{ id: 'bulb', post: p.a, from: p.b, volts: 1 }] : p.part.kind === 'motor' ? [{ id: 'motor', post: p.a, from: p.b, volts: 3 }] : [])),
   notebook: notebook(NOTES),
   notice: g => {
@@ -80,6 +82,7 @@ export const deskFan: Gadget = {
     if (noted(now, 'kick') || noted(now, 'diode')) facts.push('found');
     if (laid(g) && !switchOn(g) && stuck(g) && g.did.has('switched-on')) facts.push('ignored');
     if (laid(g) && switchOn(g) && !stuck(g) && (g.reading?.volts(PLUS, A) ?? 0) > 3) facts.push(`ran:${transistor(g)!.part.id}`);
+    if (died(g)) facts.push(`ended:${transistor(g)!.part.id}`);
     if (!onBulb(g)) facts.push('!bulb-lit'); else if (switchOn(g) && flows(g, 'bulb')) facts.push('bulb-lit'); else if (!switchOn(g) && !flows(g, 'bulb') && g.did.has('bulb-lit')) facts.push('no-kick');
     return facts;
   },
@@ -111,7 +114,7 @@ export const deskFan: Gadget = {
       choices: [{ label: 'Do it for me', lays: BULB }], done: g => g.did.has('no-kick'),
     },
     { id: 'answer', title: g => (g.did.has('guess:right') ? 'No kick at all. You called it.' : 'No kick at all'), body: "With a bulb there, the push only goes back up to the battery's own 6 V. A bulb lets go of its current at once. A coil keeps a little energy of its own, and when it's cut off, that has to go somewhere.", hints: ['Try them both, and compare the lines.', PICK], choices: [{ label: 'Put them back', lays: MENDED, did: 'finish' }], done: g => g.did.has('finish') },
-    ending('The desk fan works again', "When the same part dies again and again, look for what kills it. This motor's kick lasts millionths of a second, and a real transistor might live through a few of them. A bigger motor or coil can give you a nasty jolt."),
+    ending('The desk fan works again', "When the same part dies again and again, look for what kills it. This motor's kick lasts millionths of a second, and a real transistor might live through a few of them. A bigger motor or coil can give you a nasty jolt. This fan runs on batteries. Never open up one that plugs into the wall."),
   ],
   early: early(g => seeing(g, DIODE, 'diode')),
   remark: (g, action) => remarks(g, action, () => (laid(g) && !switchOn(g) && stuck(g) && reads(g, A) ? 'There was no push across the transistor, with the switch off. A switch with no push across it is a closed switch.' : null)),

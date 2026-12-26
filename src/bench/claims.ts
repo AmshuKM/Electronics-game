@@ -6,21 +6,21 @@ import { circuitOf } from '../mat/rails';
 import { createLive } from '../sim/live';
 import { ALWAYS } from './always';
 import type { Bench } from './bench';
-import { legs, path, plainWire, shut, type Move, type Seen, type Sentence } from './judge';
+import { round, legs, path, plainWire, shut, type Move, type Seen, type Sentence } from './judge';
 
 
 // ---- a mat of our own
 const without = (board: Board): Board => ({ ...board, placed: board.placed.map(p => (p.part.kind === 'button' ? { ...p, part: { ...p.part, down: false } } : p.part.kind === 'pack' ? { ...p, part: { id: p.part.id, name: p.part.name, kind: 'pack', volts: p.part.volts } } : p.part.kind === 'door' ? { ...p, part: { ...p.part, open: false } } : p)) }); // nobody pressing, the box on, the door shut
 export function own(from: Board, slow = false, patience = 800) { // patience: how many flips of a chip it sits through
   let board = without(from), high = 0;
-  const live = createLive(circuitOf(board), { finer: slow ? 1 : 2 }), gone: string[] = [], started: number[] = [];
+  const live = createLive(circuitOf(board), { finer: slow ? 1 : 2 }), gone: string[] = [], why: string[] = [], started: number[] = [];
   const to = (kind: Part['kind'], more: object) => { board = { ...board, placed: board.placed.map(p => (p.part.kind === kind ? { ...p, part: { ...p.part, ...more } as Part } : p)) }; live.change(circuitOf(board)); };
   return {
-    live, gone, started, to, get high() { return high; }, get tired() { return high >= patience; }, get board() { return board; }, turns: () => Math.max(0, ...board.placed.filter(p => p.part.kind === 'motor').map(p => Math.abs(live.now.speed(p.part.id)))), has: (...kinds: Part['kind'][]) => board.placed.some(p => kinds.includes(p.part.kind)),
+    live, gone, why, started, to, get high() { return high; }, get tired() { return high >= patience; }, get board() { return board; }, turns: () => Math.max(0, ...board.placed.filter(p => p.part.kind === 'motor').map(p => Math.abs(live.now.speed(p.part.id)))), has: (...kinds: Part['kind'][]) => board.placed.some(p => kinds.includes(p.part.kind)),
     most: (...kinds: Part['kind'][]) => Math.max(0, ...board.placed.filter(p => kinds.includes(p.part.kind)).map(p => Math.abs(live.now.amps(p.part.id)))),
     /** A chip that flips all the time is given up on, since two days of it would take for ever. No time passes from then on, so whoever waits for something has to ask tired as well. */
     run(t: number, each?: (h: number) => void) { for (let left = t, busy = high > 0; left > 1e-9 && !this.tired;) { const now = Math.min(left, busy ? 0.5 : left), was = high; left -= this.some(now, each); busy = high > was + 3; } },
-    some(t: number, each?: (h: number) => void) { const from = live.seconds; let steps = 0; for (const h of live.go(t, each, () => ++steps > 5000)) { if (h.what === 'high') high++; else if (h.what === 'started') started.push(h.at); else if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) { gone.push(h.id); board = fail(board, h.id, h.what as 'blew'); } } return live.failed ? t : Math.max(live.seconds - from, t * 1e-9); },
+    some(t: number, each?: (h: number) => void) { const from = live.seconds; let steps = 0; for (const h of live.go(t, each, () => ++steps > 5000)) { if (h.what === 'high') high++; else if (h.what === 'started') started.push(h.at); else if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) { gone.push(h.id); why.push(h.what); board = fail(board, h.id, h.what as 'blew'); } } return live.failed ? t : Math.max(live.seconds - from, t * 1e-9); },
     press(t = 0.1, each?: (h: number) => void) { this.to('button', { down: true }); this.run(t, each); this.to('button', { down: false }); },
   };
 }
@@ -40,12 +40,15 @@ export const heard = new WeakSet<object>();
 export const past = (fits: Sentence[1]): Sentence[1] => (m, s) => { if (s.action && heard.has(s.action)) return true; const ok = fits(m, s); if (ok === true && s.action) heard.add(s.action); return ok; };
 export const all = (work: (s: Seen) => boolean) => (_: RegExpMatchArray, s: Seen) => work(s);
 
+/** What each dead transistor on the mat died of, as this judge saw it. */
+export const fell = (s: Seen) => mat(s).placed.filter(p => p.part.kind === 'transistor' && p.part.fault === 'bridged' && p.part.name.startsWith('Dead')).map(p => s.causes.get(p.part.id));
+
 /** What a card or a hint claims about any repair's mat. */
 export const GENERAL: Sentence[] = [
   // what comes first
-  [/^The fuse has popped$|^Tap Press the fuse\.$|^Nothing can work until (?:the fuse is pressed|you press it)\.$/, all(s => mat(s).fuse === 'popped')], [/^The (?:extra )?(.+?) lets the battery's push straight round\.$/, (_, s) => mat(s).fuse === 'popped' && path(mat(s), '+', '-', p => p.kind !== 'pack' && (plainWire(p) || p.fault === 'bridged' || (['door', 'button', 'switch'].includes(p.kind) && shut(p)) || (p.kind === 'trimmer' && p.ohms < 1)))],
+  [/^The fuse has popped$|^Tap Press the fuse\.$|^Nothing can work until (?:the fuse is pressed|you press it)\.$/, all(s => mat(s).fuse === 'popped')], [/^It would only pop again as things are\.$|^The battery's push goes straight through .+ and .+, with nothing to slow it down\.$/, all(s => mat(s).fuse === 'popped' && round(mat(s)))], [/^Turn the diode round, then press the fuse\.$/, all(s => mat(s).fuse === 'popped' && round(mat(s)) && mat(s).placed.some(p => p.part.kind === 'diode' && !round(mat(s), p.part.id)))], [/^The (?:extra )?(.+?) lets the battery's push straight round\.$/, (_, s) => mat(s).fuse === 'popped' && path(mat(s), '+', '-', p => p.kind !== 'pack' && (plainWire(p) || p.fault === 'bridged' || (['door', 'button', 'switch'].includes(p.kind) && shut(p)) || (p.kind === 'trimmer' && p.ohms < 1)))],
   [/^Something lets the battery's push straight round\.$/, all(s => mat(s).fuse === 'popped')], [/^The battery box is switched off$|^Nothing will happen until it's switched back on\.$|^The battery is off\.$/, all(s => boxOff(s))], [/^Tap Battery: off\.$/, all(s => boxOff(s))], [/^Tap Battery: on\.$/, all(s => !boxOff(s))],
-  [/^An LED has died$|^More than 30 mA went through it, which is more than it can take\.$/, all(s => mat(s).placed.some(p => p.part.kind === 'led' && !!p.part.fault))], [/^Tap a new one in the tray, then tap the dead one\.$/, all(s => mat(s).placed.some(p => p.part.name.startsWith('Dead')))], [/^The capacitor has burst$|^It was in backwards, so it warmed up until it burst\.$/, all(s => mat(s).placed.some(p => p.part.kind === 'capacitor' && p.part.fault === 'open' && p.part.name.startsWith('Burst')))], [/^The transistor has died, stuck on$|^It got too hot\.$/, all(s => mat(s).placed.some(p => p.part.kind === 'transistor' && p.part.fault === 'bridged' && p.part.name.startsWith('Dead')))],
+  [/^An LED has died$|^More than 30 mA went through it, which is more than it can take\.$/, all(s => mat(s).placed.some(p => p.part.kind === 'led' && !!p.part.fault))], [/^Tap a new one in the tray, then tap the dead one\.$/, all(s => mat(s).placed.some(p => p.part.name.startsWith('Dead')))], [/^The capacitor has burst$|^It was in backwards, so it warmed up until it burst\.$/, all(s => mat(s).placed.some(p => p.part.kind === 'capacitor' && p.part.fault === 'open' && p.part.name.startsWith('Burst')))], [/^The transistor has died, stuck on$/, all(s => fell(s).length > 0)], [/^A motor's current was cut off with nowhere to go, and the push across this shot past 45 V\.$/, all(s => fell(s).some(why => why === 'overvolts'))],
   // what's different
   [/^Something has changed$/, all(s => off(s).length > 0 || mat(s).placed.length !== start(s).length || mat(s).placed.some(p => { const x = start(s).find(x => same(p, x)); return !x || x.part.name !== p.part.name || x.a !== p.a || x.b !== p.b; }))],
   [/^(One of the wires|The .+|Transistor \d) is off the mat\.$/, ([, what], s) => off(s).some(p => !onMat(s, p.part.id) && (what === 'One of the wires' ? p.part.kind === 'wire' : [`the ${name(p.part)}`, name(p.part)].includes(what!.toLowerCase())))], [/^(One of the wires|The .+|Transistor \d) isn't where it was\.$/, (_, s) => off(s).some(p => onMat(s, p.part.id))],

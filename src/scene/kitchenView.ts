@@ -10,7 +10,7 @@ export type KitchenSpot = 'desk-fan' | 'hand-mixer' | 'fridge-alarm' | 'kitchen-
 const at = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const SPOTS: Record<KitchenSpot, { label: Vector3; at: Vector3; reach: number; glow: number }> = {
   'desk-fan': { label: at(2.3, 2.42, -2.1), at: at(2.12, 1.7, -2.2), reach: 0.55, glow: 1.9 }, 'hand-mixer': { label: at(0.05, 0.72, 2.1), at: at(-0.1, 1.62, 1), reach: 0.75, glow: 2.2 }, 'fridge-alarm': { label: at(-2.75, 2.72, -1.6), at: at(-2.9, 2, -2.1), reach: 1.05, glow: 3 },
-  'kitchen-scale': { label: at(0.2, 0.72, -1.75), at: at(0.08, 1.5, -2.3), reach: 0.42, glow: 1.6 }, 'cooker-fan': { label: at(-0.95, 4.35, -2.2), at: at(-0.95, 3.05, -2.2), reach: 0.8, glow: 2.6 }, 'music-door': { label: at(2.86, 1.2, -2.7), at: at(3.14, 1.7, -2.85), reach: 1, glow: 3.2 },
+  'kitchen-scale': { label: at(0.2, 0.72, -1.75), at: at(0.08, 1.5, -2.3), reach: 0.42, glow: 1.6 }, 'cooker-fan': { label: at(-0.95, 4.35, -2.2), at: at(-0.95, 3.05, -2.2), reach: 0.8, glow: 2.6 }, 'music-door': { label: at(2.86, 0.4, -2.7), at: at(3.14, 1.7, -2.85), reach: 1, glow: 3.2 },
 };
 const THINGS = 5; // that bring the morning closer
 const FRAME = 1 / 30; // it's never quite still, so its small movements are drawn at half speed to spare a phone's battery

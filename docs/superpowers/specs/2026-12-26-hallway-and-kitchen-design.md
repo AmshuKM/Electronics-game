@@ -502,6 +502,7 @@ The first repair stays mended. Its story can still be opened: the lamp then offe
 - **The door alarm** guards biscuits. It's never called security.
 - **The fridge alarm** never says what temperature is safe for food.
 - **The cooker hood** is a pretend one, and its card says that real ones are mains and stay shut.
+- **The desk fan, the hand mixer and the fridge alarm** are things that most people have a mains version of. Each one's last card says never to open up one that plugs into the wall, and so does "About".
 
 **Building for real.** As in room 1, only the commissions get a printed page, and it's always optional.
 
