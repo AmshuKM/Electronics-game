@@ -226,7 +226,7 @@ test('a fuse popped by many small currents is not blamed on a way straight round
 });
 
 test('on a mat with rails, "mended" can be answered with everything the trial saw, and only "works" counts', () => {
-  const g = start({ ...tryOut, trials: () => ({}) }), is = (mended: unknown) => isFixed({ ...g, found: { mended } }), last = (mended: unknown) => stepOf({ ...g, stepId: 'works', gadget: { ...tryOut, steps: [{ ...tryOut.steps[0]!, id: 'works' }] }, found: { mended } }).id;
+  const g = start({ ...tryOut, trials: () => ({}) }, board => ({ board, reading: null, popped: false, blown: [] })), is = (mended: unknown) => isFixed({ ...g, found: { mended } }), last = (mended: unknown) => stepOf({ ...g, stepId: 'works', gadget: { ...tryOut, steps: [{ ...tryOut.steps[0]!, id: 'works' }] }, found: { mended } }).id;
   for (const yes of [true, { works: true, lasts: 11 }]) { expect(is(yes)).toBe(true); expect(last(yes)).toBe('works'); }
   for (const no of [false, FLAPS, { works: false }, {}, null]) { expect(is(no)).toBe(false); expect(last(no)).toBe('changed'); }
   expect(isFixed(g)).toBe(false); expect(stepOf({ ...g, stepId: 'works', gadget: { ...tryOut, steps: [{ ...tryOut.steps[0]!, id: 'works' }] } }).id).toBe('trying');

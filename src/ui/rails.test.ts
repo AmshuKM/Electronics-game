@@ -47,7 +47,7 @@ test('a chip goes down with one tap, and a tap that cannot work says why', () =>
   tile('comparator'); hit(/^Post, row 3, column 1/); expect(said()).toMatch(/already/);
 });
 test('a transistor takes two taps: its middle leg, then the side that faces the load', () => {
-  hit('Empty mat'); tile('transistor'); expect($('held').textContent).toMatch(/middle leg/); hit(/^Post, row 2, column 5/); expect($('held').textContent).toMatch(/faces the lamp or motor/); hit(/^Post, row 1, column 5/);
+  hit('Empty mat'); tile('transistor'); expect($('held').textContent).toMatch(/middle leg/); hit(/^Post, row 2, column 5/); expect($('held').textContent).toMatch(/faces the part it works/); hit(/^Post, row 1, column 5/);
   expect(nameOf(find(/^Transistor/)!)).toMatch(/middle leg on Post, row 2, column 5.*facing Post, row 1, column 5.*Post, row 3, column 5/);
   hit(/^Transistor/, 'Turn round transistor'); expect(nameOf(find(/^Transistor/)!)).toMatch(/facing Post, row 3, column 5/);
   tile('transistor'); hit(/^Post, row 2, column 1/, /^Post, row 2, column 2/); expect(said()).toMatch(/no room/i);

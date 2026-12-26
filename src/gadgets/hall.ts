@@ -66,7 +66,7 @@ export function changed(g: Game, besides: string[] = []): Card | null {
   for (const s of homes) {
     const now = at(g, s)!;
     if (sizeOf(now.part) !== sizeOf(s.part)) return { title, nudge: "It's a different size.", body: `There's ${aName(now.part)} where ${called(s.part)} was. Swap them back, ${reset}.`, hint: `Tap Old ${lower(s.part.name)} in the tray, then tap the ${lower(now.part.name)}.` };
-    if (isTurned(now, s)) return { title, nudge: 'It has a right way round.', body: `${sentence(called(s.part))} lies the other way round from how you found it. Turn it back, ${reset}.`, hint: `Tap ${called(s.part)}, then Turn round.` };
+    if (isTurned(now, s)) return { title, nudge: 'It has a right way round.', body: `${sentence(called(now.part))} lies the other way round from how you found it. Turn it back, ${reset}.`, hint: `Tap ${called(now.part)}, then Turn round.` };
   }
   const extra = placed.find(p => !start.some(s => isHome(p, s)));
   if (!extra) return null;
