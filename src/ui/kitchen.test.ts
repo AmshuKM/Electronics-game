@@ -49,3 +49,16 @@ test('the cooker fan asks which chip, keeps count with four bars, and shows two 
   open('cooker fan'); expect(title()).toBe('Pick a chip to begin with'); expect($('note').textContent).toBe(''); expect($('bars').children).toHaveLength(4); hit('Remind me'); expect($('remind').textContent).toMatch(/Hand mixer.*Fridge alarm/s); hit('Back to the mat', 'Timer'); expect(title()).toBe('A fan that minds itself'); expect(find('Undo')).toBeDefined(); hit('Stuck?'); expect(find('Walk me')).toBeUndefined(); hit('Stuck?', 'Walk me through the rest'); expect(title()).toBe('Next, a motor'); hit('Undo'); expect(title()).toMatch(/Pick a chip|Next/);
 });
 test('Start over clears the kitchen with everything else, and leaves them there', () => { stored = JSON.stringify({ ...emptySave, room: 'kitchen', gadgets: {} }); load(); open('desk fan'); hit('Switch: off', 'Switch: on', 'Back to the room', 'Start over'); hit(/^Start over$/); const all = [...document.querySelectorAll<HTMLButtonElement>('#start-over button')]; all[1]!.click(); expect(saved().gadgets).toEqual({}); expect(saved().room).toBe('kitchen'); });
+test('a finger on a post means that post, wherever the browser says it was, and an open menu still works', () => {
+  open('kitchen scale'); const label = find(/^1800 ohm resistor/)!, B = place({ post: 'r3c1' as never }), under = vi.spyOn(document, 'elementFromPoint');
+  const touch = (at: { x: number; y: number }, there: Element, moved: HTMLElement) => { under.mockReturnValue(there); moved.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: at.x, clientY: at.y })); moved.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: at.x + 8, clientY: at.y + 8 })); };
+  const menu = () => !!find('Lift off 1800'), red = () => document.querySelector('.post.red')?.getAttribute('aria-label'); label.getBoundingClientRect = () => new DOMRect(B.x + 4, B.y - 9, 44, 18);
+  touch(B, find('Post B')!, label); expect(menu()).toBe(false); expect(red()).toMatch(/^Post B/); // the browser had moved it to the label
+  touch({ x: B.x + 26, y: B.y }, label, label); expect(menu()).toBe(true); const off = find('Lift off 1800')!;
+  touch(B, off, off); expect(find('Put in the tray')).toBeDefined(); expect(find(/^1800 ohm resistor, from/)).toBeUndefined(); // the menu lay over the post
+});
+test("a finger on a post's letter means the post, even with a wire behind it", () => {
+  const { wireAt } = stage.mat as { wireAt: unknown }; Object.assign(stage.mat, { wireAt: () => 'wire-3' }); open('kitchen scale'); const post = find('Post B')!, letter = post.querySelector('.pill')!, B = place({ post: 'r3c1' as never }), under = vi.spyOn(document, 'elementFromPoint');
+  const tap = (there: Element) => { under.mockReturnValue(there); post.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: B.x - 20, clientY: B.y })); };
+  tap(letter); expect(document.querySelector('.post.red')).not.toBeNull(); hit('Post B'); tap(post); expect(document.querySelector('.post.red')).toBeNull(); expect(find('Lift off wire')).toBeDefined(); Object.assign(stage.mat, { wireAt });
+});

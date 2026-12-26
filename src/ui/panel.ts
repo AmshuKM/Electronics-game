@@ -106,16 +106,22 @@ export function createPanel({ send, hold, test, leave, pen, act, startOver, setS
     if (hadFocus) ((same && (choices.children[was] as HTMLElement | undefined)) || title).focus();
   }
 
-  /** What's been found out so far. A new line is read out, and scrolled to if the card is too short for it. */
-  function showNotebook(lines: string[]) {
+  /** What's been found out so far. A new line is read out, and given back so that it can be scrolled to. */
+  function showNotebook(lines: string[]): Element | null {
     const list = $('notebook'), was = [...list.children].map(li => li.textContent!);
     list.hidden = !lines.length;
-    if (lines.join('|') === was.join('|')) return;
+    if (lines.join('|') === was.join('|')) return null;
     const fresh = lines.filter(l => !was.includes(l));
     list.replaceChildren(...lines.map(l => { const li = document.createElement('li'); li.textContent = l; return li; }));
-    if (!was.length || !fresh.length) return void (fresh.length === 1 && write(fresh));
+    if (!fresh.length || (!was.length && fresh.length > 1)) return null; // it's only the same mat again
     write(fresh);
-    list.lastElementChild!.scrollIntoView?.({ block: 'nearest' });
+    return list.lastElementChild;
+  }
+  /** Scrolls the card as far as it takes to see this, above the row that stays in view under it. */
+  function bring(line: Element) {
+    if (getComputedStyle(line).position === 'fixed') return;
+    const { top, bottom } = line.getBoundingClientRect(), above = top - card.getBoundingClientRect().top - 8, below = bottom + 14 - $('foot').getBoundingClientRect().top;
+    if (above < 0) card.scrollTop += above; else if (below > 0) card.scrollTop += Math.min(below, above);
   }
   const write = (fresh: string[]) => { $('announce').textContent = `Written down: ${fresh.join(' ')}`; };
 
@@ -216,11 +222,12 @@ export function createPanel({ send, hold, test, leave, pen, act, startOver, setS
       document.body.classList.toggle('railed', !!g.gadget.rails);
       showPlace('mat');
       showBack(g, flipped);
-      const step = stepOf(g), open = !!step.open?.(g), { walk, says } = helpFor(g);
-      card.classList.toggle('open', open); card.classList.toggle('asks', !!g.gadget.notebook); // asks: its answers, and the row under them, stay in view however long it gets
+      const step = stepOf(g), open = !!step.open?.(g), { walk, says } = helpFor(g), stepWas = stepShown;
+      card.classList.toggle('open', open); card.classList.toggle('asks', !!g.gadget.walks); // asks: its answers, and the row under them, stay in view however long it gets
       showCard(`${g.gadget.id} ${step.id}`, { heading: read(step.title, g), words: read(step.body, g), ...(open && { note: g.gadget.note }) }, (step.choices ?? []).map((c, index) => [c.label, () => send({ type: 'choose', index })]));
+      const said = message.textContent;
       tell(say);
-      showNotebook(open ? g.gadget.notebook?.(g) ?? [] : []);
+      const written = showNotebook(open ? g.gadget.notebook?.(g) ?? [] : []);
       $('stuck').hidden = !read(step.hints[0], g); // a mat with nothing to get stuck on
       const link = $('walk'), wasOn = document.activeElement === link;
       link.hidden = !says;
@@ -255,6 +262,8 @@ export function createPanel({ send, hold, test, leave, pen, act, startOver, setS
         $(id).textContent = now[what];
         $(id).parentElement!.hidden = !g.gadget.readouts.includes(what);
       }
+      const news = message.textContent && message.textContent !== said ? message : written;
+      if (news && g.gadget.walks && stepWas === stepShown) bring(news); // on a new card, its own words come first
     },
 
     showSound(on: boolean) {

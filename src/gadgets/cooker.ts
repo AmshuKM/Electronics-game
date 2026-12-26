@@ -27,7 +27,7 @@ const answer = (g: Game) => g.found.mended as CookerJob | typeof FLAPS | undefin
 
 // ---- the bars
 const NAMES = { quiet: ["Quiet when it's cold", 'Cold'], strong: ["Strong when it's hot", 'Hot'], follows: ['Follows along', 'Between'], cool: ['Nothing cooking', 'Heat'] } as const;
-const NEEDS = { quiet: `It should be at ${QUIET * 100}% of full speed or less.`, strong: `It should be at ${STRONG * 100}% or more.`, follows: 'It should be somewhere clearly in between.', cool: `A transistor in warm air can only shed ${WATTS} watts.` };
+const NEEDS = { quiet: `It should be at ${Math.round(QUIET * 100)}% of full speed or less.`, strong: `It should be at ${Math.round(STRONG * 100)}% or more.`, follows: 'It should be somewhere clearly in between.', cool: `A transistor in warm air can only shed ${WATTS} watts.` };
 type Id = keyof typeof NAMES;
 /** Shares of full speed, as they're shown. One that isn't enough, or is too much, never looks as if it was. */
 const percent = (share: number, least = 0, most = Infinity) => honest(Math.min(100, share * 100), 0, least * 100, most * 100);
@@ -87,8 +87,8 @@ function designing(g: Game): Card {
   if (!has(g, 'sensor')) return { title: 'It takes no notice of the hob', body: `${copy} it went at ${percent(cold)}% of full speed, and the hob made no difference. Nothing on the mat can feel the warmth.`, ...usual(g) };
   if (off === 'backwards') return { title: 'It slows down as it gets hotter', body: `${copy} it went at ${percent(cold)}% of full speed at 20 degrees, and ${percent(hot)}% at 80.`, nudge: 'A warmth sensor lets more through as it warms. What does that do here?', hint: "Put the sensor where letting more through makes the fan faster. In the mixer's circuit, that's where the dial is." };
   if (!is.cool) return { title: 'The transistor cooks', body: `${copy} one took ${heat(e)} watts, with the hob at about ${e.at} degrees. In warm air like this it can only shed ${WATTS}.`, nudge: "A transistor that's half on holds back a push and carries a current at once. That's what heats it.", hint: 'Keep it either fully on or fully off, a hundred times a second or more. Let the warmth decide how long it\'s on for each time.' };
-  if (!is.quiet) return { title: 'Too loud for toast', body: `${copy} it went at ${quietly(e)}% of full speed at 20 degrees, and that should be ${QUIET * 100}% or less.`, ...LOUD };
-  if (!is.strong) return { title: 'Too weak for frying', body: `${copy} it only got to ${strongly(e)}% of full speed at 80 degrees, and it needs ${STRONG * 100}%.`, ...WEAK };
+  if (!is.quiet) return { title: 'Too loud for toast', body: `${copy} it went at ${quietly(e)}% of full speed at 20 degrees, and that should be ${Math.round(QUIET * 100)}% or less.`, ...LOUD };
+  if (!is.strong) return { title: 'Too weak for frying', body: `${copy} it only got to ${strongly(e)}% of full speed at 80 degrees, and it needs ${Math.round(STRONG * 100)}%.`, ...WEAK };
   if (off === 'the same') return { title: 'It hardly changes', body: `${copy} it went at ${percent(cold)}% of full speed at 20 degrees, and ${percent(hot)}% at 80. That leaves no room for anything clearly in between.`, nudge: 'What else shares the sensor\'s job, and doesn\'t change?', hint: 'Whatever sits beside the sensor, or after it, hides some of its change. Try one resistor at a time, and watch the bars.' };
   return { title: 'It jumps', body: `${copy} it went at ${percent(warm)}% of full speed at 50 degrees, and that's hardly ${off === 'like hot' ? `less than the ${percent(hot)}% at 80` : `more than the ${percent(cold)}% at 20`}. It should be clearly in between.`, nudge: 'What decides how much it changes on the way?', hint: 'The sensor changes most when little else shares its job. Try one resistor at a time, and watch the bars.' };
 }

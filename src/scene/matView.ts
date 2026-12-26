@@ -72,7 +72,7 @@ export function keepUp(was: number, to: number, passed: number): number {
 
 export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middle, pitch, posts: POSTS, edge, at, fuse: FUSE, meter: beside, scenery, models, bars = [] }: Layout = PLAIN): MatView & View {
   const CENTRE = new Vector3(0, 0, middle), METER = beside ?? new Vector3(0.9, 0, middle - DEPTH / 2 - 0.5);
-  const scene = new Scene(), camera = new PerspectiveCamera(26, 1, 0.5, 60);
+  const scene = new Scene(), camera = new PerspectiveCamera(26, 1, 0.5, 300);
 
   const mat = matModel(WIDTH, DEPTH);
   mat.position.z = middle;
