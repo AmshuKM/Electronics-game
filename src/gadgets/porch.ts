@@ -4,22 +4,17 @@ import { FLAPS, isFixed, type Bar, type Choice, type Gadget, type Game } from '.
 import { isRail, legsOf, type Part } from '../mat/board';
 import { nightLight, porchLight as design, stairLight } from '../mat/circuits';
 import { DAY, DAY_LONG } from '../mat/evening';
-import { blocked, railed, story } from './hall';
+import { blocked, honest, railed, story } from './hall';
 import { DUSK, evenings, eveningJob, HOLDS, intoDawn, LIT, minutesOf, MINUTES, NIGHTS, verdict, type Evenings, type Spell } from './jobs';
 import { remarks, waitingFor, wired } from './parts';
 import { spare, type Card } from './shared';
+
+export { honest };
 
 const START = design.filter(p => ['pack', 'chip'].includes(p.part.kind) || ['wire-1', 'wire-2', 'wire-3'].includes(p.part.id));
 const has = (g: Game, ...kinds: Part['kind'][]) => g.board.placed.some(p => kinds.includes(p.part.kind));
 const answer = (g: Game) => g.found.mended as Evenings | typeof FLAPS | undefined;
 
-/** A number, with as many decimal places as it takes for one that's outside not to look as if it's inside. */
-export function honest(value: number, places: number, least: number, most = Infinity): string {
-  const out = value < least || value > most;
-  let text = value.toFixed(places);
-  for (let more = places + 1; out && Number(text) >= least && Number(text) <= most && more < 6; more++) text = value.toFixed(more);
-  return text;
-}
 const nightsOf = (nights: number) => (nights >= NIGHTS ? String(Math.min(9999, Math.floor(nights))) : honest(nights, 0, NIGHTS));
 /** Of both evenings, the one that isn't as it should be, or the first. */
 const worse = (e: Evenings, fits: (s: Spell) => boolean): Spell | undefined => evenings(e).find(s => s && !fits(s)) ?? evenings(e).find(s => s);

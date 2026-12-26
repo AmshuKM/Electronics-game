@@ -1,7 +1,7 @@
 // The bench: runs a mat with rails, keeps its clock, holds the pen, and tells the game's story when something happens. No drawing, and nothing about any particular gadget.
 import { aboutFailure, EMPTIED } from '../gadgets/parts';
 import { FLAPS, inVolts, meterShows, play, resume, showMilliamps, start, stepOf, type Action, type Found, type Gadget, type Game, type Settle } from '../game/game';
-import { fail, hold, type Board, type Reading } from '../mat/board';
+import { fail, hold, lift, type Board, type Reading } from '../mat/board';
 import { circuitOf } from '../mat/rails';
 import type { SavedGadget } from '../save/record';
 import { createLive, type Happening, type Live, type LivePart } from '../sim/live';
@@ -47,6 +47,7 @@ const RECENT = 0.4, TURNS = 6, SWING = 0.1, SWING_AMPS = 5e-4; // seconds on the
 const MOST_TRIALS = 8, SHARE = 0.6; // and how much of the time the mat may have while one is waiting for its answer
 const SLEPT = 1; // seconds on the wall. Any more, and nobody was watching
 const TOGETHER = 2; // seconds on the wall. When one thing breaks this soon after another, both are explained
+const OFF_THE_MAT = 1e-3; // seconds of the mat's time between one part coming off and another going in its place
 const BREATH = 0.05; // seconds of the mat's time between changes to the air round a sensor
 
 /** The mat with only these buttons held down, and nobody's finger on any other. */
@@ -129,8 +130,11 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
       return tell(action);
     }
     if (action.type === 'again' || choice?.again || choice?.lays) { fresh = true; pressed = new Map(); newLine(); }
+    // swapping is taking one off and then putting the other on, so a motor's current has stopped by the time a new part gets there
+    const between = action.type === 'swap' && game.board.placed.some(p => p.part.kind === 'motor') && !live.failed ? (live.change(circuit(lift(game.board, action.id), game.leads)), live.go(OFF_THE_MAT)) : [];
     const lifting = action.type === 'lift' ? game.board.placed.find(p => p.part.id === action.id) : undefined, full = lifting?.part.kind === 'capacitor' && !lifting.part.fault && Math.abs(now()?.volts(lifting.a, lifting.b) ?? 0) > 0.5;
     tell(action);
+    if (between.length) report(between);
     if (full && !game.did.has('emptied')) game = { ...game, did: new Set(game.did).add('emptied'), say: [EMPTIED, game.say].filter(Boolean).join(' ') };
     for (const id of pressed.keys()) if (!game.board.placed.some(p => p.part.id === id)) pressed.delete(id);
     return game;
@@ -160,7 +164,7 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     for (const h of broken) board = fail(board, h.id, h.what);
     if (broken.length) live.change(circuit(board, game.leads));
     const fuse = board.fuse !== game.board.fuse;
-    let say = broken.length ? aboutFailure(broken, board) : '';
+    let say = broken.length ? gadget.failed?.({ ...game, board }, broken) ?? aboutFailure(broken, board) : '';
     if (say && lived - told.at < TOGETHER && game.say.includes(told.words)) say = told.words.includes(say) ? told.words : `${told.words} ${say}`;
     if (say) told = { at: lived, words: say };
     tell({ type: 'happened', what, board, reading: now(), say, event: fuse ? 'fuse' : broken.length ? 'blown' : null });

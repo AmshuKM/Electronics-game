@@ -1,6 +1,6 @@
 // Plays a gadget on a bench of its own, the way a player would. Only tests use this.
 import { createBench } from '../bench/bench';
-import { read, stepOf, type Action, type Gadget } from '../game/game';
+import { helpFor, read, stepOf, type Action, type Gadget } from '../game/game';
 import type { Part, PostId } from '../mat/board';
 import { pack } from '../save/record';
 
@@ -26,7 +26,15 @@ export function open(gadget: Gadget, from = createBench(gadget)) {
     press(id: string) { return player.do({ type: 'press', id }); },
     tap(id: string) { b.tap(id); return player; },
     /** A slide of the light, and the moment that it takes a transistor to follow. */
-    sense(level: number) { b.send({ type: 'sense', id: 'sensor', level }); return player.wait(1 / 60).think(); },
+    sense(level: number) { b.send({ type: 'sense', id: b.game.board.placed.find(p => p.part.kind === 'sensor')!.part.id, level }); return player.wait(1 / 60).think(); },
+    turn(ohms: number) { return player.do({ type: 'set', id: 'dial', ohms }); },
+    blue(post: PostId | null) { return player.do({ type: 'blue', post }); },
+    /** Asks for the next hint, and gives it. */
+    stuck() { player.do({ type: 'stuck' }); return b.game.say; },
+    walk(on = true) { return player.do({ type: 'walk', on }); },
+    get offer() { return helpFor(b.game).says; }, get notes() { return b.game.gadget.notebook!(b.game); },
+    /** With the clock 1000 times slower, for this many seconds on the wall. */
+    slowly(seconds: number, first: () => void) { b.speed = 0.001; first(); player.wait(seconds); b.speed = 1; return player.think(); },
     amps: (id: string) => Math.abs(b.now!.amps(id)),
     /** Closes the page and opens it again. */
     reload() { b = createBench(gadget, JSON.parse(JSON.stringify(pack(b.game, 1)))); return player.think(); },

@@ -11,9 +11,9 @@ export const LIT = { led: 0.005, bulb: 0.05 }; // amps. Over this it's on, and u
 export const HEARD = 0.015, SILENT = 0.005; // amps through a chime or a buzzer: half its volume, and too little to hear
 const PRESS = 0.1; // seconds, for a short press
 
-const kinds = (mat: Imagined, ...all: Part['kind'][]): Placed[] => mat.board.placed.filter(p => all.includes(p.part.kind)), ids = (placed: Placed[]) => placed.map(p => p.part.id);
+export const kinds = (mat: Imagined, ...all: Part['kind'][]): Placed[] => mat.board.placed.filter(p => all.includes(p.part.kind)), ids = (placed: Placed[]) => placed.map(p => p.part.id);
 /** Begins with the battery on and everything empty, keeping note of whatever gives out. */
-function begin(mat: Imagined) {
+export function begin(mat: Imagined) {
   mat.battery(true);
   const whole = mat.board.placed, news: Happening[] = [];
   const on = {

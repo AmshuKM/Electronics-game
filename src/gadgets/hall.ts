@@ -13,6 +13,14 @@ export function story(card: (g: Game) => Card): Pick<Step, 'title' | 'body' | 'h
   return { title: g => made(g).title, body: g => made(g).body, hints: [g => made(g).nudge, g => made(g).hint] };
 }
 
+/** A number, with as many decimal places as it takes for one that's outside not to look as if it's inside. */
+export function honest(value: number, places: number, least: number, most = Infinity): string {
+  const out = value < least || value > most;
+  let text = value.toFixed(places);
+  for (let more = places + 1; out && Number(text) >= least && Number(text) <= most && more < 6; more++) text = value.toFixed(more);
+  return text;
+}
+
 /** "A", "the plus rail", or "row 2, column 3". */
 export const spot = (g: Game, p: PostId): string => { const [row, col] = rowCol(p); return isRail(p) ? `the ${p === PLUS ? 'plus' : 'minus'} rail` : g.gadget.labels[p] ?? `row ${row + 1}, column ${col + 1}`; };
 const ends = (g: Game, { a, b, part }: Placed) => (part.kind === 'transistor' ? `${spot(g, a)} for its middle leg, then ${spot(g, b)}` : part.kind === 'chip' ? `${spot(g, a)} for its leg 1` : `${spot(g, a)}, then ${spot(g, b)}`);
@@ -27,8 +35,8 @@ export function on(g: Game, red: PostId, black: PostId): boolean {
 /** Whether a part sits where one of its kind was at the start, either way round. */
 const isHome = (p: Placed, s: Placed): boolean => p.part.kind === s.part.kind && (p.part.kind === 'transistor' ? p.a === s.a && (p.b === s.b || legsOf(p)[2] === s.b) : between(p, s.a, s.b));
 const isTurned = (p: Placed, s: Placed): boolean => (p.part.kind === 'transistor' ? p.b !== s.b : (p.part.kind === 'led' || p.part.kind === 'diode' || hasPlus(p.part)) && p.a !== s.a);
-/** Its ohms, farads or volts. Two parts of a kind with the same are as good as each other, whatever they're called. */
-const sizeOf = (part: Part): number => ('ohms' in part ? part.ohms : part.kind === 'capacitor' ? part.farads : part.kind === 'pack' ? part.volts : 0);
+/** Its ohms, farads or volts, wherever it's turned to. Two parts of a kind with the same are as good as each other, whatever they're called. */
+const sizeOf = (part: Part): number => (part.kind === 'trimmer' ? part.most ?? 0 : 'ohms' in part ? part.ohms : part.kind === 'capacitor' ? part.farads : part.kind === 'pack' ? part.volts : 0);
 const at = (g: Game, s: Placed) => g.board.placed.find(p => isHome(p, s));
 const first = (g: Game, id: string) => g.gadget.start.find(s => s.part.id === id)!;
 
@@ -37,8 +45,8 @@ const died: Partial<Record<Part['kind'], { title: string; body: string }>> = {
   transistor: { title: 'The transistor has died, stuck on', body: 'It got too hot. Once what did it has been put right, swap it for a new one from the tray.' },
   capacitor: { title: 'The capacitor has burst', body: 'It was in backwards, so it warmed up until it burst. Lift it off, and fit a new one the other way round.' },
 };
-/** What comes before anything else: a popped fuse, a battery that's switched off, or something that has given out. */
-export function blocked(g: Game): Card | null {
+/** What comes before anything else: a popped fuse, a battery that's switched off, or something that has given out. told: a kind of part whose end the story tells for itself. */
+export function blocked(g: Game, told?: Part['kind']): Card | null {
   const { board } = g, { start } = g.gadget;
   if (board.fuse === 'popped') {
     const title = 'The fuse has popped', nudge = 'Nothing can work until the fuse is pressed.';
@@ -50,7 +58,7 @@ export function blocked(g: Game): Card | null {
   }
   const pack = board.placed.find(p => p.part.kind === 'pack')?.part;
   if (pack?.kind === 'pack' && pack.off) return { title: 'The battery box is switched off', nudge: "It's at the top of the mat.", body: "Nothing will happen until it's switched back on.", hint: 'Tap Battery: off.' };
-  const dead = board.placed.find(p => isBlown(p.part)), said = dead && died[dead.part.kind], home = dead && start.find(s => s.part.kind === dead.part.kind);
+  const dead = board.placed.find(p => isBlown(p.part) && p.part.kind !== told), said = dead && died[dead.part.kind], home = dead && start.find(s => s.part.kind === dead.part.kind);
   return said ? { ...said, nudge: 'The tray never runs out.', hint: dead.part.kind === 'capacitor' ? counted(`Lift the burst one off. Take a new one from the tray, then tap ${home ? ends(g, home) : `${spot(g, dead.b)}, then ${spot(g, dead.a)}`}.`) : `Tap a new one in the tray, then tap the dead one.` } : null;
 }
 

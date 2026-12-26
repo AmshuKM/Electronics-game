@@ -69,6 +69,8 @@ export interface Gadget {
   watch?(g: Game): Line[];
   /** Whether the story wants to be told of this, besides crossed lines and parts that give out. */
   hears?(h: Happening): boolean;
+  /** Its own words for something that has just given out, if the usual ones would tell too much too soon. */
+  failed?(g: Game, what: readonly Happening[]): string | null;
   /** The levels that a chip is waiting for on the paper, once the learner has met them. */
   dotted?(g: Game): { volts: number; says: string }[];
   /** What the card needs to find out on an imagined copy, by name. One called "mended" says whether it is. Eight at most. */
