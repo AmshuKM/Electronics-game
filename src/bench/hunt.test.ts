@@ -38,8 +38,8 @@ const SENTENCES: [RegExp, (m: RegExpMatchArray, s: Seen) => boolean | string][] 
   [/^Leg (\d): ([^.]*(?:\.\d[^.]*)*)\.(?: Leg (\d) pulls down while this is lower than leg (\d)\.| It can only pull down(?:, so something else has to pull it up)?\.| Most circuits leave it alone\.)?/, ([, leg, job], s) => {
     const chip = s.board.placed.find(p => p.part.kind === 'chip'), post = s.action?.type === 'measure' ? s.action.post : '';
     if (!chip || chip.part.kind !== 'chip' || legs(chip)[Number(leg) - 1] !== post) return 'not that leg';
-    const volts = /(\d+\.\d) V/.exec(job!)?.[1], l = legs(chip), pack = s.board.placed.find(p => p.part.kind === 'pack')!.part, top = pack.kind === 'pack' ? (pack.volts * 2) / 3 : 0, now = s.live.now.volts(l[4]!, l[0]!);
-    if (chip.part.type === 'timer' && volts && Math.abs(now - top) > 0.6) return `leg 5 reads ${now}`;
+    const volts = /(\d+\.\d) V/.exec(job!)?.[1], l = legs(chip), pack = s.board.placed.find(p => p.part.kind === 'pack')!.part, top = pack.kind === 'pack' ? (pack.volts * 2) / 3 : 0;
+    if (chip.part.type === 'timer' && volts && (!path(s.board, l[7]!, '+', plainWire) || !path(s.board, l[0]!, '-', plainWire) || path(s.board, '+', '-', plainWire) || s.board.placed.some(p => p !== chip && legs(p).includes(l[4]!)))) return 'something else can move that level';
     if (chip.part.type === 'timer' && volts && Math.abs(Number(volts) - (leg === '2' ? top / 2 : top)) > 0.1) return `it waits for ${top}`;
     const jobs = { timer: ['minus side', 'switches leg 3 on when', 'output', 'holds leg 3 off', 'sets the level', 'waits for', 'joined to the minus side while leg 3 is off', 'plus side'], comparator: ['first output', 'first minus input', 'first plus input', 'minus side', 'second plus input', 'second minus input', 'second output', 'plus side'], 'op-amp': ['first output', 'first minus input', 'first plus input', 'minus side', 'second plus input', 'second minus input', 'second output', 'plus side'] };
     return job!.includes(jobs[chip.part.type][Number(leg) - 1]!);
