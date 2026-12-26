@@ -16,7 +16,7 @@ body {
   background: color-mix(in oklab, var(--lamplight) calc(var(--warmth) * 100%), var(--dusk));
 }
 button { font: inherit; color: inherit; cursor: pointer; }
-:focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px var(--ink); }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px var(--ink) !important; } /* both, or it can't be seen on every background. A button's own shadow mustn't replace it */
 #mat { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
 /* two fingers on the mat zoom the mat, not the page. Everywhere else they still zoom the page */
 body:has(#tags:not([hidden])) #mat, #tags, #back-of-mat { touch-action: none; -webkit-user-select: none; user-select: none; }

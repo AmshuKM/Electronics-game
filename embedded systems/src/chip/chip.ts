@@ -1,7 +1,10 @@
 // The pretend chip: runs a program, looks after the pins, and keeps its own time. It knows nothing about lanterns or lessons.
-import type { Fn, Name, Op, Pico, Program, Register, Sum, Type } from './compile';
+import { isOpaque, SIZES, type Fn, type Name, type Op, type Pico, type Program, type Register, type Sum, type Type } from './compile';
+import { readImage, type Image } from './image';
 import { createFlash, ERASES, FLASH, OURS, PAGE, SECTOR, WINDOW, WRITES, type Sector } from './flash';
+import { createJobs, FOREVER, type Job as Doing, type Lock, type Queue, type Thread, type Turn } from './jobs';
 import { createPort, wavesFor, type Heard } from './port';
+import { hmac } from './seal';
 import { wavesOf, type Held, type Message, type Pins, type World } from './world';
 
 export type Level = 0 | 1;
@@ -58,6 +61,18 @@ export interface Chip {
   readonly powered: boolean;
   /** How many times the power has gone. */
   readonly outages: number;
+  /** The other program that this one has handed the chip over to, and where it is. There's no way back but to start again. */
+  readonly handed: (Image & { place: number }) | null;
+  /** Everything that's being done at once, if there's more than one thing: tasks, and the other core. */
+  jobs(): Doing[];
+  /** Who has been running, and since when, oldest first. */
+  readonly turns: Turn[];
+  /** Who holds each lock, by the number that a job is waiting `on`. Queues are in here too, held by nobody. */
+  holder(id: number): { name: string; owner: string | null };
+  /** How much charge it has used, in milliamps times microseconds. */
+  readonly used: number;
+  /** Whether it's asleep, or so deeply asleep that only a pin can wake it. */
+  readonly asleep: 'no' | 'lightly' | 'deeply';
   /** Says whether it stopped early, because it was about to run one of these lines. The next run carries on from there. */
   run(micros: number, stops?: ReadonlySet<number>): boolean;
   /** Lets the next run go past the line it's on, even if that's one to stop at. */
@@ -73,7 +88,6 @@ const PINS = 29;
 /** Bytes set aside for the variables of functions that haven't finished, as the Pico's software kit does unless it's told otherwise. */
 export const STACK = 2048;
 const EACH = 8, BROKEN_INTO = 32; // bytes: what a call has to remember to find its way back, and what an interrupt does
-const SIZES: Record<Type, number> = { int: 4, uint: 4, half: 2, byte: 1, bool: 1, settings: 4 };
 /** About how much of the stack a function takes. Real ones round it up to a multiple of 8. */
 function bytesOf({ names }: Fn): number {
   const slots: number[] = []; // two variables that are never there together can share a place
@@ -100,25 +114,38 @@ const PORT_IRQ = 20; // the number of the first serial port's interrupt
 const READINGS = 4; // that the ADC's own queue can hold
 const SLOWEST = 65535, CLOCK = 48; // the most its clock can be divided by, and how many times that ticks in a microsecond
 const QUICKEST = 20; // shortcut: microseconds between readings, so an ADC that's let run flat out can't swamp the browser. Revisit if a machine samples sound.
+/** Milliamps: wide awake, with the program waiting in sleep_ms, asleep until an alarm, and as deeply asleep as it goes. Round numbers, for the whole board. */
+const TAKES = [20, 15, 1.3, 0.8] as const;
+const MBEDTLS_MD_SHA256 = 9, SEALS = 400; // what the kit calls that kind of seal, and about how many microseconds it takes to work one out
+const ALARMS = 3; // the chip has four, and the kit keeps one for itself
+const LINE_PART = 10, STEP = 1.5; // microseconds, with several jobs going: what a line takes to begin, and then each step of it, so that another job can get in between
+const TICK = 1000; // microseconds between one turn and the next
+const HEAP = 128 * 1024; // bytes set aside for tasks
+const END = -1; // where a job goes when its function is over
 const BLACKOUT = 1_000_000; // microseconds without power, after a storm
 /** Somewhere in the chip's memory that one of the Pico's functions was given. */
 interface Spot { memory: number[]; at: number; room: number; type: Type; name: string }
 /** A line that can't go on until something has come. `busy` is whether it's inside an interrupt, and `put` is where its answer goes on the stack. */
-interface Blocked { on: 'letter' | 'any letter' | 'letters' | 'copy'; which: number; busy: boolean; put: number; until: number; to?: Spot; left: number }
+interface Blocked { on: 'letter' | 'any letter' | 'letters' | 'copy' | 'alarm' | 'pin'; edge?: boolean; high?: boolean; which: number; busy: boolean; put: number; until: number; to?: Spot; left: number }
 const NOISE = 12; // how far a measurement can be out, in 4096ths
 /** One shape for every instruction, which the browser runs a good deal faster than many. */
-interface Order { op: Op['op']; about: About; n: number; does: string; global: boolean; copies: [number, number][]; size: number }
+interface Order { is: Is; about: About; stirs: boolean; n: number; does: string; global: boolean; copies: [number, number][]; size: number }
+/** The instructions as numbers, which can be told apart far faster than words. */
+const enum Is { line, push, pop, dup, bool, not, flip, minus, get, set, sum, jump, unless, pico, look, poke, item, place, aim, peek, fill, print, keep, call, return }
+const NUMBERS: Record<Op['op'], Is> = { line: Is.line, push: Is.push, pop: Is.pop, dup: Is.dup, bool: Is.bool, not: Is.not, flip: Is.flip, minus: Is.minus, get: Is.get, set: Is.set, sum: Is.sum, jump: Is.jump, unless: Is.unless, pico: Is.pico, look: Is.look, poke: Is.poke, item: Is.item, place: Is.place, aim: Is.aim, peek: Is.peek, fill: Is.fill, print: Is.print, keep: Is.keep, call: Is.call, return: Is.return };
 /** Which part of the chip one of the Pico's functions is about. Worked out once, because pins are asked for far more often than anything else. */
 const enum About { Pins, Ports, Rest }
 const NONE: [number, number][] = [], NOTHING: number[] = [];
+const CALM = ['gpio_get', 'time_us_32']; // functions that can't change which job should be running, or when anything outside will happen
 const order = (o: Op): Order => ({
-  op: o.op, about: o.op !== 'pico' || o.does.includes('gpio') ? About.Pins : o.does.startsWith('uart_') && o.does !== 'uart_init' ? About.Ports : About.Rest, does: 'does' in o ? o.does : '', global: 'global' in o && o.global, copies: 'copies' in o ? o.copies : NONE,
+  stirs: o.op === 'print' || o.op === 'poke' || (o.op === 'pico' && !CALM.includes(o.does)),
+  is: NUMBERS[o.op], about: o.op !== 'pico' || o.does.includes('gpio') ? About.Pins : o.does.startsWith('uart_') && o.does !== 'uart_init' ? About.Ports : About.Rest, does: 'does' in o ? o.does : '', global: 'global' in o && o.global, copies: 'copies' in o ? o.copies : NONE,
   size: 'size' in o ? o.size : 'takes' in o ? o.takes : 0,
   n: 'wide' in o ? o.wide : 'v' in o && 'at' in o ? o.at : 'takes' in o ? o.takes : 'n' in o ? o.n : 'v' in o ? o.v : 'at' in o ? o.at : 'to' in o ? o.to : 'fn' in o ? o.fn : 0,
 });
 interface Frame { fn: Fn; back: number; slots: number[]; bytes: number; from: number; broke?: true } // from: the line that called it, or that an interrupt broke into
 
-export function createChip({ code: ops, start, globals, functions, buffers }: Program, world: World = {}): Chip {
+export function createChip({ code: ops, start, globals, functions, buffers, texts }: Program, world: World = {}): Chip {
   const code = ops.map(order), fills = ops.map(o => (o.op === 'fill' ? o.v : 0));
   // a pin starts as an input with a weak pull towards 0, as on the real chip
   const pins = Array.from({ length: PINS }, (): Pin => ({ ...FRESH, held: false, fed: null, rises: 0, began: null }));
@@ -127,9 +154,14 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   const ports = [createPort(), createPort()], sending = [0, 0], heard: Heard[] = [], asks = [0, 1].map(() => ({ wants: false, on: false, runs: -1 })); // sending: when the last letter will have gone. asks: whether a letter should interrupt, and what that runs
   const flash = createFlash(), readings: number[] = [], itself = { shift: false, every: QUICKEST, next: Infinity, latest: 0 }; // the ADC, when it runs by itself
   const channels = Array.from({ length: 12 }, () => ({ taken: false, settings: 0, to: null as Spot | null, count: 0, left: 0 }));
-  let active = false, due = Infinity, ringing = -1, masked = false, blocked: Blocked | null = null; // active: something may arrive by itself. due: when. ringing: the port whose interrupt is waiting. masked: interrupts are off
+  let active = false, due = Infinity, ringing = -1, blocked: Blocked | null = null; // active: something may arrive by itself. due: when. ringing: the port whose interrupt is waiting. masked: interrupts are off
   let storm: 'erase' | 'write' | null = null, dies = Infinity, revives = Infinity, powered = true, outages = 0;
-  const stack: number[] = [], frames: Frame[] = [], store: number[] = [], edges: Edge[] = [];
+  let handed: Chip['handed'] = null, armed = false, again = false; // armed: its button has been let go, so the next press counts. again: the other program wants the chip to start again
+  const store: number[] = [], edges: Edge[] = [];
+  let stack: number[] = [], frames: Frame[] = []; // these, and all that's about where the program has got to, belong to whichever job is running
+  const jobs = createJobs(), pipes: Queue[] = [], masks = [false, false], alarms = new Set<number>(); // pipes: from one core to the other. masks: whether each core has its interrupts off. alarms: the ones in use
+  let me = firstJob(), room = STACK, many = false, sharing = false, tick = 0; // many: there's more than one job. sharing: tasks take turns
+  let nap = false, saved = 0, since = 0, woken: { fn: number; alarm: number } | null = null; // nap: it's only waiting in sleep_ms. saved: charge that it would have used wide awake. since: when it went into the deepest sleep. woken: the alarm that has just gone off
   let slots: number[] = store; // the variables of the function it's in
   let pc = start, now = 0, wakes = 0, lines = 0, current = 0, stopped: Chip['stopped'] = null;
   let moves: { at: number; pin: number; change: Partial<Pin> }[] = []; // what a chattering switch, or a pin with a job, is about to do
@@ -138,6 +170,7 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   let bites = Infinity, patience = 0, restarts = 0, bitten = false, born = 0; // the watchdog: when it runs out, and how long it waits. born: when the chip last started
   let used = 0; // bytes of the stack
   const sizes = new Map(functions.map(f => [f, bytesOf(f)]));
+  for (const { at, bytes } of world.saved ?? []) flash.write(at, bytes);
   let runs = -1, news = false, busy = false; // the function for interrupts, whether one is waiting, and whether it's inside one
 
   const counterOf = (n: number) => { const slice = slices[(n >> 1) & 7]!; return { wrap: slice.wrap, on: slice.on, level: slice.levels[n & 1]! }; };
@@ -181,10 +214,12 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     if (is && !was) { p.rises++; p.began ??= at; }
     if (p.asks & event) { p.news |= event; news = true; }
   }
-  const outside: Pins = { level, drive(pin, to) { if (pins[pin]!.fed !== to) set(pin, { fed: to }); }, later(micros, pin, to) { plan([{ at: now + micros, pin, change: { fed: to } }]); } };
+  const outside: Pins = { level, drive(pin, to) { if (pins[pin]!.fed !== to) set(pin, { fed: to }); }, used: () => TAKES[0] * now - saved, later(micros, pin, to) { plan([{ at: now + micros, pin, change: { fed: to } }]); } };
   /** Moves the clock on, stopping early if something outside moves first, or the watchdog runs out. */
   function pass(to: number) {
+    const was = now;
     now = Math.min(to, moves[0]?.at ?? to, turns, bites, due, dies, revives);
+    saved += (now - was) * (TAKES[0] - (!powered ? 0 : blocked?.on === 'pin' ? TAKES[3] : blocked?.on === 'alarm' ? TAKES[2] : nap ? TAKES[1] : TAKES[0]));
     settle();
   }
   function settle() {
@@ -196,7 +231,8 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
       else reading();
     }
     for (; turns <= now; turns += MOVE) world.move!(outside, turns);
-    if (active) look();
+    if (active || blocked) look();
+    if (handed && pins[handed.button]) { if (!pins[handed.button]!.held) armed = true; else if (armed) again = true; }
   }
 
   // -- things that arrive by themselves
@@ -233,11 +269,32 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   /** Sees whether anything wants to interrupt, or is what a line has been waiting for, and when to look again. */
   function look() {
     ringing = asks.findIndex((a, i) => a.wants && a.on && ports[i]!.wants <= now);
-    serve();
+    if (many) {
+      const was = me;
+      for (const t of jobs.threads) { load(t); serve(); }
+      load(was);
+      keep();
+    } else serve();
     due = Math.min(ports[0]!.due, ports[1]!.due, itself.next, ...asks.map((a, i) => (a.wants && a.on && ringing < 0 ? ports[i]!.wants : Infinity)), blocked?.until ?? Infinity);
+    if (many) for (const t of jobs.threads) due = Math.min(due, (t.blocked as Blocked | null)?.until ?? Infinity);
   }
+  /** Gives a line what it has been waiting for, if it has come. */
   function serve() {
     if (!blocked) return;
+    if (blocked.on === 'alarm') {
+      if (now < blocked.until) return;
+      woken = { fn: blocked.which, alarm: blocked.left };
+      blocked = null;
+      return;
+    }
+    if (blocked.on === 'pin') {
+      const is = level(blocked.which), was = blocked.left; // left: what the pin was the last time anybody looked
+      blocked.left = is;
+      if (!!is !== blocked.high || (blocked.edge && !!was === blocked.high)) return;
+      born += now - since; // the clock was stopped as well
+      blocked = null;
+      return;
+    }
     const { on, which, put, until, to } = blocked, held = ports[which & 1]!.held;
     if (on === 'letter' && held.length) stack[put] = held.shift()!;
     else if (on === 'any letter' && (held.length || now >= until)) stack[put] = +(held.length > 0);
@@ -252,7 +309,112 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   }
   /** Whether the line it's on has to wait. */
   const waits = () => (blocked ? blocked.busy === busy : now < wakes && !busy);
-  const called = () => (news || ringing >= 0) && !busy && !masked;
+  const called = () => (news || ringing >= 0 || woken !== null) && !busy && !masks[0];
+
+  // -- one job among several
+
+  function firstJob(): Thread { return { name: 'main', core: 0, is: 'main', priority: 1, own: 1, room: STACK, waits: null, ended: false, stack, frames, slots: store, pc: start, wakes: 0, current: 0, used: 0, busy: false, blocked: null }; }
+  /** Writes down where the job that's running has got to. */
+  function keep() { me.stack = stack; me.frames = frames; me.slots = slots; me.pc = pc; me.wakes = wakes; me.current = current; me.used = used; me.busy = busy; me.blocked = blocked; }
+  function load(t: Thread) {
+    if (t === me) return;
+    keep();
+    me = t;
+    ({ stack, slots, pc, wakes, current, used, busy, room } = t);
+    frames = t.frames as Frame[];
+    blocked = t.blocked as Blocked | null;
+  }
+  /** Adds a job that begins with a function of its own. */
+  function add(name: string, fn: Fn, args: number[], more: Partial<Thread>) {
+    const bytes = sizes.get(fn)!, own = { ...firstJob(), stack: [] as number[], slots: args, pc: fn.start, wakes: now, used: bytes, name, ...more };
+    own.frames = [{ fn, back: END, slots: args, bytes, from: current } satisfies Frame];
+    if (!many) { keep(); jobs.threads.push(me); jobs.running[0] = me; jobs.turns.push({ at: now, core: 0, name: me.name }); many = true; tick = (Math.floor(now / TICK) + 1) * TICK; }
+    if (own.is === 'task' && !sharing) own.waits = { until: Infinity, on: null, put: -1 }; // until the scheduler starts
+    jobs.threads.push(own);
+    if (bytes > own.room) crash(`${fn.name} needs ${bytes} bytes for its variables, and ${name} was only given ${own.room}. It has run out of memory, so it has crashed.`);
+  }
+  const pipe = (to: number) => pipes[to] ?? (pipes[to] = jobs.queue(8));
+  /** Something that can be taken, or waited at, by the number that the program knows it by. */
+  function thing<K extends 'lock' | 'queue'>(kind: K, id: number): Extract<Lock | Queue, { kind: K }> | null {
+    const it = jobs.find(id);
+    if (it?.kind === kind) return it as Extract<Lock | Queue, { kind: K }>;
+    crash(`Line ${current} uses a ${kind} that hasn't been made yet. ${kind === 'queue' ? 'xQueueCreate' : 'xSemaphoreCreateMutex, or mutex_init,'} does that.`);
+    return null;
+  }
+  /** Whether this may be done here: not inside an interrupt, which can't wait for anybody. */
+  function mayWait(what: string): boolean {
+    if (busy) crash(`Line ${current} uses ${what} inside an interrupt. Everything else has to wait until an interrupt is over, so it can't wait for them.`);
+    return !busy;
+  }
+
+  /**
+   * Runs the job on each core, whichever is ready first, a step at a time. It goes on until a certain moment, or until a step that could change who should be running.
+   * Gives back true if it has come to a line to stop at.
+   */
+  function dash(first: Thread | null, second: Thread | null, until: number, once: boolean, stops?: ReadonlySet<number>): boolean {
+    for (;;) {
+      if (first === me) first.wakes = wakes; else if (second === me) second.wakes = wakes;
+      const t = (!second || (first && first.wakes <= second.wakes) ? first : second)!;
+      if (t !== me) load(t);
+      if (wakes > now) {
+        if (wakes >= until) break;
+        now = wakes;
+      }
+      const op = code[pc];
+      if (stops?.size && op?.is === Is.line && stops.has(op.n) && pc !== past) { past = pc; keep(); return true; }
+      if (pc === past) past = -1;
+      if (!op) { finish(); break; }
+      pc++;
+      if (op.is === Is.line) {
+        current = op.n;
+        lines++;
+        if (t.core === 0) begun++;
+        jitter = (jitter * 16807) % 2147483647;
+        wakes = now + LINE_PART + (jitter % 5); // two cores share the way to memory, so they never keep exactly in step
+      } else {
+        carryOut(op);
+        if (wakes <= now) wakes = now + STEP;
+      }
+      if (op.stirs || once || stopped) break;
+    }
+    keep();
+    return false;
+  }
+  /** A job's function is over. */
+  function finish() {
+    if (me.is === 'task') return crash(`${me.name} has come to its end. A task has to go round for ever, or the scheduler has nowhere to go back to, so the chip has crashed.`);
+    me.ended = true;
+    if (me.is === 'interrupt') jobs.threads.splice(jobs.threads.indexOf(me), 1);
+    else if (jobs.threads.every(x => x.ended || (x.is === 'task' && !sharing))) stopped = { says: FINISHED, crashed: false };
+  }
+  let begun = 0, jitter = 26_122_026; // begun: lines that the first core has begun
+  /** Lets every job have its turns. Gives back true if one of them has come to a line to stop at, and stops early when `enough` says so. */
+  function share(until: number, stops?: ReadonlySet<number>, enough?: () => boolean): boolean {
+    while (now < until && !stopped) {
+      if (now >= bites || now >= dies || now >= revives) return false;
+      if ((news || ringing >= 0) && !masks[0] && jobs.threads.every(t => t.is !== 'interrupt')) interruptJob();
+      jobs.expire(now);
+      if (now >= tick) { tick = (Math.floor(now / TICK) + 1) * TICK; if (sharing) jobs.tick(); }
+      const first = jobs.pick(0, now, masks[0]!), second = jobs.pick(1, now, masks[1]!), one = first && !first.blocked ? first : null, two = second && !second.blocked ? second : null;
+      if (enough?.()) return false;
+      const ready = Math.min(one?.wakes ?? Infinity, two?.wakes ?? Infinity), change = Math.min(until, jobs.soonest(), sharing ? tick : Infinity);
+      if (ready > now) {
+        nap = !first && !second;
+        pass(Math.min(ready, change));
+        nap = false;
+      } else if (dash(one, two, Math.min(change, moves[0]?.at ?? Infinity, turns, bites, due, dies, revives), !!enough, stops)) return true;
+    }
+    return false;
+  }
+  /** Something has interrupted while there are several jobs. The function for it runs before any of them. */
+  function interruptJob() {
+    const letter = !news, pin = letter ? ringing : pins.findIndex(p => p.news), events = letter ? 0 : pins[pin]!.news, fn = functions[letter ? asks[pin]!.runs : runs];
+    if (letter) ringing = -1;
+    else { pins[pin]!.news = 0; news = pins.some(p => p.news); }
+    if (fn) add('interrupt', fn, letter ? [] : [pin, events], { is: 'interrupt', priority: 1000, own: 1000, busy: true });
+  }
+  /** Shows the job that the first core is doing, or the last one it did. */
+  const show = () => { const t = jobs.running[0]; if (t && !t.ended) load(t); };
 
   // -- starting again
 
@@ -260,15 +422,24 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   function forget() {
     bites = dies = revives = due = itself.next = Infinity;
     born = wakes = now;
-    stopped = blocked = null;
-    news = busy = masked = active = false;
+    stopped = blocked = handed = null;
+    armed = again = false;
+    news = busy = active = many = sharing = nap = masks[0] = masks[1] = false;
+    woken = null;
+    jobs.clear();
+    pipes.length = 0;
+    alarms.clear();
     runs = ringing = stdio = -1;
     sending[0] = sending[1] = used = current = 0;
     adc.on = itself.shift = false;
     itself.every = QUICKEST;
     adc.input = buses[0] = buses[1] = 0;
-    readings.length = stack.length = frames.length = store.length = 0;
+    readings.length = store.length = 0;
+    stack = [];
+    frames = [];
     slots = store;
+    room = STACK;
+    me = firstJob();
     moves = moves.filter(m => !('wire' in m.change)); // what was being sent is cut off
     for (const port of ports) port.stop();
     for (const a of asks) Object.assign(a, { wants: false, on: false, runs: -1 });
@@ -303,6 +474,21 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     bitten = true;
     begin();
   }
+  /** Leaves this program for good, and goes to another that's in the flash, or to whatever is there instead. */
+  function handOver(place: number) {
+    const got = readImage(n => flash.read(place + n)), where = `0x${place.toString(16)}`;
+    if (place < OURS || place >= FLASH) return crash(`Line ${current} hands the chip over to ${where}, and that's no place for another program.`);
+    if (many) return crash(`Line ${current} hands over the whole chip, and it has other jobs to do. This chip can only do that when it has one job.`);
+    if (typeof got === 'string') return crash(`${got === 'none' ? `There's no program at ${where}` : got === 'half' ? `Part of the program at ${where} is missing` : `The program at ${where} is damaged`}. The chip was handed over to it all the same, ran whatever it found there, and crashed.`);
+    stack = [];
+    frames = [];
+    used = 0;
+    handed = { ...got, place };
+    armed = !pins[got.button]?.held;
+    bites = got.button < PINS ? Infinity : bites; // a program that works looks after the watchdog by itself
+    set(got.pin, { job: Job.Counter, out: true });
+    count(got.pin >> 1, s => { s.wrap = 99; s.on = true; s.levels[got.pin & 1] = got.percent; });
+  }
   const bits = (of: (p: Pin, n: number) => number) => pins.reduce((all, p, n) => all | (of(p, n) << n), 0);
   const read = (from: Register) => (from === 'gpio_in' ? bits((_, n) => glance(n)) : bits(p => p.value));
   function write(to: Register, v: number) {
@@ -312,14 +498,17 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   const crash = (says: string) => { stopped = { says, crashed: true }; };
   const forever = (what: string, why: string) => crash(`Line ${current} is still waiting for ${what}. ${why} So a real Pico would wait here for ever, and so will this one.`);
 
-  function plan(more: typeof moves) { moves = [...moves, ...more].sort((a, b) => a.at - b.at); }
+  function plan(more: typeof moves) {
+    if (more.length === 1 && (moves.at(-1)?.at ?? 0) <= more[0]!.at) moves.push(more[0]!); // nearly always, and there can be thousands
+    else moves = [...moves, ...more].sort((a, b) => a.at - b.at);
+  }
 
   /** Sends letters out of a serial port, one bit after another. The program only waits if the queue is full. */
   function transmit(which: number, bytes: number[]) {
     const { bit, size } = ports[which]!, pin = pins.findIndex((p, n) => p.job === Job.Serial && SENDS[which]!.includes(n)), from = Math.max(now, sending[which]!);
     if (pin >= 0) plan(wavesFor(bytes, bit).map(({ after, level: wire }) => ({ at: from + after, pin, change: { wire } })));
     sending[which] = from + bytes.length * 10 * bit;
-    if (!busy) wakes = Math.max(wakes, sending[which]! - size * 10 * bit);
+    if (!busy) { wakes = Math.max(wakes, sending[which]! - size * 10 * bit); nap = false; }
   }
   function send(text: string) {
     said = { times: said.times + 1, text };
@@ -380,6 +569,7 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   function sum(does: Sum, a: number, b: number): number {
     switch (does) {
       case '+': return (a + b) | 0;
+      case '<': return +(a < b);
       case '-': return (a - b) | 0;
       case '*': return Math.imul(a, b);
       case '/': case '%':
@@ -390,7 +580,6 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
       case '&': return a & b;
       case '|': return a | b;
       case '^': return a ^ b;
-      case '<': return +(a < b);
       case '>': return +(a > b);
       case '<=': return +(a <= b);
       case '>=': return +(a >= b);
@@ -417,7 +606,8 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
       case 'watchdog_caused_reboot': return +bitten;
       case 'sleep_ms': case 'sleep_us':
         if (busy) crash(`Line ${current} tries to sleep inside an interrupt. Everything else has to wait until an interrupt is over, so a real Pico stops dead here. This one has too.`);
-        else wakes = now + (first >>> 0) * (does === 'sleep_ms' ? 1000 : 1);
+        else if (sharing) jobs.delay(me, now + (first >>> 0) * (does === 'sleep_ms' ? 1000 : 1)); // the scheduler lets somebody else have a turn
+        else nap = !many, wakes = now + (first >>> 0) * (does === 'sleep_ms' ? 1000 : 1);
         return 0;
       case 'adc_init': adc.on = true; return 0;
       case 'adc_select_input': adc.input = first & 3; return 0;
@@ -468,8 +658,79 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
         wakes = Math.max(wakes, now + takes);
         return 0;
       }
-      case 'save_and_disable_interrupts': { const was = +masked; masked = true; return was; }
-      case 'restore_interrupts': masked = (first & 1) === 1; return 0;
+      case 'start_program': handOver(first >>> 0); return 0;
+      case 'mbedtls_md_info_from_type': return first;
+      case 'mbedtls_md_hmac': {
+        const key = spotOf(second), message = spotOf(fourth), to = spotOf(sixth), take = ({ memory, at }: Spot, many: number) => memory.slice(at, at + many);
+        if (first !== MBEDTLS_MD_SHA256) { crash(`Line ${current} asks for a kind of seal that this chip doesn't know. It knows mbedtls_md_info_from_type(MBEDTLS_MD_SHA256).`); return 0; }
+        if (tooMany(third, key) || tooMany(fifth, message) || tooMany(32, to)) return 0;
+        hmac(take(key, third), take(message, fifth)).forEach((b, i) => { to.memory[to.at + i] = b; });
+        wakes = Math.max(wakes, now + SEALS);
+        return 0;
+      }
+      case 'save_and_disable_interrupts': { const was = +masks[me.core]!; masks[me.core] = true; return was; }
+      case 'restore_interrupts': masks[me.core] = (first & 1) === 1; return 0;
+      case 'uart_default_tx_wait_blocking': wakes = Math.max(wakes, sending[0]!); return 0;
+
+      // tasks, and what they share
+      case 'xTaskCreate': {
+        const bytes = (third >>> 0) * 4;
+        if (jobs.threads.reduce((n, t) => n + (t.is === 'task' ? t.room : 0), 0) + bytes > HEAP) return 0;
+        add(texts[second]!, functions[first]!, [fourth], { is: 'task', room: bytes, priority: fifth, own: fifth });
+        return 1;
+      }
+      case 'vTaskStartScheduler':
+        if (!many) { forever('a task', "xTaskCreate hasn't made any."); return 0; }
+        sharing = true;
+        for (const t of jobs.threads) if (t.is === 'task') t.waits = null;
+        me.ended = true; // main never gets past here
+        return 0;
+      case 'pdMS_TO_TICKS': return first;
+      case 'vTaskDelay':
+        if (!sharing) crash(`Line ${current} uses vTaskDelay, and nobody is sharing out the turns yet. vTaskStartScheduler does that. A real chip would crash here too.`);
+        else if (mayWait('vTaskDelay')) jobs.delay(me, (Math.floor(now / TICK) + (first >>> 0)) * TICK);
+        return 0;
+      case 'xSemaphoreCreateMutex': return jobs.lock().id;
+      case 'xQueueCreate': return jobs.queue(Math.max(1, first)).id;
+      case 'xSemaphoreTake': { const it = mayWait('a lock') && thing('lock', first); return it ? jobs.take(me, it, now, second, stack.length) ?? 0 : 0; }
+      case 'xSemaphoreGive': { const it = mayWait('a lock') && thing('lock', first); return it ? jobs.give(me, it) : 0; }
+      case 'xQueueSend': { const it = mayWait('a queue') && thing('queue', first), from = spotOf(second); return it ? jobs.send(me, it, from.memory[from.at]!, now, third, stack.length) ?? 0 : 0; }
+      case 'xQueueReceive': { const it = mayWait('a queue') && thing('queue', first), to = spotOf(second); return it ? jobs.receive(me, it, v => { to.memory[to.at] = v; }, now, third, stack.length) ?? 0 : 0; }
+
+      // the second core
+      case 'multicore_launch_core1':
+        if (jobs.threads.some(t => t.core === 1)) crash(`Line ${current} starts the second core again, and it's already busy.`);
+        else add('core 1', functions[first]!, [], { core: 1 });
+        return 0;
+      case 'mutex_init': { const { memory, at } = spotOf(first); memory[at] = jobs.lock().id; return 0; }
+      case 'mutex_enter_blocking': case 'mutex_exit': {
+        const { memory, at } = spotOf(first), it = mayWait('a lock') && thing('lock', memory[at]!);
+        if (it && does === 'mutex_exit') jobs.give(me, it);
+        else if (it) jobs.take(me, it, now, FOREVER, -1);
+        return 0;
+      }
+      case 'multicore_fifo_rvalid': return +(pipe(me.core).items.length > 0);
+      case 'multicore_fifo_push_blocking': if (mayWait('the queue between the cores')) jobs.send(me, pipe(1 - me.core), first, now, FOREVER, -1); return 0;
+      case 'multicore_fifo_pop_blocking': {
+        let got = 0;
+        const mine = stack, put = stack.length;
+        if (mayWait('the queue between the cores')) jobs.receive(me, pipe(me.core), v => { got = v; mine[put] = v; }, now, FOREVER, -1);
+        return got;
+      }
+
+      // sleep
+      case 'sleep_run_from_xosc': case 'sleep_power_up': case 'hardware_alarm_set_callback': return 0;
+      case 'hardware_alarm_unclaim': alarms.delete(first); return 0;
+      case 'sleep_goto_sleep_for': case 'sleep_goto_dormant_until_pin': {
+        if (many) { crash(`Line ${current} puts the whole chip to sleep, and it has other jobs to do. This chip can only do that when it has one job.`); return 0; }
+        if (!mayWait('sleep')) return 0;
+        if (does === 'sleep_goto_dormant_until_pin') { since = now; return block('pin', first, { edge: second !== 0, high: third !== 0, left: level(first) }); }
+        const alarm = [0, 1, 2, 3].find(n => !alarms.has(n))!;
+        if (alarm >= ALARMS) { crash(`Line ${current} needs an alarm to wake it, and they're all in use. The chip only has a few, so each one has to be given back when it has gone off: hardware_alarm_unclaim(alarm);`); return 0; }
+        alarms.add(alarm);
+        block('alarm', second, { until: now + (first >>> 0) * 1000, left: alarm });
+        return 1;
+      }
       case 'irq_set_exclusive_handler': case 'irq_set_enabled': {
         const a = asks[first - PORT_IRQ];
         if (!a) { crash(`Line ${current} asks for interrupt ${first}. This chip only knows UART0_IRQ and UART1_IRQ, so it has crashed.`); return 0; }
@@ -542,27 +803,27 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     return 0;
   }
   function carryOut(op: Order) {
-    switch (op.op) {
-      case 'line': current = op.n; lines++; now += LINE_MICROS; if (moves.length || turns <= now || due <= now) settle(); break;
-      case 'push': stack.push(op.n); break;
-      case 'pop': stack.pop(); break;
-      case 'dup': stack.push(stack[stack.length - 1]!); break;
-      case 'bool': stack.push(+(stack.pop() !== 0)); break;
-      case 'not': stack.push(+(stack.pop() === 0)); break;
-      case 'flip': stack.push(~stack.pop()!); break;
-      case 'minus': stack.push(-stack.pop()! | 0); break;
-      case 'get': stack.push((op.global ? store : slots)[op.n]!); break;
-      case 'set': (op.global ? store : slots)[op.n] = stack.pop()!; break;
-      case 'sum': { const b = stack.pop()!, a = stack.pop()!; stack.push(sum(op.does as Sum, a, b)); break; }
-      case 'jump': pc = op.n; break;
-      case 'unless': if (!stack.pop()) pc = op.n; break;
-      case 'pico': pico(op); break;
-      case 'look': stack.push(read(op.does as Register)); break;
-      case 'poke': write(op.does as Register, stack.pop()!); break;
-      case 'item': stack.push(spot(op)[op.n + place(op)]!); break;
-      case 'place': { const v = stack.pop()!, i = place(op); if (!stopped) spot(op)[op.n + i] = v; stack.push(v); break; }
-      case 'aim': { const i = place(op); stack.push((op.n << 16) + i); break; }
-      case 'peek': {
+    switch (op.is) {
+      case Is.line: current = op.n; lines++; now += LINE_MICROS; if (moves.length || turns <= now || due <= now) settle(); break;
+      case Is.get: stack.push((op.global ? store : slots)[op.n]!); break;
+      case Is.push: stack.push(op.n); break;
+      case Is.sum: { const b = stack.pop()!, a = stack.pop()!; stack.push(sum(op.does as Sum, a, b)); break; }
+      case Is.unless: if (!stack.pop()) pc = op.n; break;
+      case Is.set: (op.global ? store : slots)[op.n] = stack.pop()!; break;
+      case Is.pop: stack.pop(); break;
+      case Is.pico: pico(op); break;
+      case Is.jump: pc = op.n; break;
+      case Is.dup: stack.push(stack[stack.length - 1]!); break;
+      case Is.bool: stack.push(+(stack.pop() !== 0)); break;
+      case Is.not: stack.push(+(stack.pop() === 0)); break;
+      case Is.flip: stack.push(~stack.pop()!); break;
+      case Is.minus: stack.push(-stack.pop()! | 0); break;
+      case Is.look: stack.push(read(op.does as Register)); break;
+      case Is.poke: write(op.does as Register, stack.pop()!); break;
+      case Is.item: stack.push(spot(op)[op.n + place(op)]!); break;
+      case Is.place: { const v = stack.pop()!, i = place(op); if (!stopped) spot(op)[op.n + i] = v; stack.push(v); break; }
+      case Is.aim: { const i = place(op); stack.push((op.n << 16) + i); break; }
+      case Is.peek: {
         const wide = op.n, at = (stack.pop()! * wide + stack.pop()!) - WINDOW;
         if (at < 0 || at + wide > FLASH) { crash(`Line ${current} looks for the flash somewhere it isn't. It begins at XIP_BASE, and it's ${FLASH} bytes long.`); stack.push(0); break; }
         let v = 0;
@@ -570,19 +831,19 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
         stack.push(v);
         break;
       }
-      case 'fill': for (let i = 0; i < op.size; i++) spot(op)[op.n + i] = fills[pc - 1]!; break;
-      case 'print': { const text = fill(op.does, op.size ? stack.splice(-op.size) : NOTHING); send(text); stack.push(text.length); break; }
-      case 'keep': for (const [from, to] of op.copies) slots[to] = store[from]!; break;
-      case 'call': {
+      case Is.fill: for (let i = 0; i < op.size; i++) spot(op)[op.n + i] = fills[pc - 1]!; break;
+      case Is.print: { const text = fill(op.does, op.size ? stack.splice(-op.size) : NOTHING); send(text); stack.push(text.length); break; }
+      case Is.keep: for (const [from, to] of op.copies) slots[to] = store[from]!; break;
+      case Is.call: {
         const fn = functions[op.n]!, bytes = sizes.get(fn)!;
-        if (used + bytes > STACK) { full(fn, bytes); break; }
+        if (used + bytes > room) { full(fn, bytes); break; }
         slots = fn.takes.length ? stack.splice(-fn.takes.length) : [];
         frames.push({ fn, back: pc, slots, bytes, from: current });
         used += bytes;
         pc = fn.start;
         break;
       }
-      case 'return': { // its answer is left on the stack
+      case Is.return: { // its answer is left on the stack
         const { back, broke, bytes, from } = frames.pop()!;
         pc = back;
         used -= bytes;
@@ -601,21 +862,23 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   function full(fn: Fn, bytes: number) {
     const already = frames.filter(f => f.fn === fn).length;
     crash(already ? `Line ${current} calls ${fn.name} again, but ${already === 1 ? "one of them hasn't" : `${already} of them haven't`} finished yet. Each one is still holding its variables, and the chip has run out of memory for them, so it has crashed.`
-      : `${fn.name} needs ${bytes} bytes for its variables, and there are only ${STACK - used} left. The chip has run out of memory for them, so it has crashed.`);
+      : `${fn.name} needs ${bytes} bytes for its variables, and there are only ${room - used} left. The chip has run out of memory for them, so it has crashed.`);
   }
 
   /** Leaves whatever the program was doing, and goes into the function for interrupts. */
   function interrupt() {
-    const letter = !news, pin = letter ? ringing : pins.findIndex(p => p.news), events = letter ? 0 : pins[pin]!.news, fn = functions[letter ? asks[pin]!.runs : runs];
-    if (letter) { ringing = -1; now += LINE_MICROS; } // so that one which never reads its letter still takes time
+    const alarm = woken, letter = !alarm && !news, pin = alarm ? 0 : letter ? ringing : pins.findIndex(p => p.news), events = alarm || letter ? 0 : pins[pin]!.news, fn = functions[alarm ? alarm.fn : letter ? asks[pin]!.runs : runs];
+    woken = null;
+    if (alarm) now += LINE_MICROS;
+    else if (letter) { ringing = -1; now += LINE_MICROS; } // so that one which never reads its letter still takes time
     else {
       pins[pin]!.news = 0;
       news = pins.some(p => p.news);
     }
     if (!fn) { if (letter) crash(`uart${pin} interrupted, and nothing has been set to deal with it. irq_set_exclusive_handler does that.`); return; }
     const bytes = BROKEN_INTO + sizes.get(fn)!;
-    if (used + bytes > STACK) return full(fn, bytes);
-    slots = letter ? [] : [pin, events];
+    if (used + bytes > room) return full(fn, bytes);
+    slots = alarm ? [alarm.alarm] : letter ? [] : [pin, events];
     frames.push({ fn, back: pc, slots, bytes, from: current, broke: true });
     used += bytes;
     pc = fn.start;
@@ -625,10 +888,10 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
 
   /** Works through instructions until the next line, or a wait. */
   function finishLine() {
-    while (!stopped && !waits()) {
+    while (!stopped && !handed && !waits()) {
       const op = code[pc];
       if (!op) { stopped = { says: FINISHED, crashed: false }; break; } // main has returned
-      if (op.op === 'line') break;
+      if (op.is === Is.line) break;
       pc++;
       carryOut(op);
     }
@@ -646,10 +909,12 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
   }
   const lineNow = () => {
     if (stopped) return stopped.crashed ? current : null;
+    if (handed) return null;
+    if (many && (me.waits || me.ended)) return current;
     const op = code[pc];
-    return waits() ? current : op?.op === 'line' ? op.n : current;
+    return waits() ? current : op?.is === Is.line ? op.n : current;
   };
-  const seen = (n: Name) => !n.fixed && !n.window && n.type !== 'settings' && pc >= n.from && pc < n.to;
+  const seen = (n: Name) => !n.fixed && !n.window && !isOpaque(n.type) && pc >= n.from && pc < n.to;
   return {
     get now() { return now; },
     get line() { return lineNow(); },
@@ -669,6 +934,22 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
     power,
     get powered() { return powered; },
     get outages() { return outages; },
+    get handed() { return handed; },
+    jobs() {
+      if (!many) return [];
+      keep();
+      return jobs.threads.filter(t => !t.ended && t.is !== 'interrupt').map(t => {
+        const op = code[t.pc], runs = jobs.running[t.core] === t && !t.waits;
+        return { name: t.core === 0 && t.is === 'main' ? 'core 0' : t.name, core: t.core, line: !t.waits && op?.is === Is.line ? op.n : t.current, is: runs ? 'running' : t.waits ? (t.waits.on ? 'waiting' : 'asleep') : 'ready', on: t.waits?.on?.id ?? null, until: t.waits?.until ?? 0 } satisfies Doing;
+      });
+    },
+    turns: jobs.turns,
+    holder(id) {
+      const it = jobs.find(id), called = globals.find(n => isOpaque(n.type) && store[n.at] === id)?.name;
+      return { name: called ?? (pipes.includes(it as Queue) ? 'the other core' : 'something'), owner: it?.kind === 'lock' ? it.owner?.name ?? null : null };
+    },
+    get used() { return TAKES[0] * now - saved; },
+    get asleep() { return blocked?.on === 'alarm' ? 'lightly' : blocked?.on === 'pin' ? 'deeply' : 'no'; },
     bytes: () => (powered ? globals.filter(n => n.type === 'byte' && !n.fixed && !n.window).map(({ name, at, size = 1 }) => ({ name, values: store.slice(at, at + size) })) : []),
     calls: () => frames.map(({ fn, bytes }, i) => ({ name: fn.name, bytes, line: frames[i + 1]?.from ?? lineNow() ?? current })),
     rises: pin => pins[pin]?.rises ?? 0,
@@ -681,9 +962,9 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
       settle();
     },
     memory() {
-      if (!powered) return [];
+      if (!powered || handed) return [];
       const f = frames.at(-1), boxes = new Map<string, Box>();
-      for (const n of globals) if (!n.fixed && !n.window && n.type !== 'settings') boxes.set(n.name, box(n, store));
+      for (const n of globals) if (!n.fixed && !n.window && !isOpaque(n.type)) boxes.set(n.name, box(n, store));
       for (const n of f?.fn.names ?? []) if (seen(n) && f!.slots[n.at] !== undefined) boxes.set(n.name, box(n, f!.slots));
       return [...boxes.values()];
     },
@@ -691,9 +972,17 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
       const until = now + micros;
       while (now < until) {
         if (now >= bites || now >= dies || now >= revives) { if (now >= dies) lose(); else if (now >= bites) restart(); else power(); continue; }
+        if (again) { forget(); bitten = false; begin(); continue; }
+        if (handed) { pass(until); continue; }
+        if (many && !stopped) {
+          const stop = share(until, stops);
+          if (!stop) show();
+          if (stop) return true;
+          continue;
+        }
         if (stops?.size && !stopped && !waits() && pc !== past) {
           const op = code[pc];
-          if (op?.op === 'line' && stops.has(op.n)) { past = pc; return true; }
+          if (op?.is === Is.line && stops.has(op.n)) { past = pc; return true; }
         }
         past = -1;
         if (stopped) pass(until);
@@ -712,10 +1001,18 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
         while (!powered && revives < Infinity) { if (now >= revives) power(); else pass(revives); } // or the power coming back
         return;
       }
+      if (handed) { this.run(100_000); return; }
+      if (many) {
+        const was = begun, most = now + PATIENCE;
+        share(most, undefined, () => { const t = jobs.running[0]; return begun > was && !!t && !t.waits && !t.blocked && t.wakes <= now && code[t.pc]?.is === Is.line; });
+        show();
+        if (now >= bites) restart(); else if (now >= dies) lose();
+        return;
+      }
       if (called() && !through) return interrupt();
       const from = pc, began = now;
       if (!waits()) startLine();
-      while (!stopped) {
+      while (!stopped && !handed) {
         if (now >= bites) return restart();
         if (now >= dies) return lose();
         if (called()) {
@@ -723,8 +1020,8 @@ export function createChip({ code: ops, start, globals, functions, buffers }: Pr
           interrupt();
           while (busy && !stopped && now < bites && !waits()) startLine();
         } else if (waits()) {
-          if (blocked && now - began >= PATIENCE) return; // it may never come
-          pass(blocked ? began + PATIENCE : wakes);
+          if (blocked && blocked.on !== 'alarm' && now - began >= PATIENCE) return; // it may never come
+          pass(!blocked ? wakes : blocked.on === 'alarm' ? blocked.until : began + PATIENCE);
           if (!waits()) finishLine();
         } else if (pc === from && now - began < PATIENCE) startLine(); // a loop that only goes round itself is a wait too
         else break;

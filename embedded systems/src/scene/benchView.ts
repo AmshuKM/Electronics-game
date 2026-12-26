@@ -2,10 +2,11 @@
 import { DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Raycaster, Scene, SpotLight, Vector2, Vector3 } from 'three';
 import { aim, onScreen, type Rect, type View } from '../../../src/scene/camera';
 import { matModel } from '../../../src/scene/models';
+import { steady } from '../../../src/scene/flash';
 import { add, canvasTexture, darkWire, redWire, through, tube } from '../../../src/scene/paint';
 import { share } from '../chip/chip';
 import { canPress, type Game, type MachineId, type Part } from '../game/game';
-import { boardModel, deviceFor, leg, widthOf, type Device } from './models';
+import { boardModel, deviceFor, isLamp, leg, widthOf, type Device } from './models';
 
 export interface BenchView extends View {
   show(game: Game): void;
@@ -21,11 +22,14 @@ const BOARD = new Vector3(0, 0, -1.02), FRONT = 1.2; // how far in front of the 
 function places(kinds: Part['kind'][]): number[] {
   const wide = widthOf(kinds[0]!) > 1.5;
   if (kinds.length > 1 && widthOf(kinds.at(-1)!) > 1.5) return places([...kinds].reverse()).map(x => -x).reverse(); // the same, the other way round
+  if (kinds.length === 4) return [-2.1, -0.7, 0.7, 2.1];
   return kinds.length === 1 ? [wide ? 0.6 : 0.9] : kinds.length === 2 ? (wide ? [-1.05, 1.5] : [-1.35, 1.35]) : wide ? [-1.65, 0.25, 1.8] : [-1.75, 0, 1.75];
 }
 
-const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist', 'radio', 'swell', 'recorder', 'buoy']; // these change without any of their pins doing so
-interface Placed { part: Part; device: Device; power: number[]; middle: Vector3 }
+const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist', 'radio', 'swell', 'recorder', 'buoy', 'screen', 'channel', 'daylight', 'battery', 'heat', 'eye']; // these change without any of their pins doing so
+/** What a part's look depends on: its pins, or a finger if it hasn't any. */
+const linesOf = (part: Part) => (part.pins.length || !canPress(part) ? part.pins : [-1]);
+interface Placed { part: Part; device: Device; power: number[]; shown: number[]; steadied: ReturnType<typeof steady>[]; middle: Vector3 } // shown is the power, except that a lamp is never shown flashing too fast
 
 export function createBenchView(calm: boolean): BenchView {
   const scene = new Scene(), camera = new PerspectiveCamera(26, 1, 0.5, 60), parts = new Group(), board = boardModel();
@@ -66,16 +70,16 @@ export function createBenchView(calm: boolean): BenchView {
 
   function build({ machine }: Game) {
     for (const o of [...parts.children]) { parts.remove(o); o.traverse(m => { if (m instanceof Mesh) m.geometry.dispose(); }); }
-    const order = ({ pins }: Part) => (pins[0]! > 15 ? -1 : pins[0]!); // a wire from the back edge comes over the top, and down on the left
+    const order = ({ pins }: Part) => (!pins.length ? -100 : pins[0]! > 15 ? -pins[0]! : pins[0]!); // a wire from the back edge comes over the top, and down on the left. That edge runs the other way. A battery has no pin of its own: it feeds the board, at that end
     const across = [...machine.parts].sort((a, b) => order(a) - order(b)), spots = places(across.map(p => p.kind));
     placed = machine.parts.map(part => {
-      const { pins } = part, nth = across.indexOf(part), device = deviceFor(part), at = new Vector3(spots[nth], 0, FRONT);
+      const { pins } = part, legs = pins.length ? pins.map(pin => `GP${pin}`) : part.kind === 'battery' ? ['VSYS'] : [], nth = across.indexOf(part), device = deviceFor(part), at = new Vector3(spots[nth], 0, FRONT);
       device.group.position.copy(at);
       parts.add(device.group);
       const ends = device.ends.map(e => e.clone().add(at).add(new Vector3(0, 0.19, 0.06))), many = pins.length > 1;
-      const middles = pins.map((pin, i) => wire(leg(`GP${pin}`), ends[i]!, redWire, pin > 15 ? 0.45 : part.kind === 'button' || (canPress(part) && nth === 0 && !many) ? 0.36 : 0.14, many ? 0.024 : undefined));
-      wire(leg('GND', pins[0]! < 10 ? 2 : Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
-      return { part, device, power: pins.map(() => 0), middle: middles[Math.floor(pins.length / 2)]! };
+      const middles = legs.map((name, i) => wire(leg(name), ends[i]!, redWire, !pins.length || pins[i]! > 15 ? 0.45 : part.kind === 'button' || (canPress(part) && nth === 0 && !many) ? 0.36 : 0.14, many ? 0.024 : undefined));
+      if (legs.length) wire(leg('GND', pins[0]! < 10 ? 2 : Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
+      return { part, device, power: linesOf(part).map(() => 0), shown: linesOf(part).map(() => 0), steadied: linesOf(part).map(steady), middle: middles[Math.floor(pins.length / 2)] ?? at };
     });
     lit = placed.find(p => ['lamp', 'board', 'signal'].includes(p.part.kind));
     if (lit) lamplight.position.x = lit.device.group.position.x;
@@ -88,19 +92,22 @@ export function createBenchView(calm: boolean): BenchView {
     changed = false;
     const { chip, world, running, held } = game;
     if (running) still = time;
-    for (const { part, power, device } of placed) {
-      const { kind, pins } = part, button = canPress(part);
-      pins.forEach((pin, i) => {
+    for (const { part, power, shown, steadied, device } of placed) {
+      const { kind } = part, button = canPress(part);
+      linesOf(part).forEach((pin, i) => {
         const goal = button ? +held : running ? share(chip, pin, LOOKBACK) : chip.level(pin), was = power[i]!, near = Math.abs(goal - was) < 0.003;
         // eased, so a lamp told to flicker fast glows evenly and nothing flashes hard
         power[i] = near ? goal : was + (goal - was) * (1 - Math.exp(-dt * (button ? 26 : 11)));
         if (!near || (was > 0 && (kind === 'bell' || kind === 'horn') && !calm && running)) busy = true;
         if (!near && button) moved = true;
+        const shows = isLamp(kind) ? steadied[i]!(power[i]!, dt) : power[i]!;
+        if (shows !== shown[i]) busy = true;
+        shown[i] = shows;
       });
       if (MOVES.includes(kind) && running) busy = true;
-      device.show(power, still, chip, world);
+      device.show(shown, still, chip, world);
     }
-    lamplight.intensity = lit ? (lit.power.reduce((a, b) => a + b, 0) / lit.power.length) * (lit.power.length > 1 ? 1.4 : 4) : 0; // a row of lamps mustn't light up its own unlit ones
+    lamplight.intensity = lit ? (lit.shown.reduce((a, b) => a + b, 0) / lit.shown.length) * (lit.shown.length > 1 ? 1.4 : 4) : 0; // a row of lamps mustn't light up its own unlit ones
     return moved ? 'moving' : busy ? 'lively' : 'still';
   }
 

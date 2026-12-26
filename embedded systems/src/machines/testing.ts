@@ -1,5 +1,11 @@
 // What the machines' tests share: trying a program, and playing a story by pressing things.
 import { compile } from '../chip/compile';
+import { NAP } from './beacon';
+import { TWO_PLACES } from './controller';
+import { TASKS } from './desk';
+import { tested } from './fog';
+import { AGREED } from './great';
+import { GUARDED } from './remote';
 import { pass, play, read, stepOf, type Action, type Game, type Machine } from '../game/game';
 
 export const trial = (m: Machine, sheet: string) => {
@@ -50,3 +56,15 @@ export const RADIO_ROOM: Record<string, [string, string][]> = {
   ],
   logbook: [['int count = load(BOOK);', 'int count = load(BOOK);\n  int other = load(SPARE);\n  if (other > count) count = other;'], ['    save(BOOK, count);', '    if (count % 2) save(SPARE, count);\n    else save(BOOK, count);']],
 };
+/** And for each of the watch room's. */
+export const WATCH_ROOM: Record<string, [string, string][]> = {
+  beacon: [['int main() {', `${NAP}\n\nint main() {`], ['wait_for(4800)', 'nap(4800)']],
+  desk: [['int main() {', `${TASKS}\n\nint main() {`], ['  while (true) {\n    for (int i = 0; i < 70; i++) {\n      watch_button();\n      sleep_ms(10);\n    }\n    redraw();\n  }\n', '  xTaskCreate(button_task, "button",\n    256, NULL, 2, NULL);\n  xTaskCreate(screen_task, "screen",\n    256, NULL, 1, NULL);\n  vTaskStartScheduler();\n']],
+  harbour: [['    xSemaphoreTake(lamp, portMAX_DELAY);\n    gpio_put(LAMP, 1);\n    wait_ms(300);  // the lamp warms up\n    xSemaphoreTake(horn, portMAX_DELAY);\n', '    xSemaphoreTake(horn, portMAX_DELAY);\n    xSemaphoreTake(lamp, portMAX_DELAY);\n    gpio_put(LAMP, 1);\n    wait_ms(300);\n']],
+  ships: [
+    ['stdlib.h"', 'stdlib.h"\n#include "pico/mutex.h"'], ['int total = 0;', 'int total = 0;\nmutex_t lock;'], ['  multicore_launch', '  mutex_init(&lock);\n  multicore_launch'],
+    ['south++;\n      total++;', 'south++;\n      mutex_enter_blocking(&lock);\n      total++;\n      mutex_exit(&lock);'], ['north++;\n      total++;', 'north++;\n      mutex_enter_blocking(&lock);\n      total++;\n      mutex_exit(&lock);'],
+  ],
+};
+/** And for the lamp room's. */
+export const LAMP_ROOM: Record<string, [string, string][]> = { controller: TWO_PLACES, remote: GUARDED, fog: tested(4), great: AGREED };

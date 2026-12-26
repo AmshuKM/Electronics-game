@@ -53,6 +53,8 @@
           <textarea id="code" aria-labelledby="sheet-title" aria-describedby="status" maxlength="20000" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
         </div>
         <p id="status"></p>
+        <p id="told" class="unseen" role="status"></p>
+        <p id="where" class="unseen" role="status"></p>
         <dl id="memory" aria-label="The chip's memory"></dl>
         <figure id="register" role="img" hidden>
           <figcaption>The register <code>gpio_out</code>, pins 15 to 0</figcaption>
@@ -83,6 +85,10 @@
           <figcaption>The flash, which lasts without power</figcaption>
           <ol id="flash-list"></ol>
         </figure>
+        <figure id="jobs" hidden>
+          <figcaption id="jobs-say"></figcaption>
+          <ol id="job-list"></ol>
+        </figure>
         <figure id="counter" role="img" hidden>
           <figcaption id="counter-says"></figcaption>
           <svg viewBox="0 0 300 122" preserveAspectRatio="none" aria-hidden="true"><path id="count-line"/><path id="level-line"/><path id="pin-line"/></svg>
@@ -110,16 +116,44 @@
     <div class="answers"><button type="button" class="choice">Keep my progress</button><button type="button" class="choice">Start over</button></div>
   </dialog>
   <dialog id="about" aria-labelledby="about-title">
-    <h2 id="about-title">About and privacy</h2>
+    <h2 id="about-title" tabindex="-1" autofocus>About and privacy</h2>
     <p>The sleeping lighthouse is a game about embedded systems: the small chips inside everyday machines, and the programs that run them. You learn by watching what a program really does, and mending it.</p>
     <p>Your progress stays in this browser. Nothing about you or what you do here is sent anywhere, and nothing is tracked.</p>
     <h3>What's simplified</h3>
-    <p>The chip here is a pretend one, modelled on the Raspberry Pi Pico. It runs far slower than a real one, and knows only the parts of C that these five floors need. Real buttons chatter as they're pressed. The ones in the boathouse are perfect, but some of the ones upstairs aren't.</p>
+    <p>The chip here is a pretend one, modelled on the Raspberry Pi Pico. It runs far slower than a real one, and knows only the parts of C that this lighthouse needs. Real buttons chatter as they're pressed. The ones in the boathouse are perfect, but some of the ones upstairs aren't.</p>
+    <p>No lamp here is shown flashing more than three times a second, because faster flashing can harm some people. It glows steadily instead, and the strip still draws what the pin really does.</p>
     <p>A real pin can't drive a bell or a foghorn by itself. On the mat, each of those has a small board under it that does the heavy work.</p>
     <p>The temperature sensor behaves like a real one, a TMP36. The wind sensor and its datasheet are made up, but it's spoken to just as a real one would be. The oil gauge works like a common one, the HC-SR04, that has been made for the Pico's 3.3 volts.</p>
     <p>In the engine room, things that ought to take a week or an hour take a few seconds. And when this chip runs out of memory it stops and says so. A real one usually carries on for a while, and goes wrong somewhere else.</p>
     <p>In the radio room, the noise always follows the same pattern, so you can go back and look again. Loading a program leaves the flash blank. On a real chip, whatever was saved there would still be there.</p>
+    <p>In the watch room, ships go by far more often than they would, so that a fault that's rare can be seen. A real scheduler and a real second core work the same way, only far faster. The currents are round numbers, for the whole board. The ones for sleep are close to what's reported from the Pico's datasheet, and the one for waiting in sleep_ms is only a guess.</p>
+    <p>In the lamp room, a new program is one kilobyte and comes in a second. Real ones are a few hundred times bigger. Handing the chip over to another program has a made-up name here, start_program, because the real way is written in the chip's own machine code. The seals are real ones, HMAC with SHA-256, cut down to four bytes. This chip can't really hide a key. Its newer sibling is better at that.</p>
     <div class="answers"><button type="button" class="choice">Close</button></div>
+  </dialog>
+  <dialog id="board" aria-labelledby="board-title">
+    <h2 id="board-title" tabindex="-1" autofocus>Build it for real</h2>
+    <p>This is always optional. Everything here runs from a USB lead or ordinary batteries. Never join any of it to the mains.</p>
+    <h3>What you need</h3>
+    <p>A Raspberry Pi Pico with its pins on, and a USB lead that carries data. A breadboard and some wires. A push button, an LED, a 330 ohm resistor, a light-dependent resistor and a 10,000 ohm one. For the bell, a small buzzer that works at 3 volts and takes no more than 10 milliamps.</p>
+    <h3>How to join it up</h3>
+    <p>Do this with the USB lead out.</p>
+    <ul>
+      <li><b>Lamp:</b> GP15, then the 330 ohm resistor, then the LED's long leg. Its short leg goes to GND.</li>
+      <li><b>Button:</b> one side to GP14, the other to GND.</li>
+      <li><b>Bell:</b> the buzzer's + to GP13, and its other side to GND.</li>
+      <li><b>Light sensor:</b> the light-dependent resistor between 3V3 and GP26, and the 10,000 ohm one between GP26 and GND.</li>
+    </ul>
+    <h3>How to put your program on it</h3>
+    <ol>
+      <li>Install Visual Studio Code, and in it, the extension called Raspberry Pi Pico, from Raspberry Pi. It fetches everything else that's needed.</li>
+      <li>Use it to make a new C project for your board. Put your program in place of the one in the project's C file.</li>
+      <li>In the project's file CMakeLists.txt, the program's parts of the kit have to be named. This is what yours needs:<code id="board-kit"></code></li>
+      <li>Build it. That makes a file whose name ends in .uf2.</li>
+      <li>Hold down the button marked BOOTSEL on the board while you plug in the USB lead. The board turns up as a drive, called RPI-RP2, or RP2350 if it's a Pico 2. Copy the .uf2 file onto it. It starts by itself.</li>
+    </ol>
+    <p id="board-also" hidden></p>
+    <p>The numbers for light and dark will be different with your sensor, in your room. That's the first thing to measure. Nobody has built one from these instructions yet, so if something doesn't work, it may not be you.</p>
+    <div class="answers"><button type="button" class="choice" id="save-program">Save the program</button><button type="button" class="choice" id="save-build">Save a build file</button><button type="button" class="choice main" id="board-close">Close</button></div>
   </dialog>
   <script type="module" src="./src/main.ts"></script>
 </body>

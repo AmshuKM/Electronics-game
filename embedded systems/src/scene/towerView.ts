@@ -12,9 +12,12 @@ import { outputsOf, type MachineId } from '../game/game';
 import { floorOf, FLOORS, MACHINES, STOREYS, type Floor } from '../machines/lighthouse';
 import { clockRoom } from './clockRoom';
 import { engineRoom } from './engineRoom';
-import { glowing, soundRings } from './models';
+import { lampRoom } from './lampRoom';
+import { steady } from '../../../src/scene/flash';
+import { glowing, isLamp, soundRings } from './models';
 import { radioRoom } from './radioRoom';
 import { towerRoom, type Show } from './towerRoom';
+import { watchRoom } from './watchRoom';
 import { weatherRoom } from './weatherRoom';
 
 export interface TowerState { floor: Floor; next: MachineId | null; awake: MachineId[]; chips: Partial<Record<MachineId, Chip>>; worlds: Partial<Record<MachineId, World>> }
@@ -30,9 +33,9 @@ export interface TowerView extends View {
 const WHOLE: Look = { at: new Vector3(0.1, 2.72, 0.2), yaw: 0.5, pitch: 0.27, halfWidth: 5, halfHeight: 4.75 };
 const GROUND = 0.6, TOWER = new Vector3(-1.3, GROUND, -1.1), BANDS = 5, TALL = 0.86; // the tower's painted bands
 /** The rooms in the tower, from the lowest band up: which side each one opens on, and how thick its walls are, so that the boathouse next door stays out of sight. */
-const ROOMS = [{ facing: -0.2, thick: 0.135 }, { facing: -0.42, thick: 0.19 }, { facing: -0.42, thick: 0.17 }, { facing: -0.42, thick: 0.15 }];
+const ROOMS = [{ facing: -0.2, thick: 0.135 }, { facing: -0.42, thick: 0.19 }, { facing: -0.42, thick: 0.17 }, { facing: -0.42, thick: 0.15 }, { facing: -0.42, thick: 0.13 }];
 /** What's seen from each floor. A room is looked at from low enough that the wall above doesn't hide the one behind. */
-const LOOKS: Look[] = [WHOLE, ...ROOMS.map(({ facing }, i): Look => ({ at: new Vector3(TOWER.x, 1.14 + i * TALL, TOWER.z + 0.15), yaw: facing, pitch: 0.06, halfWidth: 1.22 - i * 0.09, halfHeight: 0.85 }))];
+const LOOKS: Look[] = [WHOLE, ...ROOMS.map(({ facing }, i): Look => ({ at: new Vector3(TOWER.x, 1.14 + i * TALL, TOWER.z + 0.15), yaw: facing, pitch: 0.06, halfWidth: 1.22 - i * 0.09, halfHeight: 0.85 })), { at: new Vector3(TOWER.x, GROUND - 0.12 + 0.25 + BANDS * TALL + 0.4, TOWER.z), yaw: -0.42, pitch: 0.2, halfWidth: 1.16, halfHeight: 1.02 }];
 const FRAME = 1 / 30; // the sea is never quite still, so its small movements are drawn at half speed to spare a phone's battery
 const LOOKBACK = 40_000; // microseconds of a pin's past that a lamp shows
 const { lerp } = MathUtils;
@@ -49,6 +52,10 @@ const THINGS: Record<MachineId, { x: number; y: number; reach: number; glow: num
   crane: { x: 0.05, y: -0.1, reach: 0.24, glow: 0.85 }, hoist: { x: 0, y: 0.42, reach: 0.22, glow: 0.8 },
   radio: { x: 0.02, y: -0.13, reach: 0.22, glow: 0.85 }, chart: { x: -0.05, y: 0.36, reach: 0.2, glow: 0.8 }, link: { x: 0.05, y: 0.28, reach: 0.2, glow: 0.8 },
   logbook: { x: -0.05, y: -0.36, reach: 0.2, glow: 0.75 }, buoys: { x: 0.05, y: -0.2, reach: 0.22, glow: 0.75 },
+  desk: { x: 0.06, y: 0.34, reach: 0.2, glow: 0.8 }, ships: { x: 0.02, y: 0.24, reach: 0.18, glow: 0.75 }, harbour: { x: -0.02, y: 0.26, reach: 0.18, glow: 0.75 },
+  beacon: { x: -0.05, y: -0.22, reach: 0.18, glow: 0.7 }, winter: { x: 0.04, y: -0.2, reach: 0.2, glow: 0.7 },
+  controller: { x: -0.05, y: -0.5, reach: 0.17, glow: 0.7 }, remote: { x: -0.02, y: -0.72, reach: 0.17, glow: 0.7 }, own: { x: 0.02, y: -0.5, reach: 0.17, glow: 0.7 },
+  fog: { x: 0, y: -0.72, reach: 0.18, glow: 0.75 }, great: { x: 0, y: 0.5, reach: 0.36, glow: 1.4 },
 };
 type BoathouseId = 'lantern' | 'bell' | 'slipway' | 'foghorn' | 'mooring';
 
@@ -102,7 +109,7 @@ function island(world: Group) {
   boulder(world, -0.25, 0.1, -0.65, 2.75, 0.56, 1.95, grass());
 }
 
-/** The tower: one painted band for each floor above the boathouse, and the great lamp on top, which stays dark for now. Returns the rooms that are built, and what's in them. */
+/** The tower: one painted band for each floor above the boathouse, and the gallery on top. Returns the rooms that are built, and what's in them. */
 function tower(world: Group) {
   const t = set(world, TOWER.x, TOWER.y - 0.12, TOWER.z), wide = (h: number) => lerp(1.12, 0.72, h / (BANDS * TALL)), glass = new MeshStandardMaterial({ color: '#16272b', roughness: 0.15 });
   add(t, rod(1.16, 1.28, 0.3, 48), rock(), 0, 0.12, 0);
@@ -117,7 +124,6 @@ function tower(world: Group) {
   for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; add(t, rod(0.014, 0.014, 0.32, 6), white(), Math.cos(a) * 0.95, deck + 0.24, Math.sin(a) * 0.95); }
   for (const y of [0.24, 0.4]) add(t, new TorusGeometry(0.95, 0.017, 6, 48), white(), 0, deck + y, 0).rotation.x = Math.PI / 2;
   add(t, rod(0.55, 0.58, 0.18, 36), tomato(), 0, deck + 0.17, 0);
-  add(t, turned([[0, 0], [0.16, 0.02], [0.26, 0.18], [0.28, 0.34], [0.26, 0.5], [0.16, 0.66], [0, 0.68]], 20), new MeshStandardMaterial({ color: '#5d7f82', roughness: 0.12, metalness: 0.35 }), 0, deck + 0.3, 0);
   const pane = add(t, rod(0.5, 0.5, 0.74, 12), new MeshStandardMaterial({ color: '#a9cdd0', transparent: true, opacity: 0.22, roughness: 0.05, side: DoubleSide, depthWrite: false }), 0, deck + 0.63, 0);
   pane.castShadow = false;
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; add(t, rod(0.018, 0.018, 0.76, 6), charcoal(), Math.cos(a) * 0.5, deck + 0.63, Math.sin(a) * 0.5); }
@@ -127,8 +133,8 @@ function tower(world: Group) {
     facing, thick, floor: 0.27 + i * TALL, tall: 0.83, wide: wide(i * TALL), top: wide((i + 1) * TALL), window: 0.5 + (i % 2 ? 0.5 : -0.35),
     outside: i % 2 ? white() : tomato(), frame: i % 2 ? teal() : white(), ...(i % 2 ? { walls: '#d3e2da', panels: '#c4553d', rug: '#1f6d6a' } : { walls: '#ecd9ae', panels: '#1f6d6a', rug: '#d63f2b' }),
   }));
-  const [clocks, weather, engines, signals] = rooms, first = clockRoom(clocks!), second = weatherRoom(weather!), third = engineRoom(engines!), fourth = radioRoom(signals!);
-  return { rooms, show: { ...first.show, ...second.show, ...third.show, ...fourth.show }, at: { ...first.at, ...second.at, ...third.at, ...fourth.at } };
+  const [clocks, weather, engines, signals, watches] = rooms, first = clockRoom(clocks!), second = weatherRoom(weather!), third = engineRoom(engines!), fourth = radioRoom(signals!), fifth = watchRoom(watches!), last = lampRoom(t, deck, -0.42);
+  return { rooms, show: { ...first.show, ...second.show, ...third.show, ...fourth.show, ...fifth.show, ...last.show }, at: { ...first.at, ...second.at, ...third.at, ...fourth.at, ...fifth.at, ...last.at } };
 }
 
 /** The boathouse. Returns the light that shows through its door. */
@@ -290,7 +296,8 @@ export function createTowerView(calm: boolean): TowerView {
 
   let state: TowerState = { floor: 'boathouse', next: null, awake: [], chips: {}, worlds: {} }, near = 0, by: MachineId = 'lantern', time = 0, saved = 0, first = true, changing = true, beckon = 0, up = 0, climb = 0; // climb is how far up the stairs the view has got: 0 is outside, 1 is the first room, and so on
   const warmth = STOREYS.map(() => 0); // how awake each floor is
-  const pins = Object.fromEntries(MACHINES.map(m => [m.id, outputsOf(m).flatMap(p => p.pins)])) as Record<MachineId, number[]>, power = Object.fromEntries(IDS.map(id => [id, pins[id].map(() => 0)])) as Record<MachineId, number[]>;
+  const pins = Object.fromEntries(MACHINES.map(m => [m.id, outputsOf(m).flatMap(p => p.pins)])) as Record<MachineId, number[]>, power = Object.fromEntries(IDS.map(id => [id, pins[id].map(() => 0)])) as Record<MachineId, number[]>, shown = Object.fromEntries(IDS.map(id => [id, pins[id].map(() => 0)])) as Record<MachineId, number[]>;
+  const calmed = Object.fromEntries(MACHINES.map(m => [m.id, outputsOf(m).flatMap(p => p.pins.map(() => (isLamp(p.kind) ? steady() : null)))])) as Record<MachineId, (ReturnType<typeof steady> | null)[]>; // a lamp is never shown flashing too fast, whatever the learner has made it do
   const awakeOn = (floor: Floor) => state.awake.filter(id => floorOf(id) === floor).length / FLOORS[floor].length;
 
   function tick(dt: number): ReturnType<View['tick']> {
@@ -315,15 +322,17 @@ export function createTowerView(calm: boolean): TowerView {
         const goal = chip ? share(chip, pin, LOOKBACK) : 0, was = power[id][i]!, gap = goal - was;
         // eased even with reduced motion, so a lamp told to flicker fast glows evenly and nothing flashes hard
         const is = power[id][i] = Math.abs(gap) < 0.003 ? goal : was + gap * (1 - Math.exp(-passed * 11));
-        if (is !== was) seen = true;
-        if (is !== goal) settled = false;
+        const shows = calmed[id][i]?.(is, passed) ?? is;
+        if (is !== was || shows !== shown[id][i]) seen = true;
+        if (is !== goal || shows !== is) settled = false;
+        shown[id][i] = shows;
       });
-      show[id](power[id], calm ? 0.1 : time, chip, state.worlds[id]);
+      show[id](shown[id], calm ? 0.1 : time, chip, state.worlds[id]);
     }
     if (calm && !changing && !seen) return 'still';
     changing = !settled;
 
-    for (const { id, light } of lamps) light.intensity = power[id][0]! * 5;
+    for (const { id, light } of lamps) light.intensity = shown[id][0]! * 5;
     inside.emissiveIntensity = warm * 0.9;
     hearth.intensity = warm * 7;
     upstairs.rooms.forEach((room, i) => {
@@ -375,8 +384,9 @@ export function createTowerView(calm: boolean): TowerView {
       if (id === 'up' || id === 'down') {
         const storey = STOREYS.indexOf(state.floor), look = LOOKS[storey]!;
         if (!storey) return onScreen(v.set(TOWER.x - 1.4, 2.25, TOWER.z), camera);
+        const top = storey === STOREYS.length - 1; // out there the machines' labels are in the way
         // beside the opening, whichever way it faces
-        return onScreen(v.set(Math.cos(look.yaw), 0, -Math.sin(look.yaw)).multiplyScalar(id === 'up' ? -0.62 : 0.62).add(look.at).setY(look.at.y + (id === 'up' ? 0.8 : -0.72)), camera);
+        return onScreen(v.set(Math.cos(look.yaw), 0, -Math.sin(look.yaw)).multiplyScalar(id === 'up' ? -0.62 : top ? 0.86 : 0.62).add(look.at).setY(look.at.y + (id === 'up' ? 0.8 : top ? -0.42 : -0.72)), camera);
       }
       const { x, y } = THINGS[id];
       return onScreen(v.set(at[id].x + x, at[id].y + y, at[id].z), camera);

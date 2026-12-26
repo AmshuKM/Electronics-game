@@ -1,6 +1,6 @@
 # The sleeping lighthouse: course map
 
-Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse, the clock room, the weather room, the engine room and the radio room (floors 1 to 5) are built.
+Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. All seven floors are built.
 
 **Who it's for.** A curious adult who has never written a line of code.
 
@@ -154,4 +154,16 @@ Facts about pins come from the [Pico's own software kit](https://github.com/rasp
 
 **And the radio room** ([design](superpowers/specs/2026-12-26-radio-room-design.md)). The chip can now listen, copy by itself, keep things in flash and lose its power. The sheet draws a list with marks where the variables point, the chart, the messages, and the flash. The commission runs the learner's program on two chips at once.
 
-Next is the watch room. It needs several jobs that take turns, a second core, a way to see which job is running when, and a battery that runs down.
+**And the watch room** ([design](superpowers/specs/2026-12-26-watch-room-design.md)). The chip can now do several jobs at once, as tasks or on its second core, with locks and queues between them, and it can sleep. The sheet draws who had the chip and when, and says who's waiting for whom. The strip draws the current, and the battery says how long it would last.
+
+**And the lamp room** ([design](superpowers/specs/2026-12-26-lamp-room-design.md)), which is the last. The chip can now hand over to another program in its flash, and seal and check messages. Tests run on the sheet. The great lamp shines over the sea, and the last machine is the learner's own, with a page about building it for real.
+
+**It has been checked for access** (26 December 2026): the first machine was played from start to finish by keyboard alone, and all 35 were opened to check that everything has a name and that all the words can be read against what's behind them. It was also tried with reduced motion, a high-contrast theme, wide text spacing, and windows down to 320 pixels wide. Three rules came out of it, for anything that's added later:
+
+- **No lamp is shown flashing more than three times a second,** whatever the learner's program does. `isLamp` in `src/scene/models.ts` says which parts that covers, and `src/scene/flash.ts` in the living house does the work.
+- **A line is never only a number.** A screen reader is told the words of the next line, and which line the cursor is on.
+- **A picture's words say what's wrong with it,** not just what it is.
+
+It hasn't been tried with a real screen reader, or by anybody who uses one.
+
+That's the whole map. Still to do from it: an earlier machine coming back with a different fault, which was planned as the way to revise. And nobody has yet built a real machine from it, tried it as a beginner, or reviewed it as a teacher.

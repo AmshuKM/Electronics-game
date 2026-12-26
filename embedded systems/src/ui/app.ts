@@ -177,7 +177,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       if (m?.mended === undefined || !m.on) continue;
       const got = waking[id]?.source === m.mended ? null : compile(m.mended);
       if (!got) next[id] = waking[id];
-      else if ('program' in got) { const world = machine(id).world?.(got.program) ?? {}; next[id] = { source: m.mended, world, chip: createChip(got.program, world), letGo: 0 }; }
+      else if ('program' in got) { const world = machine(id).world?.(got.program) ?? {}; if ('evening' in world) world.evening = true; next[id] = { source: m.mended, world, chip: createChip(got.program, world), letGo: 0 }; }
     }
     waking = next;
   }
@@ -199,6 +199,7 @@ export function createApp(stage: LightStage, sound: { on: boolean; play(e: Sound
       stage.mat.show(game);
       sheet.show(game);
       panel.showMat(game, [said ?? game.say, warning].filter(Boolean).join(' ')); // last, so a new card is brought into view
+      sheet.tell(game); // after the card, so a screen reader hears what a line did and then what's next
       live(game);
     } else {
       wake();

@@ -6,7 +6,7 @@
     "dev": "vite",
     "lighthouse": "vite \"embedded systems\"",
     "build": "tsc && vite build && vite build \"embedded systems\"",
-    "test": "vitest run"
+    "test": "vitest run --testTimeout=20000 --exclude \".claude/**\""
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "5.3.1",

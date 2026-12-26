@@ -1,8 +1,10 @@
 // The card that tells the story, and everything along the top. In the lighthouse, only the card and some buttons.
 import type { Rect } from '../../../src/scene/camera';
 import { button } from '../../../src/ui/panel';
+import { createBoard } from './board';
 import { read, stepOf, type Action, type Game, type MachineId } from '../game/game';
 import type { Does, RoomCard } from '../machines/lighthouse';
+import { lineOf } from './sheet';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -20,7 +22,8 @@ export function rich(text: string): Node[] {
 interface Can { send(a: Action): void; leave(): void; does(what: Does, machine: MachineId): void; startOver(): void; setSound(on: boolean): void }
 
 export function createPanel({ send, leave, does, startOver, setSound }: Can) {
-  const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), checks = $('checks');
+  const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), checks = $('checks'), board = createBoard();
+  let loaded = '';
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
   $('again').addEventListener('click', () => send({ type: 'again' }));
   $('back').addEventListener('click', leave);
@@ -42,7 +45,7 @@ export function createPanel({ send, leave, does, startOver, setSound }: Can) {
     title.textContent = heading;
     body.replaceChildren(...rich(words));
     $('note').textContent = note;
-    if (!isFirst) $('announce').textContent = [`${heading}.`, note, body.textContent].filter(Boolean).join(' ');
+    if (!isFirst) $('announce').textContent = [heading.replace(/[^.?!]$/, '$&.'), note, body.textContent].filter(Boolean).join(' ');
     choices.replaceChildren(...buttons.map(([label, act, main]) => button(label, main ? 'choice main' : 'choice', act)));
     card.scrollTop = card.parentElement!.scrollTop = 0;
     // the button they pressed has gone, so don't drop them at the top of the page
@@ -64,7 +67,9 @@ export function createPanel({ send, leave, does, startOver, setSound }: Can) {
     showMat(g: Game, say: string) {
       showPlace('mat');
       const step = stepOf(g);
-      showCard(`${g.machine.id} ${step.id}`, read(step.title, g), read(step.body, g), '', (step.choices ?? []).map((c, index) => [c.breaks && g.broken === c.breaks.part ? c.breaks.mend : c.label, () => (c.leave ? leave() : send({ type: 'choose', index }))]));
+      ({ loaded } = g);
+      showCard(`${g.machine.id} ${step.id}`, read(step.title, g), read(step.body, g), '', (step.choices ?? []).map((c, index) => [c.breaks && g.broken === c.breaks.part ? c.breaks.mend : c.label, () => (c.leave ? leave() : c.builds ? board.open(loaded) : send({ type: 'choose', index }))]));
+      for (const b of choices.children) { const line = /^Line (\d+)$/.exec(b.textContent!)?.[1]; if (line) b.setAttribute('aria-label', `Line ${line}: ${lineOf(g, +line)}`); } // the numbers can't be seen by everybody
       const list = g.machine.brief?.checks(g.trial) ?? [], done = list.map(c => +c.done).join('');
       checks.hidden = !list.length;
       if (checks.dataset.done !== done) {
