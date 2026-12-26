@@ -26,8 +26,8 @@ function own(from: Board, slow = false) {
     live, gone, started, to, get high() { return high; }, has: (...kinds: Part['kind'][]) => board.placed.some(p => kinds.includes(p.part.kind)),
     most: (...kinds: Part['kind'][]) => Math.max(0, ...board.placed.filter(p => kinds.includes(p.part.kind)).map(p => Math.abs(live.now.amps(p.part.id)))),
     /** A chip that flips all the time is given up on, since two days of it would take for ever. */
-    run(t: number, each?: (h: number) => void) { for (let left = t, busy = high > 0; left > 1e-9 && high < 800;) { const now = Math.min(left, busy ? 0.5 : left), was = high; this.some(now, each); left -= now; busy = high > was + 3; } },
-    some(t: number, each?: (h: number) => void) { for (const h of live.go(t, each)) { if (h.what === 'high') high++; else if (h.what === 'started') started.push(h.at); else if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) { gone.push(h.id); board = fail(board, h.id, h.what as 'blew'); } } },
+    run(t: number, each?: (h: number) => void) { for (let left = t, busy = high > 0; left > 1e-9 && high < 800;) { const now = Math.min(left, busy ? 0.5 : left), was = high; left -= this.some(now, each); busy = high > was + 3; } },
+    some(t: number, each?: (h: number) => void) { const from = live.seconds; let steps = 0; for (const h of live.go(t, each, () => ++steps > 5000)) { if (h.what === 'high') high++; else if (h.what === 'started') started.push(h.at); else if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) { gone.push(h.id); board = fail(board, h.id, h.what as 'blew'); } } return live.failed ? t : Math.max(live.seconds - from, t * 1e-9); },
     press(t = 0.1, each?: (h: number) => void) { this.to('button', { down: true }); this.run(t, each); this.to('button', { down: false }); },
   };
 }

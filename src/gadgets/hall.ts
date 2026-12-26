@@ -25,7 +25,7 @@ export function on(g: Game, red: PostId, black: PostId): boolean {
 }
 
 /** Whether a part sits where one of its kind was at the start, either way round. */
-const isHome = (p: Placed, s: Placed): boolean => p.part.kind === s.part.kind && (between(p, s.a, s.b) || (p.part.kind === 'transistor' && p.a === s.a && legsOf(p)[2] === s.b));
+const isHome = (p: Placed, s: Placed): boolean => p.part.kind === s.part.kind && (p.part.kind === 'transistor' ? p.a === s.a && (p.b === s.b || legsOf(p)[2] === s.b) : between(p, s.a, s.b));
 const isTurned = (p: Placed, s: Placed): boolean => (p.part.kind === 'transistor' ? p.b !== s.b : (p.part.kind === 'led' || p.part.kind === 'diode' || hasPlus(p.part)) && p.a !== s.a);
 /** Its ohms, farads or volts. Two parts of a kind with the same are as good as each other, whatever they're called. */
 const sizeOf = (part: Part): number => ('ohms' in part ? part.ohms : part.kind === 'capacitor' ? part.farads : part.kind === 'pack' ? part.volts : 0);

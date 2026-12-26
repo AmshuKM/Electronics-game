@@ -34,3 +34,6 @@ test('the what-if by hand, and a reload in the middle of it', () => {
   const g = upTo.guess().choose('It works just the same').lift('top', 'sensor'), [top, sensor] = ['top', 'sensor'].map(id => g.g.aside.find(q => q.id === id)!); g.do({ type: 'place', part: sensor!, a: '+', b: p(0, 1) }).reload(); expect(g.step).toBe('swap');
   g.do({ type: 'place', part: top!, a: A, b: '-' }); expect(g.step).toBe('answer'); expect(g.title).not.toMatch(/You called it/); g.reload(); expect(g.step).toBe('answer'); g.choose('Put them back'); expect(g.step).toBe('end'); expect(g.g.wiped).toBe(true); g.do({ type: 'undo' }); expect(g.step).toBe('changed');
 });
+test('a transistor put back with its middle leg on the wrong post has moved, and turning it round is no help', () => {
+  const g = open(nightLight).lift('transistor'); g.do({ type: 'place', part: g.g.aside[0]!, a: 'r2c2', b: 'r3c2' }); expect(g.card).toMatch(/^Something has changed \| The transistor isn't where it was\./); expect(g.hints[1]).toMatch(/^Lift it off\. Then tap row 4, column 3 for its middle leg, then B\./);
+});
