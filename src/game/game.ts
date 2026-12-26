@@ -152,11 +152,13 @@ const TRYING: Step = {
   choices: [{ label: 'Back to the room', leave: true }],
   done: () => false,
 };
+/** Whether the trial called "mended" says yes. Its answer can be a plain yes, or everything it saw, with whether it works among that. */
+const works = ({ mended }: Found): boolean => mended === true || (typeof mended === 'object' && !!mended && (mended as { works?: unknown }).works === true);
 /** Whether it's mended as it is now. On a mat with rails only a trial can say, so it isn't until the answer is in. */
-export const isFixed = (g: Game): boolean => (g.gadget.rails ? g.found.mended === true : g.gadget.fixed(g.board));
-export const isLit = (g: Game): boolean => (g.gadget.rails ? g.found.mended === true : g.gadget.lit(g.board));
+export const isFixed = (g: Game): boolean => (g.gadget.rails ? works(g.found) : g.gadget.fixed(g.board));
+export const isLit = (g: Game): boolean => (g.gadget.rails ? works(g.found) : g.gadget.lit(g.board));
 /** Whether a trial has said that it isn't mended. While nobody knows, a card mustn't say either. */
-const isBroken = (g: Game): boolean => (g.gadget.rails ? g.found.mended === false || g.found.mended === FLAPS : !g.gadget.fixed(g.board));
+const isBroken = (g: Game): boolean => (g.gadget.rails ? 'mended' in g.found && !works(g.found) : !g.gadget.fixed(g.board));
 export const stepOf = (g: Game): Step =>
   (g.stepId === 'works' || g.stepId === 'end') && isBroken(g) ? CHANGED : (g.stepId === 'works' || g.stepId === 'end') && g.gadget.rails && !isFixed(g) ? TRYING : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early ?? g.gadget.steps[0]!;
 
@@ -218,7 +220,7 @@ function act(game: Game, action: Action): Game {
     case 'choose':
       if (!choice) return game;
       if (choice.adds) return finish(addAll(g, choice.adds), action);
-      if (choice.lays) return finish({ ...change(g, { placed: choice.lays, fuse: 'ok' }, 'place', []), wiped: true }, action);
+      if (choice.lays) { const laid: Game = { ...change(g, { placed: choice.lays, fuse: 'ok' }, 'place', []), wiped: true }; return finish(choice.did ? did(laid, choice.did) : laid, action); }
       return finish(choice.did ? did(g, choice.did) : { ...g, say: choice.reply ?? '', event: 'wrong' }, action);
     case 'stuck': {
       const hint = g.hint === 0 ? 1 : 2;
@@ -287,7 +289,7 @@ function testPart(g: Game, part: Part): Game {
   const said = g.gadget.test?.(part);
   if (said) return did({ ...free, tested: { id: part.id, text: said }, event: 'probe' }, `tested:${part.id}`);
   const open = part.fault === 'open' || (part.kind === 'switch' && !part.on);
-  const text = open ? 'no path' : part.kind === 'led' ? 'one way' : part.kind === 'gauge' ? '1 million ohms' : `${showOhms('ohms' in part && !part.fault ? part.ohms : 0)} ohms`;
+  const text = open ? 'no path' : part.kind === 'led' ? 'one way' : part.kind === 'gauge' ? '1 million ohms' : `${showOhms(part.fault ? 0 : 'ohms' in part ? part.ohms : part.kind === 'switch' ? part.corroded ?? 0 : 0)} ohms`;
   return did({ ...free, tested: { id: part.id, text }, event: 'probe' }, `tested:${part.id}`);
 }
 

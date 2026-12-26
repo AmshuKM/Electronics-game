@@ -1,10 +1,10 @@
 // A mat for trying things out: every new part, and the stair light laid out on it. It isn't part of the game, and nothing in the game leads to it.
 import { broke, type Trial } from '../bench/trial';
-import { bulbWatts, FLAPS, type Action, type Gadget, type Game } from '../game/game';
+import { bulbWatts, FLAPS, type Gadget, type Game } from '../game/game';
 import type { Board, Placed } from '../mat/board';
 import { handMixer, stairLight } from '../mat/circuits';
-import { aboutLeg, liftedSays, liftedText, showFarads, waitingFor } from './parts';
-import { deadMat, lower, spare } from './shared';
+import { liftedText, remarks, showFarads, waitingFor } from './parts';
+import { lower, spare } from './shared';
 
 const WATCHED = 60, SOON = 3; // seconds that a light is watched for, and that one gets to come on in
 interface Pressed { what: string; lasts: number | null } // null: still on at the end
@@ -89,10 +89,5 @@ export const tryOut: Gadget = {
     choices: [{ label: 'Stair light', lays: stairLight }, { label: 'Hand mixer', lays: handMixer }, { label: 'Empty mat', lays: stairLight.slice(0, 1) }, { label: 'Speed test', times: true }],
     done: () => false,
   }],
-  remark(g: Game, action: Action): string | null {
-    if (action.type === 'test') return liftedSays(action.part);
-    if (action.type !== 'measure') return null;
-    const { red, black } = g.leads, pack = g.board.placed.find(p => p.part.kind === 'pack')?.part, off = pack?.kind === 'pack' && pack.off;
-    return [aboutLeg(g, action.post), red && !black ? 'Red lead on. Now tap where the black lead goes.' : '', red && black ? deadMat(g) ?? (off ? 'Nothing anywhere: the battery box is switched off.' : '') : ''].filter(Boolean).join(' ') || null;
-  },
+  remark: (g, action) => remarks(g, action),
 };

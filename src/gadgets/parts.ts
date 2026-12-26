@@ -1,9 +1,10 @@
 // Words about the parts that only go on a mat with rails. Each is only used when it's true of the mat as it is.
-import { BLEW, DIED, fusePopped, showOhms, showVolts, type Game } from '../game/game';
+import { BLEW, DIED, fusePopped, showOhms, showVolts, type Action, type Game } from '../game/game';
 import { joined, legsOf, MINUS, mostOf, PLUS, type Board, type Part, type Placed, type PostId } from '../mat/board';
 import { ohmsOf } from '../mat/rails';
+import { broke } from '../bench/trial';
 import type { Happening } from '../sim/live';
-import { aboutTest } from './shared';
+import { aboutTest, deadMat, lower } from './shared';
 
 export const EMPTIED = "The capacitor was still holding a charge, so you emptied it as you lifted it off. It's a safe habit with real ones too.";
 const BURST = "The capacitor was in backwards, so it warmed up and burst. A real one can burst as well, so always look for its plus side.";
@@ -19,10 +20,18 @@ export function aboutFailure(what: readonly Happening[], board: Board): string {
   ].filter(Boolean).join(' ');
 }
 
+/** What broke in an imagined copy, as in "the fuse has popped" or "the bulb has blown". whole: how the mat was laid out before. */
+export function gaveOut(whole: Placed[], news: readonly Happening[]): string | null {
+  const gone = whole.filter(p => news.some(h => broke(h) && h.id === p.part.id)).map(p => p.part), [first] = gone;
+  if (!first) return null;
+  if (gone.some(p => p.kind === 'pack')) return 'the fuse has popped';
+  return gone.length > 1 ? `${gone.length} parts have given out` : `${/^LED \d/.test(first.name) ? first.name : `the ${lower(first.name)}`} has ${first.kind === 'bulb' ? 'blown' : first.kind === 'capacitor' ? 'burst' : 'died'}`;
+}
+
 // ---- chips
 const chipOn = (board: Board): Placed | undefined => board.placed.find(p => p.part.kind === 'chip');
 /** Which posts are the same place, going only by wires that nothing can open. */
-const wired = (board: Board) => joined(board, part => part.kind === 'wire' && !part.fault);
+export const wired = (board: Board) => joined(board, part => part.kind === 'wire' && !part.fault);
 /** The volts a timer's leg 6 waits for, if nothing but the battery decides them: its power comes straight from the rails, and leg 5 is left alone. */
 function level({ board, reading }: Game, chip: Placed): number | null {
   const legs = legsOf(chip), at = wired(board), same = (a: PostId, b: PostId) => at(a) === at(b), pack = board.placed.find(p => p.part.kind === 'pack');
@@ -51,6 +60,15 @@ export function waitingFor(g: Game): { volts: number; says: string }[] {
   if (!red || !black || !chip || !top) return [];
   const legs = legsOf(chip), at = wired(g.board), on = (leg: number) => at(legs[leg - 1]!) === at(red);
   return at(black) !== at(legs[0]!) ? [] : [...(on(6) ? [{ volts: top, says: 'leg 6 waits for this' }] : []), ...(on(2) ? [{ volts: top / 2, says: 'leg 2 waits for this' }] : [])];
+}
+
+/** What to say of a tap or a test. known: what's certain about a reading of these two posts, if anything is. */
+export function remarks(g: Game, action: Action, known: (g: Game) => string | null = () => null): string | null {
+  if (action.type === 'test') return liftedSays(action.part);
+  const { red, black } = g.leads, pack = g.board.placed.find(p => p.part.kind === 'pack')?.part, off = pack?.kind === 'pack' && pack.off;
+  if (action.type === 'sense') return red && black ? known(g) : null;
+  if (action.type !== 'measure') return null;
+  return [aboutLeg(g, action.post), red && !black ? 'Red lead on. Now tap where the black lead goes.' : '', red && black ? deadMat(g) ?? (off ? 'Nothing anywhere: the battery box is switched off.' : known(g)) : ''].filter(Boolean).join(' ') || null;
 }
 
 // ---- parts off the mat

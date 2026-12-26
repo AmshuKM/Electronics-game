@@ -200,6 +200,7 @@ export function aboutTest(part: Part, text: string): string {
   if (part.kind === 'gauge' && !part.fault) return `${text}. It takes almost no current, which is just what a gauge should do. This one's fine.`;
   const it = /\d$/.test(part.name) ? lower(part.name) : `this ${part.kind}`;
   if (part.fault) return `No path. Current can't get through ${it}, so it's broken.`;
+  if (part.kind === 'switch' && part.on && part.corroded) return `${text}, even though it's switched on. There should be next to none. It has corroded inside, so it holds current back like a resistor.`;
   if (text === 'no path') return "No path, because it's switched off. That's how a switch stops the current.";
   return `${text}. Current can get through, so this one's fine.`;
 }

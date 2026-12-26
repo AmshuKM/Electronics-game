@@ -20,7 +20,7 @@ export const rowCol = (p: PostId): [row: number, col: number] => (p === PLUS ? [
 export type Part = { id: string; name: string; fault?: 'open' | 'bridged' } & (
   | { kind: 'pack'; volts: number; mah?: number; off?: true } // mah: how much it holds, where that matters. off: its box is switched off, on a mat with rails
   | { kind: 'wire' }
-  | { kind: 'switch'; on: boolean }
+  | { kind: 'switch'; on: boolean; corroded?: number } // corroded: the ohms between its contacts, when they should have none
   | { kind: 'bulb'; ohms: number; volts: number } // volts is what it's made for
   | { kind: 'resistor'; ohms: number }
   | { kind: 'led' } // current can only go from its a post to its b post
@@ -135,7 +135,7 @@ export function joined({ placed }: Pick<Board, 'placed'>, by: (part: Part) => bo
   return find;
 }
 /** Nothing in it to slow current down. */
-export const isWire = (part: Part): boolean => part.fault === 'bridged' || (!part.fault && (part.kind === 'wire' || (part.kind === 'switch' && part.on) || (part.kind === 'button' && part.down) || (part.kind === 'door' && !part.open) || (part.kind === 'trimmer' && part.ohms < 1)));
+export const isWire = (part: Part): boolean => part.fault === 'bridged' || (!part.fault && (part.kind === 'wire' || (part.kind === 'switch' && part.on && !part.corroded) || (part.kind === 'button' && part.down) || (part.kind === 'door' && !part.open) || (part.kind === 'trimmer' && part.ohms < 1)));
 /** Whether the push can get straight round a battery. */
 export const isShorted = (board: Board): boolean => { const find = joined(board, isWire); return board.placed.some(p => p.part.kind === 'pack' && find(p.a) === find(p.b)); };
 
@@ -178,7 +178,7 @@ function circuit(board: Board): SimPart[] {
     switch (part.kind) {
       case 'pack': return board.fuse === 'ok' ? { ...at, kind: 'pack', volts: part.volts } : { ...at, kind: 'open' };
       case 'wire': return { ...at, kind: 'resistance', ohms: WIRE_OHMS };
-      case 'switch': return part.on ? { ...at, kind: 'resistance', ohms: WIRE_OHMS } : { ...at, kind: 'open' };
+      case 'switch': return part.on ? { ...at, kind: 'resistance', ohms: part.corroded ?? WIRE_OHMS } : { ...at, kind: 'open' };
       case 'bulb': case 'resistor': case 'motor': return { ...at, kind: 'resistance', ohms: part.ohms };
       case 'trimmer': return { ...at, kind: 'resistance', ohms: Math.max(WIRE_OHMS, part.ohms) }; // 0 ohms couldn't be solved
       case 'gauge': return { ...at, kind: 'resistance', ohms: GAUGE_OHMS };

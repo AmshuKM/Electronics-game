@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
-import { canPlace, cellsIn, chipAt, crossesFromA, fail, hold, isBlown, legsOf, lift, place, post, press, resetFuse, rowCol, sense, SENSES, set, settle, swap, turn, withSwitches, type Board, type Part, type Placed } from './board';
+import { canPlace, cellsIn, chipAt, crossesFromA, fail, hold, isBlown, isWire, legsOf, lift, place, post, press, resetFuse, rowCol, sense, SENSES, set, settle, swap, turn, withSwitches, type Board, type Part, type Placed } from './board';
 import * as circuits from './circuits';
+import { circuitOf } from './rails';
+import { createLive } from '../sim/live';
 
 const empty: Board = { placed: [], fuse: 'ok' };
 const pack: Part = { id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 };
@@ -207,3 +209,13 @@ test('what gives out shows, and says how', () => {
   expect(fail(b, 'pack', 'blew')).toMatchObject({ fuse: 'popped' }); expect(isBlown(circuits.found.nightLight.find(q => q.part.id === 'transistor')!.part)).toBe(false); // broken when it was found, so it looks like any other
 });
 test("room 1's simulator refuses a part it doesn't know, rather than guess", () => { expect(() => settle(on(circuits.stairLight))).toThrow(/bench/); });
+
+test('a corroded switch holds current back when it is on, in either simulator, and is no plain way round', () => {
+  const at = (part: object, a: string, b: string) => ({ part: part as Part, a, b }), loop = (ohms?: number): Placed[] => [at({ id: 's', name: 'Switch', kind: 'switch', on: true, ...(ohms && { corroded: ohms }) }, post(0, 0), post(0, 1)), at({ id: 'b', name: 'Bulb', kind: 'bulb', ohms: 60, volts: 6 }, post(0, 1), post(1, 1)), at({ id: 'w', name: 'Wire', kind: 'wire' }, post(1, 1), post(1, 0))];
+  const old = (ohms?: number) => settle({ placed: [at({ id: 'p', name: '6 V pack', kind: 'pack', volts: 6 }, post(0, 0), post(1, 0)), ...loop(ohms)], fuse: 'ok' }).reading!, now = (ohms?: number) => { const live = createLive(circuitOf({ placed: [at({ id: 'p', name: '6 V pack', kind: 'pack', volts: 6 }, '+', '-'), at({ id: 'up', name: 'Wire', kind: 'wire' }, '+', post(0, 0)), at({ id: 'down', name: 'Wire', kind: 'wire' }, post(1, 0), '-'), ...loop(ohms)], fuse: 'ok' })); live.go(0.01); return live.now; };
+  for (const reads of [old, now]) {
+    expect(reads(40).amps('b') * 1000).toBeCloseTo(60, 0); expect(reads(40).volts(post(0, 0), post(0, 1))).toBeCloseTo(2.4, 1); expect(reads(40).volts(post(0, 1), post(1, 1))).toBeCloseTo(3.6, 1);
+    expect(reads().amps('b') * 1000).toBeCloseTo(100, 0); expect(reads().volts(post(0, 0), post(0, 1))).toBeCloseTo(0, 1);
+  }
+  expect(isWire({ id: 's', name: 'Switch', kind: 'switch', on: true, corroded: 40 })).toBe(false); expect(isWire({ id: 's', name: 'Switch', kind: 'switch', on: true })).toBe(true);
+});

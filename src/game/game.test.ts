@@ -3,7 +3,8 @@ import { expect, test } from 'vitest';
 import { lamp } from '../gadgets/lamp';
 import { rails } from '../gadgets/mats';
 import { place, post, type Board, type Part, type Placed } from '../mat/board';
-import { meterShows, play, start, tooMany, type Action, type Gadget, type Game } from './game';
+import { tryOut } from '../gadgets/tryout';
+import { FLAPS, isFixed, meterShows, play, start, stepOf, tooMany, type Action, type Gadget, type Game } from './game';
 
 const two = { ...lamp, meter: 'two leads' as const };
 const run = (g: Game, ...actions: Action[]) => actions.reduce(play, g);
@@ -222,4 +223,11 @@ test('a fuse popped by many small currents is not blamed on a way straight round
   expect(popped.event).toBe('fuse'); expect(popped.say).toBe('The fuse popped. Between them, the parts on the mat took too much from the battery. Take some away, then press the fuse.');
   expect(play(popped, { type: 'reset-fuse' }).say).toBe('It popped again. The parts on the mat still take too much between them. Take some away first.');
   expect(play(start(lamp), { type: 'place', part: spare('wire'), a: PLUS, b: MINUS }).say).toContain("push straight round with nothing to slow it down");
+});
+
+test('on a mat with rails, "mended" can be answered with everything the trial saw, and only "works" counts', () => {
+  const g = start({ ...tryOut, trials: () => ({}) }), is = (mended: unknown) => isFixed({ ...g, found: { mended } }), last = (mended: unknown) => stepOf({ ...g, stepId: 'works', gadget: { ...tryOut, steps: [{ ...tryOut.steps[0]!, id: 'works' }] }, found: { mended } }).id;
+  for (const yes of [true, { works: true, lasts: 11 }]) { expect(is(yes)).toBe(true); expect(last(yes)).toBe('works'); }
+  for (const no of [false, FLAPS, { works: false }, {}, null]) { expect(is(no)).toBe(false); expect(last(no)).toBe('changed'); }
+  expect(isFixed(g)).toBe(false); expect(stepOf({ ...g, stepId: 'works', gadget: { ...tryOut, steps: [{ ...tryOut.steps[0]!, id: 'works' }] } }).id).toBe('trying');
 });
