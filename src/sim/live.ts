@@ -87,10 +87,11 @@ function make(parts: LivePart[], memoryOf: (p: LivePart) => Memory, strainOf: (p
   for (const p of parts) for (const leg of p.legs) touching.set(find(leg), (touching.get(find(leg)) ?? 0) + 1);
   const names = [...touching.keys()].filter(p => p !== ground).sort((a, b) => touching.get(a)! - touching.get(b)!), gates = parts.filter(p => p.kind === 'transistor' && !p.stuck) as Of<'transistor'>[]; // the joins with least on them come first, which keeps the sums short
   const n = names.length + gates.length, row = new Map(names.map((p, i) => [p, i])).set(ground, n), at = (p: PostId | undefined) => row.get(find(p ?? groundPost)) ?? -1;
-  const caps: Cap[] = [], coils: Coil[] = [], corners: Corner[] = [], sides: Gate[] = [], chips: Chip[] = [], ops: Chip[] = [], limits: Limit[] = [], keys: string[] = []; // keys: whose each stored number is
+  const caps: Cap[] = [], coils: Coil[] = [], corners: Corner[] = [], sides: Gate[] = [], chips: Chip[] = [], ops: Chip[] = [], limits: Limit[] = [], plain: { a: number; b: number; i: number }[] = [], keys: string[] = []; // keys: whose each stored number is
   const key = (name: string) => keys.push(name) - 1, corner = (a: number, b: number, [knee, ohms, soft]: readonly [number, number, number]) => corners.push({ a, b, knee, ohms, soft });
-  for (const p of parts) {
+  parts.forEach((p, i) => {
     const legs = p.legs.map(at), [a = n, b = n, c = n] = legs, on = p.legs.join();
+    if (p.kind === 'pack' || (p.kind === 'resistance' && p.ohms > WIRE_OHMS)) plain.push({ a, b, i });
     if (p.kind === 'capacitor') caps.push({ a, b, farads: p.farads, ohms: CAP_OHMS, leak: p.leak ? 1 / p.leak : 0, k: key(`${p.id} ${on}`), part: p, fresh: false });
     else if (p.kind === 'led') corner(a, b, [LED_VOLTS, LED_OHMS, LED_SOFT]);
     else if (p.kind === 'diode') corner(a, b, DIODE);
@@ -104,10 +105,10 @@ function make(parts: LivePart[], memoryOf: (p: LivePart) => Memory, strainOf: (p
       (p.kind === 'op-amp' ? ops : chips).push({ legs, part: p, slot: 0, timer: p.kind === 'timer', m: memoryOf(p) });
     }
     if ('most' in p && p.most) limits.push({ id: p.id, a, b, volts: p.kind === 'pack' ? p.volts : 0, ohms: p.kind === 'pack' ? PACK_OHMS : p.kind === 'resistance' ? p.ohms : LED_OHMS, led: p.kind === 'led', most: p.most, strain: strainOf(p) });
-  }
+  });
   for (const g of sides) { caps.push({ a: g.mid, b: g.third, farads: GATE_FARADS, ohms: 0, leak: 0, k: key(`${g.part.id} ${g.part.legs.join()} gate`), part: null, fresh: false }); corner(g.inner, g.third, [MOST_VOLTS, 5, 0.05]); }
   for (const o of ops) { o.slot = key(`${o.part.id} ${o.part.legs.join()} one`); key(`${o.part.id} ${o.part.legs.join()} two`); }
-  return { parts, byId: new Map(parts.map(p => [p.id, p])), wires, n, wide: n + 2, at, names, groundPost, caps, coils, corners, gates: sides, chips, ops, limits, keys, posts: new Set(parts.flatMap(p => p.legs)) };
+  return { parts, byId: new Map(parts.map(p => [p.id, p])), wires, n, wide: n + 2, at, names, groundPost, caps, coils, corners, gates: sides, chips, ops, limits, plain, keys, posts: new Set(parts.flatMap(p => p.legs)) };
 }
 
 export function createLive(first: LivePart[], { finer = 1 }: { finer?: number } = {}): Live {
@@ -131,10 +132,10 @@ export function createLive(first: LivePart[], { finer = 1 }: { finer?: number } 
   function fix() {
     fixed.fill(0);
     for (let i = 0; i < made.n; i++) fixed[i * made.wide + i] = LEAK;
-    for (const p of made.parts) {
-      const a = made.at(p.legs[0]), b = made.at(p.legs[1]);
+    for (const { a, b, i } of made.plain) {
+      const p = made.parts[i]!;
       if (p.kind === 'pack') { join(fixed, a, b, 1 / PACK_OHMS); push(fixed, a, b, -p.volts / PACK_OHMS); }
-      else if (p.kind === 'resistance' && p.ohms > WIRE_OHMS) join(fixed, a, b, 1 / p.ohms);
+      else if (p.kind === 'resistance') join(fixed, a, b, 1 / p.ohms);
     }
     for (const g of made.gates) join(fixed, g.load, g.inner, 1 / LOAD_OHMS);
     for (const { legs, part, m } of [...made.chips, ...made.ops]) for (const [a, b, g] of within(legs, part, m)) join(fixed, a, b, g);
@@ -174,7 +175,7 @@ export function createLive(first: LivePart[], { finer = 1 }: { finer?: number } 
   }
   function wheel(coil: Coil) {
     const { k, part: { push, inertia, drag } } = coil, w = y[k + 1]!, pull = push * y[k]!;
-    if (Math.abs(w) < 0.5 && Math.abs(pull) <= drag[0]) { coil.perAmp = coil.besides = 0; return; }
+    if (!w && Math.abs(pull) <= drag[0]) { coil.perAmp = coil.besides = 0; return; } // standing still, and not pushed hard enough to start
     const under = inertia * c0 + drag[1] + drag[2] * Math.abs(w);
     coil.perAmp = push / under; coil.besides = (-drag[0] * (Math.sign(w) || Math.sign(pull)) - inertia * rest(k + 1)) / under;
   }
@@ -182,7 +183,7 @@ export function createLive(first: LivePart[], { finer = 1 }: { finer?: number } 
   function solve(still: boolean): boolean {
     based.set(fixed);
     for (const { a, b, farads, ohms, leak, k, fresh } of made.caps) {
-      if (still) { if (ohms && !fresh) { join(based, a, b, 1 / ohms); push(based, a, b, -y[k]! / ohms); } }
+      if (still) { if (!ohms && fresh) join(based, a, b, 1 / CAP_OHMS); else if (ohms && !fresh) { join(based, a, b, 1 / ohms); push(based, a, b, -y[k]! / ohms); } }
       else { const g = farads * c0, i = farads * rest(k), under = 1 + g * ohms; join(based, a, b, g / under); push(based, a, b, i / under); }
       if (leak) join(based, a, b, leak);
     }
@@ -207,10 +208,10 @@ export function createLive(first: LivePart[], { finer = 1 }: { finer?: number } 
       for (let o = 0; o < made.ops.length; o++) for (const half of [0, 1] as const) amplify(made.ops[o]!, half, modes[o * 2 + half]!, still);
       if (!eliminate(sums, n, w, tried)) return false;
       tried[n] = 0;
-      if (pass > 10) for (let i = 0; i < n; i++) tried[i] = was[i]! + (pass > 30 ? 0.2 : 0.5) * (tried[i]! - was[i]!); // it's going back and forth, so take smaller strides
-      was.set(tried);
       const settled = look(tried), same = modesAt(tried, still);
-      if (settled && same && pass !== 11) return true;
+      if (settled && same) return true;
+      if (pass > 8) { for (let i = 0; i < n; i++) tried[i] = was[i]! + (pass > 30 ? 0.2 : 0.5) * (tried[i]! - was[i]!); look(tried); modesAt(tried, still); } // it's going back and forth, so go only part of the way, which is never an answer in itself
+      was.set(tried);
     }
     return false;
   }
@@ -368,8 +369,14 @@ export function createLive(first: LivePart[], { finer = 1 }: { finer?: number } 
 
   // ---- changing parts
   function change(parts: LivePart[]) {
-    const old = made, plain = (p: LivePart) => JSON.stringify([p.id, p.legs, p.kind, p.kind === 'transistor' && p.stuck, p.kind === 'resistance' && p.ohms <= WIRE_OHMS]);
-    const alike = old.parts.length === parts.length && parts.every((p, i) => plain(p) === plain(old.parts[i]!)); // the same joins, with other values
+    const old = made;
+    if (!failed && parts.length === old.parts.length && parts.every((p, i) => onlyOhms(p, old.parts[i]!))) { // a sensor or a dial has moved, and nothing else has. This happens a lot, so it's quick
+      made.parts = parts;
+      for (const p of parts) made.byId.set(p.id, p);
+      fix(); instant();
+      return;
+    }
+    const alike = old.parts.length === parts.length && parts.every((p, i) => sameJoins(p, old.parts[i]!)); // the same joins, with other values
     failed = false;
     if (!alike) {
       const there = new Map(old.parts.map(p => [p.id, p])), stays = parts.filter(p => { const o = there.get(p.id); return o?.kind === p.kind && o.legs.join() === p.legs.join(); }).map(p => p.id);
@@ -391,7 +398,7 @@ export function createLive(first: LivePart[], { finer = 1 }: { finer?: number } 
       for (const c of made.caps) c.fresh = !c.part && !kept.has(keys[c.k]!);
       jump();
       instant();
-      for (const c of made.caps) if (c.fresh) { y[c.k] = x[c.a]! - x[c.b]!; c.fresh = false; } // the small ones inside the parts start full, as if they'd always been there
+      for (const c of made.caps) if (c.fresh) { if (c.ohms) y[c.k] = x[c.a]! - x[c.b]!; c.fresh = false; } // a chip's own small one starts full. A transistor's starts empty, so it begins switched off
     } else { fix(); instant(); }
     watch(lines);
   }
@@ -424,6 +431,12 @@ export function createLive(first: LivePart[], { finer = 1 }: { finer?: number } 
     probe(post, from) { const a = made.at(post), b = made.at(from); return () => (a < 0 || b < 0 ? 0 : x[a]! - x[b]!); },
   };
 }
+
+/** Whether a part joins the same posts in the same way, whatever its values. */
+const sameJoins = (p: LivePart, o: LivePart): boolean => p === o || (p.id === o.id && p.kind === o.kind && p.legs.length === o.legs.length && p.legs.every((leg, i) => leg === o.legs[i])
+  && (p.kind !== 'transistor' || p.stuck === (o as typeof p).stuck) && (p.kind !== 'resistance' || p.ohms <= WIRE_OHMS === (o as typeof p).ohms <= WIRE_OHMS));
+/** Whether nothing about a part is new but its plain resistance. */
+const onlyOhms = (p: LivePart, o: LivePart): boolean => sameJoins(p, o) && (p === o || (p.kind === 'resistance' ? p.most === (o as typeof p).most && (!p.most || p.ohms === (o as typeof p).ohms) : JSON.stringify(p) === JSON.stringify(o)));
 
 /** Gaussian elimination in place, always dividing by the largest value available. The answers go into to. */
 function eliminate(m: Float64Array, n: number, w: number, to: Float64Array): boolean {

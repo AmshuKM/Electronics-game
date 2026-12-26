@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { canPlace, cellsIn, crossesFromA, isBlown, lift, place, post, press, resetFuse, set, settle, swap, turn, withSwitches, type Board, type Part } from './board';
+import { canPlace, cellsIn, chipAt, crossesFromA, fail, hold, isBlown, legsOf, lift, place, post, press, resetFuse, rowCol, sense, SENSES, set, settle, swap, turn, withSwitches, type Board, type Part, type Placed } from './board';
+import * as circuits from './circuits';
 
 const empty: Board = { placed: [], fuse: 'ok' };
 const pack: Part = { id: 'pack', name: '6 V pack', kind: 'pack', volts: 6 };
@@ -147,3 +148,62 @@ test('a dead LED keeps its number, and one that was dead when it was found still
   const after = (name: string, fault?: 'open') => { const { part } = settle(start(name, fault)).board.placed[1]!; return [part.name, isBlown(part)]; };
   expect([after('LED'), after('LED 2'), after('LED', 'open')]).toEqual([['Dead LED', true], ['Dead LED 2', true], ['LED', false]]);
 });
+
+// the newer mat, with a rail along the top and one along the bottom
+
+const on = (placed: Placed[]): Board => placed.reduce((b, q) => place(b, q.part, q.a, q.b), empty);
+const npn: Part = { id: 'q', name: 'Transistor', kind: 'transistor' }, timer: Part = { id: 'u', name: 'Timer chip', kind: 'chip', type: 'timer' };
+const legs = (part: Part, a: string, b: string) => legsOf({ part, a, b });
+
+test('all ten circuits fit the grid, with as many parts and wires as the design counted', () => {
+  const counts = { nightLight: [6, 3], doorbell: [7, 3], stairLight: [9, 11], doorAlarm: [8, 7], porchLight: [12, 10], deskFan: [6, 3], handMixer: [10, 10], fridgeAlarm: [11, 10], kitchenScale: [9, 6], cookerFan: [10, 10] };
+  for (const [name, [parts, wires]] of Object.entries(counts)) {
+    const { placed } = on(circuits[name as keyof typeof counts]), wired = placed.filter(q => q.part.kind === 'wire').length;
+    expect([placed.length - wired, wired], name).toEqual([parts, wires]);
+  }
+  for (const [name, placed] of Object.entries(circuits.found)) expect(() => on(placed), name).not.toThrow();
+});
+test('a part reaches a rail from the row beside it, and a wire from anywhere', () => {
+  for (const [a, b, fit] of [['+', post(0, 3), 'ok'], [post(3, 0), '-', 'ok'], ['+', post(1, 3), 'too-far'], ['-', post(0, 0), 'too-far'], ['+', '-', 'too-far']] as const) expect(canPlace(empty, bulb, a, b), `${a} ${b}`).toBe(fit);
+  for (const [a, b] of [['+', post(3, 4)], [post(2, 2), '-'], ['+', '-']] as const) expect(canPlace(empty, wire('w'), a, b)).toBe('ok');
+  expect(canPlace(empty, pack, '+', '-')).toBe('ok'); expect(canPlace(on(circuits.stairLight), { ...pack, id: 'two' }, '+', '-')).toBe('taken');
+  expect(canPlace(place(empty, bulb, '+', post(0, 3)), { ...bulb, id: 'b2' }, post(0, 3), '+')).toBe('taken'); expect(canPlace(place(empty, bulb, '+', post(0, 3)), { ...bulb, id: 'b2' }, post(0, 2), '+')).toBe('ok');
+});
+test('a rail is never mistaken for the top left post', () => {
+  expect(rowCol('+')).toEqual([-1, NaN]); expect(rowCol('-')).toEqual([4, NaN]); expect(rowCol(post(2, 3))).toEqual([2, 3]);
+});
+test("a transistor's third leg goes opposite, onto a rail if that's what is there", () => {
+  expect(legs(npn, post(1, 2), post(0, 2))).toEqual([post(0, 2), post(1, 2), post(2, 2)]); expect(legs(npn, post(2, 2), post(2, 1))).toEqual([post(2, 1), post(2, 2), post(2, 3)]);
+  expect(legs(npn, post(3, 2), post(2, 2))[2]).toBe('-'); expect(legs(npn, post(0, 1), '+')[2]).toBe(post(1, 1)); expect(legs(npn, post(0, 1), post(1, 1))[2]).toBe('+');
+  expect(canPlace(empty, npn, post(1, 0), post(1, 1))).toBe('no-room'); expect(canPlace(empty, npn, post(1, 4), post(1, 3))).toBe('no-room'); expect(canPlace(empty, npn, '+', post(0, 1))).toBe('no-room');
+});
+test('nothing else fits where a transistor or a chip lies, but a wire does', () => {
+  const b = place(place(empty, npn, post(2, 4), post(1, 4)), timer, post(2, 0), post(1, 0));
+  expect(canPlace(b, bulb, post(2, 4), post(3, 4))).toBe('taken'); expect(canPlace(b, bulb, post(1, 3), post(2, 3))).toBe('taken'); expect(canPlace(b, wire('w'), post(1, 3), post(2, 3))).toBe('ok');
+  expect(canPlace(b, bulb, post(1, 1), post(1, 2))).toBe('ok'); expect(canPlace(b, { ...npn, id: 'q2' }, post(2, 2), post(3, 2))).toBe('taken');
+});
+test('a chip goes across the middle, in two places only, and either tap finds one', () => {
+  expect(legs(timer, post(2, 1), post(1, 1))).toEqual([post(2, 1), post(2, 2), post(2, 3), post(2, 4), post(1, 4), post(1, 3), post(1, 2), post(1, 1)]);
+  const fits = Array.from({ length: 20 }, (_, i) => post(Math.floor(i / 5), i % 5)).flatMap(a => ['+', '-', ...Array.from({ length: 20 }, (_, i) => post(Math.floor(i / 5), i % 5))].filter(b => canPlace(empty, timer, a, b) === 'ok').map(b => [a, b]));
+  expect(fits).toEqual([[post(2, 0), post(1, 0)], [post(2, 1), post(1, 1)]]);
+  expect([post(2, 0), post(1, 0), post(3, 0)].map(chipAt)).toEqual([post(2, 0), post(2, 0), post(2, 0)]); expect([post(2, 1), post(1, 4)].map(chipAt)).toEqual([post(2, 1), post(2, 1)]);
+  expect(['+', post(0, 2), post(2, 2)].map(chipAt)).toEqual([null, null, null]);
+});
+test('turning a transistor swaps its outer legs, and a chip does not turn', () => {
+  const b = turn(turn(on([{ part: npn, a: post(3, 2), b: post(2, 2) }, { part: timer, a: post(2, 0), b: post(1, 0) }]), 'q'), 'u');
+  expect(legsOf(b.placed[0]!)).toEqual(['-', post(3, 2), post(2, 2)]); expect(b.placed[1]).toMatchObject({ a: post(2, 0), b: post(1, 0) }); expect(legsOf(turn(b, 'q').placed[0]!)[0]).toBe(post(2, 2));
+});
+test('buttons are held, doors and the battery box are pressed, and sliders stop at their ends', () => {
+  const b = on([...circuits.doorAlarm, ...circuits.handMixer.filter(q => q.part.id === 'dial')]), part = (c: Board, id: string) => c.placed.find(q => q.part.id === id)!.part;
+  expect(part(hold(b, 'quiet', true), 'quiet')).toMatchObject({ down: true }); expect(part(press(b, 'door'), 'door')).toMatchObject({ open: true });
+  expect(part(press(b, 'pack'), 'pack')).toMatchObject({ off: true }); expect(part(press(press(b, 'pack'), 'pack'), 'pack')).not.toHaveProperty('off');
+  expect(part(set(b, 'dial', 99_999), 'dial')).toMatchObject({ ohms: 50_000 });
+  const f = on(circuits.fridgeAlarm); expect([-300, 20, 999].map(level => (part(sense(f, 'sensor', level), 'sensor') as { level: number }).level)).toEqual([SENSES.warmth.least, 20, SENSES.warmth.most]);
+});
+test('what gives out shows, and says how', () => {
+  const b = on(circuits.stairLight), part = (id: string, what: Parameters<typeof fail>[2]) => fail(b, id, what).placed.find(q => q.part.id === id)!.part;
+  expect(part('transistor', 'overvolts')).toMatchObject({ fault: 'bridged', name: 'Dead transistor' }); expect(part('capacitor', 'burst')).toMatchObject({ fault: 'open', name: 'Burst 100 \u00b5F capacitor' }); expect(part('bulb', 'blew')).toMatchObject({ fault: 'open', name: 'Blown bulb' });
+  for (const [id, what] of [['transistor', 'overheated'], ['capacitor', 'burst'], ['bulb', 'blew']] as const) expect(isBlown(part(id, what))).toBe(true);
+  expect(fail(b, 'pack', 'blew')).toMatchObject({ fuse: 'popped' }); expect(isBlown(circuits.found.nightLight.find(q => q.part.id === 'transistor')!.part)).toBe(false); // broken when it was found, so it looks like any other
+});
+test("room 1's simulator refuses a part it doesn't know, rather than guess", () => { expect(() => settle(on(circuits.stairLight))).toThrow(/bench/); });

@@ -32,8 +32,12 @@ const enamel = () => paint('#d63f2b', { contrast: 0.03 }, 0.36);
 const mustard = () => paint('#e9b02e', { contrast: 0.03 }, 0.42);
 const charcoal = () => paint('#26363a', { contrast: 0.03 });
 
+/** The models for parts that only go on a mat with rails, which bring their own. */
+export type MoreModels = (part: Part, shape: WireShape) => Model;
+const none: MoreModels = part => { throw new Error(`No model for a ${part.kind}`); };
+
 /** cracked: a resistor that nothing gets through, once the meter has shown it. */
-export function modelFor(part: Part, wire: WireShape, cracked: boolean): Model {
+export function modelFor(part: Part, wire: WireShape, cracked: boolean, more: MoreModels = none): Model {
   switch (part.kind) {
     case 'pack': return pack(part.volts, isSmallPack(part) ? 0.76 : 1);
     case 'switch': return rocker();
@@ -44,6 +48,7 @@ export function modelFor(part: Part, wire: WireShape, cracked: boolean): Model {
     case 'motor': return motor();
     case 'trimmer': return trimmer();
     case 'gauge': return gauge();
+    default: return more(part, wire);
   }
 }
 

@@ -1,41 +1,86 @@
 // What sits where on the mat, what fits, the fuse, and bulbs and LEDs that die. Every function returns a new board.
-import { solve, WIRE_OHMS, type PostId, type Reading, type SimPart } from '../sim/solve';
+import type { Reading as LiveReading } from '../sim/live';
+import { solve, WIRE_OHMS, type PostId, type SimPart } from '../sim/solve';
 
-export type { PostId, Reading };
+export type { PostId };
+/** What can be read off a mat. Only one with rails knows how fast its motors turn. */
+export type Reading = Pick<LiveReading, 'volts' | 'amps'> & Partial<Pick<LiveReading, 'speed'>>;
 export const ROWS = 4, COLS = 5, FUSE_AMPS = 2;
 export const BLOWS_AT = 1.5; // times the voltage a bulb is made for
 export const LED_LIMIT = 0.03; // amps
 export const TRIMMER_MOST = 5000, TRIMMER_STEP = 100, GAUGE_OHMS = 1e6; // the slider in index.html has the same end and steps
 export const TRICKLE = 3e-7, FLOWING = 0.0005; // amps. Under the first it's only the simulator's leaks, and too little to move a gauge. Under the second the meter would say 0 mA
 export const post = (row: number, col: number): PostId => `r${row}c${col}`;
+export const PLUS = '+', MINUS = '-'; // the rails on a newer mat: a long bar along the top and one along the bottom. A part reaches one from the row beside it
+export const isRail = (p: PostId): boolean => p === PLUS || p === MINUS;
+/** A rail has a row, just off the grid, but no column. */
+export const rowCol = (p: PostId): [row: number, col: number] => (p === PLUS ? [-1, NaN] : p === MINUS ? [ROWS, NaN] : (p.match(/\d+/g) ?? []).map(Number) as [number, number]);
 
 /** open: nothing gets through. bridged: current goes straight past it. */
 export type Part = { id: string; name: string; fault?: 'open' | 'bridged' } & (
-  | { kind: 'pack'; volts: number; mah?: number } // mah: how much it holds, where that matters
+  | { kind: 'pack'; volts: number; mah?: number; off?: true } // mah: how much it holds, where that matters. off: its box is switched off, on a mat with rails
   | { kind: 'wire' }
   | { kind: 'switch'; on: boolean }
   | { kind: 'bulb'; ohms: number; volts: number } // volts is what it's made for
   | { kind: 'resistor'; ohms: number }
   | { kind: 'led' } // current can only go from its a post to its b post
-  | { kind: 'motor'; ohms: number } // current from a to b turns it forwards
-  | { kind: 'trimmer'; ohms: number } // as it's turned now, 0 to TRIMMER_MOST
-  | { kind: 'gauge' }); // a is its plus side
+  | { kind: 'motor'; ohms: number; size?: 'small' | 'big' } // current from a to b turns it forwards
+  | { kind: 'trimmer'; ohms: number; most?: number } // as it's turned now, 0 to TRIMMER_MOST or most
+  | { kind: 'gauge'; full?: number } // a is its plus side. full: the volts at full, if it isn't the train's
+  // these only go on a mat with rails, where the bench works them out
+  | { kind: 'capacitor'; farads: number; holds?: number; leak?: number } // a is its plus side. holds: what it can still hold, if that isn't what it says. leak: ohms across it
+  | { kind: 'transistor' } // a is its middle leg, b the one that faces the lamp or motor, and the third goes opposite b
+  | { kind: 'diode' } // current can only go from its a post to its b post
+  | { kind: 'chip'; type: 'timer' | 'comparator' | 'op-amp' } // a is leg 1, b leg 8 above it
+  | { kind: 'button'; down: boolean } // joined while it's held down
+  | { kind: 'door'; open: boolean } // a switch worked by a magnet on a door: joined while the door is shut
+  | { kind: 'sounder'; ohms: number; sound: 'buzzer' | 'chime' }
+  | { kind: 'sensor'; of: keyof typeof SENSES; level: number }); // what it's sensing now
+/** What each sensor can be given: lux, degrees and kilograms. */
+export const SENSES = { light: { least: 0.05, most: 1000 }, warmth: { least: 0, most: 100 }, weight: { least: 0, most: 5 } };
 export interface Placed { part: Part; a: PostId; b: PostId }
 export interface Board { placed: Placed[]; fuse: 'ok' | 'popped' }
-export type Fit = 'ok' | 'same-post' | 'too-far' | 'taken';
+export type Fit = 'ok' | 'same-post' | 'too-far' | 'no-room' | 'taken'; // no-room: one of its other legs would have nowhere to go
 
-/** Most parts reach one post along a row or column. A wire reaches anywhere. */
+/** Most parts reach one post along a row or column, or the rail beside them. A wire reaches anywhere. */
 export function canPlace(board: Board, part: Part, a: PostId, b: PostId): Fit {
   if (a === b) return 'same-post';
-  const [ar = 0, ac = 0] = rowCol(a), [br = 0, bc = 0] = rowCol(b);
-  const isWire = part.kind === 'wire';
-  if (!isWire && Math.abs(ar - br) + Math.abs(ac - bc) !== 1) return 'too-far';
-  const taken = board.placed.some(p => (p.part.kind === 'wire') === isWire && between(p, a, b));
+  const isWire = part.kind === 'wire', inBox = part.kind === 'pack' && a === PLUS && b === MINUS;
+  if (!isWire && !inBox && !beside(a, b)) return 'too-far';
+  if ((part.kind === 'transistor' && !opposite(a, b)) || (part.kind === 'chip' && !(chipAt(a) === a && rowCol(b)[0] < rowCol(a)[0]))) return 'no-room';
+  const mine = gaps({ part, a, b }), taken = board.placed.some(p => (p.part.kind === 'wire') === isWire && gaps(p).some(([c, d]) => mine.some(([e, f]) => (c === e && d === f) || (c === f && d === e))));
   return taken ? 'taken' : 'ok';
+}
+function beside(a: PostId, b: PostId): boolean {
+  const [ar, ac] = rowCol(a), [br, bc] = rowCol(b);
+  return Math.abs(ar - br) + (isRail(a) || isRail(b) ? 0 : Math.abs(ac - bc)) === 1;
+}
+/** The post straight across from one, over the middle, or null if that's off the mat. */
+function opposite(middle: PostId, from: PostId): PostId | null {
+  const [r, c] = rowCol(middle), [fr, fc] = rowCol(from), row = 2 * r - fr, col = isRail(from) ? c : 2 * c - fc;
+  return isRail(middle) || col < 0 || col >= COLS ? null : row < 0 ? PLUS : row >= ROWS ? MINUS : post(row, col);
+}
+const LEGS = 4; // on each side of a chip
+/** Where a chip's leg 1 goes for a tap here. It only fits across the two middle rows, starting from either of the first two posts. */
+export function chipAt(tapped: PostId): PostId | null {
+  const [row, col] = rowCol(tapped), first = col === 0 ? 0 : col === COLS - 1 || (row === ROWS / 2 && col === 1) ? 1 : null;
+  return first === null ? null : post(ROWS / 2, first);
+}
+/** Every post a part touches, in order. Only two of them are placed, and the rest follow. A transistor's go load side, middle, third. A chip's are legs 1 to 8. */
+export function legsOf({ part, a, b }: Placed): PostId[] {
+  if (part.kind === 'transistor') return [b, a, opposite(a, b)!];
+  if (part.kind !== 'chip') return [a, b];
+  const [row, col] = rowCol(a), along = Array.from({ length: LEGS }, (_, i) => i);
+  return [...along.map(i => post(row, col + i)), ...along.reverse().map(i => post(row - 1, col + i))];
+}
+/** The gaps between posts that a part lies over. */
+function gaps(p: Placed): [PostId, PostId][] {
+  const legs = legsOf(p);
+  if (p.part.kind === 'chip') return legs.slice(0, LEGS).map((leg, i) => [leg, legs[2 * LEGS - 1 - i]!]);
+  return legs.slice(1).map((leg, i) => [legs[i]!, leg]);
 }
 /** Whether a part joins these two posts, either way round. */
 export const between = (p: Placed, a: PostId, b: PostId): boolean => (p.a === a && p.b === b) || (p.a === b && p.b === a);
-const rowCol = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number);
 
 export function place(board: Board, part: Part, a: PostId, b: PostId): Board {
   const fit = canPlace(board, part, a, b);
@@ -44,13 +89,25 @@ export function place(board: Board, part: Part, a: PostId, b: PostId): Board {
 }
 
 export const lift = (board: Board, id: string): Board => ({ ...board, placed: board.placed.filter(p => p.part.id !== id) });
-export const turn = (board: Board, id: string): Board => change(board, id, p => ({ part: p.part, a: p.b, b: p.a }));
+export const turn = (board: Board, id: string): Board => change(board, id, p => (p.part.kind === 'chip' ? p : { part: p.part, a: p.part.kind === 'transistor' ? p.a : p.b, b: p.part.kind === 'transistor' ? legsOf(p)[2]! : p.a })); // a chip only goes in one way round
 export const swap = (board: Board, id: string, part: Part): Board => change(board, id, p => ({ ...p, part }));
-export const press = (board: Board, id: string): Board =>
-  change(board, id, p => (p.part.kind === 'switch' ? { ...p, part: { ...p.part, on: !p.part.on } } : p));
+/** Works a switch, a door or a battery box. */
+export const press = (board: Board, id: string): Board => change(board, id, p => {
+  const { part } = p;
+  if (part.kind === 'switch') return { ...p, part: { ...part, on: !part.on } };
+  if (part.kind === 'door') return { ...p, part: { ...part, open: !part.open } };
+  if (part.kind !== 'pack') return p;
+  const { off, ...rest } = part;
+  return { ...p, part: off ? rest : { ...rest, off: true } };
+});
+export const hold = (board: Board, id: string, down: boolean): Board => change(board, id, p => (p.part.kind === 'button' ? { ...p, part: { ...p.part, down } } : p));
 /** Turns a trimmer, which stops at its ends. Nothing else can be set. */
 export const set = (board: Board, id: string, ohms: number): Board =>
-  change(board, id, p => (p.part.kind === 'trimmer' ? { ...p, part: { ...p.part, ohms: Math.min(TRIMMER_MOST, Math.max(0, ohms)) } } : p));
+  change(board, id, p => (p.part.kind === 'trimmer' ? { ...p, part: { ...p.part, ohms: Math.min(mostOf(p.part), Math.max(0, ohms)) } } : p));
+export const mostOf = (part: Part & { kind: 'trimmer' }): number => part.most ?? TRIMMER_MOST;
+/** Gives a sensor something else to sense, as far as it goes. */
+export const sense = (board: Board, id: string, level: number): Board =>
+  change(board, id, p => (p.part.kind === 'sensor' ? { ...p, part: { ...p.part, level: Math.min(SENSES[p.part.of].most, Math.max(SENSES[p.part.of].least, level)) } } : p));
 export const withSwitches = (board: Board, on: boolean): Board =>
   ({ ...board, placed: board.placed.map(p => (p.part.kind === 'switch' ? { ...p, part: { ...p.part, on } } : p)) });
 export const resetFuse = (board: Board): Board => ({ ...board, fuse: 'ok' });
@@ -72,7 +129,7 @@ export function joined({ placed }: Pick<Board, 'placed'>, by: (part: Part) => bo
   return find;
 }
 /** Nothing in it to slow current down. */
-export const isWire = (part: Part): boolean => part.fault === 'bridged' || (!part.fault && (part.kind === 'wire' || (part.kind === 'switch' && part.on) || (part.kind === 'trimmer' && part.ohms < 1)));
+export const isWire = (part: Part): boolean => part.fault === 'bridged' || (!part.fault && (part.kind === 'wire' || (part.kind === 'switch' && part.on) || (part.kind === 'button' && part.down) || (part.kind === 'door' && !part.open) || (part.kind === 'trimmer' && part.ohms < 1)));
 /** Whether the push can get straight round a battery. */
 export const isShorted = (board: Board): boolean => { const find = joined(board, isWire); return board.placed.some(p => p.part.kind === 'pack' && find(p.a) === find(p.b)); };
 
@@ -80,9 +137,12 @@ export const isShorted = (board: Board): boolean => { const find = joined(board,
 export const crossesFromA = (part: Part, amps: number): boolean => amps > 0 !== (part.kind === 'pack');
 
 const DEAD_LED = 'Dead LED';
-/** A bulb or an LED that died on the mat, which shows. One that was already broken when it was found looks like any other. */
-export const isBlown = (part: Part): boolean => !!part.fault && ((part.kind === 'bulb' && part.name.startsWith('Blown ')) || (part.kind === 'led' && part.name.startsWith(DEAD_LED)));
-const blow = (part: Part): Part => ({ ...part, fault: 'open', name: part.kind === 'led' ? part.name.replace(/^LED/, DEAD_LED) : `Blown ${part.name[0]!.toLowerCase()}${part.name.slice(1)}` });
+/** Something that died on the mat, which shows. One that was already broken when it was found looks like any other. */
+export const isBlown = (part: Part): boolean => !!part.fault && ((part.kind === 'bulb' && part.name.startsWith('Blown ')) || (part.kind === 'led' && part.name.startsWith(DEAD_LED)) || (part.kind === 'transistor' && part.name.startsWith('Dead ')) || (part.kind === 'capacitor' && part.name.startsWith('Burst ')));
+const blow = (part: Part): Part => ({ ...part, fault: part.kind === 'transistor' ? 'bridged' : 'open', name: part.kind === 'led' ? part.name.replace(/^LED/, DEAD_LED) : `${part.kind === 'transistor' ? 'Dead' : part.kind === 'capacitor' ? 'Burst' : 'Blown'} ${part.name[0]!.toLowerCase()}${part.name.slice(1)}` });
+/** What's left once something has given out: a popped fuse, or a part that has blown, burst, or died stuck on. */
+export const fail = (board: Board, id: string, what: 'blew' | 'burst' | 'overvolts' | 'overheated'): Board =>
+  (what === 'blew' && board.placed.some(p => p.part.id === id && p.part.kind === 'pack') ? { ...board, fuse: 'popped' } : change(board, id, p => ({ ...p, part: blow(p.part) })));
 
 /** Works out the readings. Too much through any pack, either way, pops the fuse. Too much for a bulb or an LED kills it, which can overload the next. */
 export function settle(board: Board, solver: typeof solve = solve): { board: Board; reading: Reading | null; popped: boolean; blown: string[] } {
@@ -115,6 +175,7 @@ function circuit(board: Board): SimPart[] {
       case 'trimmer': return { ...at, kind: 'resistance', ohms: Math.max(WIRE_OHMS, part.ohms) }; // 0 ohms couldn't be solved
       case 'gauge': return { ...at, kind: 'resistance', ohms: GAUGE_OHMS };
       case 'led': return { ...at, kind: 'led' };
+      default: throw new Error(`A ${part.kind} needs the bench`); // see rails.ts
     }
   });
 }

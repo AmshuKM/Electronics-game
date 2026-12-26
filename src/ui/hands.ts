@@ -20,6 +20,7 @@ export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
     case 'ok': return act({ type: 'place', part: holding, a: first, b: at });
     case 'same-post': return only({ ...hands, first: null });
     case 'too-far': return only({ ...hands, first: null }, 'That part only reaches the next post along. A wire can go further.');
+    case 'no-room': return only({ ...hands, first: null }, "There's no room for all its legs that way. They go in a straight line, and the middle one can't sit on a rail or at the end of a row.");
     case 'taken': {
       const same = game.board.placed.some(p => p.part.kind === holding.kind && [p.a, p.b].includes(first) && [p.a, p.b].includes(at));
       return only({ ...hands, first: null }, same ? "There's already one between those posts. Tap it to swap them." : "There's already a part between those posts. Lift it off first.");

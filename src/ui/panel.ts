@@ -8,7 +8,7 @@ import { cellsIn, isSmallPack, TRIMMER_MOST, type Part, type Placed } from '../m
 import type { Rect } from '../scene/camera';
 import { MOST, type Zoom } from '../scene/zoom';
 import type { Hands } from './hands';
-import { schematic } from './schematic';
+import { schematic, type Symbols } from './schematic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -246,9 +246,9 @@ function placing(g: Game, part: Part): string {
 }
 
 const ink = 'stroke="#17302f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
-function icon(part: Part): SVGElement {
+function icon(part: Part, more?: Symbols): SVGElement {
   const volts = part.kind === 'pack' ? part.volts : 0, cells = cellsIn(volts), [body, top] = volts === cells * 1.5 ? ['#e9b02e', '#d63f2b'] : ['#a08d5c', '#8f5f50']; // a tired one is duller
-  const drawing = {
+  const drawings: Partial<Record<Part['kind'], string>> = {
     wire: `<g fill="none" stroke-linecap="round"><path d="M9 45q-4-34 22-34t20 20-20 14-12-14 14-8" stroke="#17302f" stroke-width="10"/><path d="M9 45q-4-34 22-34t20 20-20 14-12-14 14-8" stroke="#d63f2b" stroke-width="5.4"/></g>`,
     pack: `<g ${ink}${part.kind === 'pack' && isSmallPack(part) ? ' transform="translate(7.75 10.5) scale(.75)"' : ''}>${Array.from({ length: cells }, (_, i) => {
       const x = 31 - cells * 6.5 + i * 13;
@@ -264,8 +264,8 @@ function icon(part: Part): SVGElement {
     motor: `<g ${ink}><path d="M12 36h38v12H12z" fill="#26363a"/><path d="M18 24h26v14H18z" fill="#c9ced0"/><ellipse cx="31" cy="18" rx="24" ry="11" fill="#d63f2b"/><ellipse cx="31" cy="18" rx="16" ry="6.5" fill="#26363a"/><path d="M31 18l-14 3M31 18l15 2M31 18l-7-6M31 18l9-5M31 18v6.500" stroke="#f0dcb4" stroke-width="3" fill="none"/></g>`,
     trimmer: `<g ${ink}><path d="M6 27h50" stroke="#d63f2b" stroke-width="4"/><path d="M12 8q0-3 3-3h32q3 0 3 3v38q0 3-3 3H15q-3 0-3-3z" fill="#2f6fb3"/><circle cx="31" cy="27" r="14" fill="#f0dcb4"/><path d="M31 27L21 36" stroke="#d63f2b" stroke-width="5"/><path d="M31 27l9-9" stroke-width="3.500"/></g>`,
     gauge: `<g ${ink}><path d="M7 8q0-4 4-4h40q4 0 4 4v38q0 4-4 4H11q-4 0-4-4z" fill="#d63f2b"/><path d="M12 10h38v34H12z" fill="#f6e9c8"/><path d="M16 26q15-16 30 0" fill="none" stroke-width="2"/><path d="M31 41l9-17" stroke="#d63f2b" stroke-width="3"/></g><g font-family="sans-serif" font-weight="700" font-size="11" fill="#17302f"><text x="14" y="40">E</text><text x="41" y="40">F</text></g>`,
-  }[part.kind];
-  return picture(drawing);
+  };
+  return picture(drawings[part.kind] ?? more?.icon(part, ink) ?? '');
 }
 const METERS = {
   old: `<g ${ink}><path d="M12 7q0-4 4-4h30q4 0 4 4v40q0 4-4 4H16q-4 0-4-4z" fill="#22272a"/><circle cx="31" cy="21" r="14" fill="#f6e9c8"/><path d="M22 18q9-7 18 0" fill="none" stroke-width="2"/><path d="M31 29l-6-12" stroke="#d63f2b" stroke-width="3"/></g><circle cx="31" cy="43" r="4" fill="#f0dcb4"/>`,

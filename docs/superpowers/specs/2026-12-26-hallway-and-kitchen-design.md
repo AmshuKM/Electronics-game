@@ -93,7 +93,13 @@ This was tried for this design. A throwaway simulator outside the repository mat
 
 A separate check then ran nine of the ten circuits through another program, and found two faults in the throwaway simulator. Its transistor turned on about 0.17 V too early, and it added a stray 2 mV to the scale. Both are corrected, every table here was run again, and the transistor now follows the standard law to within 0.002 V. The repairs all still work with transistor gains from 100 to 400.
 
-**The mixer and the cooker fan, the two circuits that check left out,** were worked out again on 26 December 2026 from hand-written equations, with no circuit engine at all. Speeds, pulse lengths and pass lines agree to within 2%. One column was wrong and is corrected below: the mixer's battery current had been 73, 46 and 18 mA. The throwaway simulator had counted each step's current at the step's end, and a motor's current is always rising while a pulse is on. Two separate sums, one of them without any steps, give 69, 44 and 17.
+**The mixer and the cooker fan, the two circuits that check left out,** were worked out again on 26 December 2026 from hand-written equations, with no circuit engine at all. Speeds, pulse lengths and pass lines agree to within 2%, but for one row. One column was wrong and is corrected below: the mixer's battery current had been 73, 46 and 18 mA. The throwaway simulator had counted each step's current at the step's end, and a motor's current is always rising while a pulse is on. Two separate sums, one of them without any steps, give 69, 44 and 17.
+
+**The real simulator then ran every table here,** and three more numbers were corrected, each checked by hand as well. None of them changes what passes, or what a learner does:
+
+- The doorbell's 220 µF and 470 µF times were up to 5% too long, because the throwaway noticed the volume dropping one step late. 220 µF is 2.2 s x ln(5.2 / 1.35), which is 3.0 s, and not 3.1.
+- The cooker fan with 1000 ohms creeps round at 11% when it's cold. The throwaway stopped any wheel turning slower than half a radian a second. It still fails, for not being strong enough when it's hot.
+- With nothing to bring its answer back, the scale isn't slammed to full by any weight at all: 0.1 kg reads about a sixth of full. Half a kilogram does it.
 
 **How it stays fast on a phone.** The throwaway version was timed in Chrome on this computer, then with the computer slowed 4 and 6 times to stand in for phones.
 
@@ -240,8 +246,8 @@ It comes on as the sensor passes 1700 to 2600 ohms, which is a dim room. The "ab
 |---|---|---|
 | Dried out, as found | 0.01 s | 0.02 s |
 | 47 µF | 0.6 s | 0.9 s |
-| **220 µF** | 3.1 s | 4.5 s |
-| 470 µF | 6.4 s | 9.2 s |
+| **220 µF** | 3.0 s | 4.3 s |
+| 470 µF | 6.3 s | 9.1 s |
 
 ### 2.3 Stair light: never turns itself off
 
@@ -386,7 +392,7 @@ That makes three ways a capacitor can let you down: dried out, leaking, and shor
 - **Fault:** one of those two resistors, 1800 ohms, has cracked. Without it, the chip passes the signal on without making it any bigger.
 - **Finding it:** with 5 kg on the pan, the bridge gives 4.5 mV. That's tiny, but it's there, so the sensing half works. What comes out is the same 4.5 mV, on a dial that needs 2 V. The fault is in the half that's meant to multiply.
 - **Fix:** work out how many times bigger it has to be, and pick from the tray.
-- **What if** you take the other resistor away, the one that brings the answer back to the chip? Any weight at all slams the needle to full. Without it, an op-amp is just the fridge's comparator.
+- **What if** you take the other resistor away, the one that brings the answer back to the chip? Half a kilogram is enough to slam the needle to full. Without it, an op-amp is just the fridge's comparator.
 - **In the room:** the needle swings, and the recipe on the fridge can finally be followed.
 
 | Resistor | 1 kg reads | 5 kg reads |
@@ -416,7 +422,7 @@ The mat starts with a chip already powered, and the learner picks which: the tim
 | The same with 4700 ohms | 50% | 67% | 85% | 0.06 W |
 | Two comparators, one making a ramp and one comparing it | 0% | 62% | 100% | 0.13 W |
 | **Fails:** the mixer with 10,000 ohms | 69% | 81% | 92% | 0.09 W |
-| **Fails:** the mixer with 1000 ohms | 0% | 28% | 52% | 0.01 W |
+| **Fails:** the mixer with 1000 ohms | 11% | 29% | 52% | 0.01 W |
 | **Fails:** sensor straight onto a transistor | 0% | 55% | 100% | **0.47 W** |
 
 The last one is what most people would try first. It nearly works, and it cooks the transistor whenever the fan is neither off nor flat out. That's why pulses exist. The two-comparator design was simulated but not yet laid out on the grid. Its values are 3300 ohms under the sensor, 22,000 ohms and 0.1 µF for the ramp, three 10,000 ohm resistors for the line, and 1000 ohms holding up each output.

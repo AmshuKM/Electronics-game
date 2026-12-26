@@ -1,8 +1,8 @@
 // The back of the mat: the same circuit, in the same places, in the symbols engineers use.
 import { showOhms } from '../game/game';
-import { COLS, FLOWING, isBlown, post, ROWS, TRICKLE, TRIMMER_MOST, type Board, type Placed, type PostId, type Reading } from '../mat/board';
+import { COLS, FLOWING, isBlown, post, ROWS, TRICKLE, TRIMMER_MOST, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 
-type Point = [x: number, y: number];
+export type Point = [x: number, y: number];
 const rowCol = (p: PostId) => (p.match(/\d+/g) ?? []).map(Number) as [number, number];
 const at = (p: PostId): Point => { const [r, c] = rowCol(p); return [60 + 100 * c, 60 + 90 * r]; };
 const line = (...points: Point[]) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${round(x)} ${round(y)}`).join('');
@@ -10,20 +10,30 @@ const round = (n: number) => Math.round(n * 10) / 10;
 const path = (d: string, className = '') => `<path${className && ` class="${className}"`} d="${d}"/>`;
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
+/** How parts that only go on a mat with rails are drawn and named. They come with those mats, so nobody downloads them for the old ones. */
+export interface Symbols {
+  /** For a tile in the tray, in a box 62 wide and 54 tall. ink is how lines are drawn. */
+  icon(part: Part, ink: string): string;
+  symbol(placed: Placed, pen: Pen): string;
+  name(part: Part): string;
+}
+/** What a symbol is drawn with. to is a point this far along from the middle towards b, and this far off to one side. */
+export interface Pen { at(p: PostId): Point; to(along: number, off?: number): Point; line(...points: Point[]): string; path(d: string, className?: string): string; legs(reach: number): string; text(words: string, along: number, off: number): string; beside(off: number): number }
+
 /** Built only from numbers, fixed words and part ids, which the saved record checks. id keeps two drawings on one page apart. */
-export function schematic(board: Board, reading: Reading | null, id = 'schematic'): string {
+export function schematic(board: Board, reading: Reading | null, id = 'schematic', more?: Symbols): string {
   const amps = (p: Placed) => Math.abs(reading?.amps(p.part.id) ?? 0), live = (p: Placed) => amps(p) >= TRICKLE;
-  const parts = board.placed.map(p => `<g data-id="${p.part.id}" class="${[live(p) && 'live', isBlown(p.part) && 'blown'].filter(Boolean).join(' ')}">${symbol(p, board)}</g>`);
+  const parts = board.placed.map(p => `<g data-id="${p.part.id}" class="${[live(p) && 'live', isBlown(p.part) && 'blown'].filter(Boolean).join(' ')}">${symbol(p, board, more)}</g>`);
   const dots = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS))
     .filter(p => board.placed.filter(({ a, b }) => a === p || b === p).length >= 3).map(p => { const [x, y] = at(p); return `<circle class="dot" cx="${x}" cy="${y}" r="6"/>`; });
-  const words = board.placed.map(p => `${called(p)}, from ${place(p.a)} to ${place(p.b)}, ${!live(p) ? 'no current' : amps(p) < FLOWING ? 'a trickle of current' : 'current flowing'}.`);
+  const words = board.placed.map(p => `${called(p, more)}, from ${place(p.a)} to ${place(p.b)}, ${!live(p) ? 'no current' : amps(p) < FLOWING ? 'a trickle of current' : 'current flowing'}.`);
   const edge = board.placed.some(p => ['resistor', 'pack', 'trimmer'].includes(p.part.kind) && [p.a, p.b].every(at => rowCol(at)[1] === COLS - 1)); // what's written beside one of these would run off
   return `<svg viewBox="${edge ? '0 -22 580 435' : '0 0 520 390'}" role="img" aria-labelledby="${id}-title ${id}-words"><title id="${id}-title">The same circuit in symbols</title><desc id="${id}-words">${words.join(' ')}</desc>${parts.join('')}${dots.join('')}</svg>`;
 }
 
 const place = (p: PostId) => { const [r, c] = rowCol(p); return `row ${r + 1}, column ${c + 1}`; };
 const numberOf = ({ part }: Placed) => /\d+$/.exec(part.name)?.[0] ?? '';
-function called(p: Placed): string {
+function called(p: Placed, more?: Symbols): string {
   switch (p.part.kind) {
     case 'pack': return `${p.part.volts} V battery, plus side first`;
     case 'wire': return 'Wire';
@@ -34,10 +44,11 @@ function called(p: Placed): string {
     case 'motor': return 'Motor';
     case 'trimmer': return `Trimmer, 0 to ${TRIMMER_MOST} ohms`;
     case 'gauge': return 'Gauge, plus side first';
+    default: return more?.name(p.part) ?? p.part.name;
   }
 }
 
-function symbol(p: Placed, board: Board): string {
+function symbol(p: Placed, board: Board, more?: Symbols): string {
   const [ax, ay] = at(p.a), [bx, by] = at(p.b), long = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / long, uy = (by - ay) / long;
   /** A point this far along from the middle towards b, and this far off to one side. */
   const to = (along: number, off = 0): Point => [(ax + bx) / 2 + ux * along - uy * off, (ay + by) / 2 + uy * along + ux * off];
@@ -80,5 +91,6 @@ function symbol(p: Placed, board: Board): string {
         : line([x - d, y - d], [x + d, y + d]) + line([x - d, y + d], [x + d, y - d]);
       return `${legs(17)}<circle cx="${round(x)}" cy="${round(y)}" r="17"/>${path(cross)}${text(numberOf(p), 0, beside(34))}`;
     }
+    default: return more?.symbol(p, { at, to, line, path, legs, text, beside }) ?? '';
   }
 }

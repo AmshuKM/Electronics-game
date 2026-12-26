@@ -136,6 +136,25 @@ describe('what each part does', () => {
   });
 });
 
+describe('answers it once got wrong', () => {
+  test('a transistor just beginning to turn on under an LED settles between the rails, and lives', () => {
+    for (const n of [1500, 1600, 1700, 1750]) {
+      const live = createLive([pack(4.5), ohms('top', '+', 'b', 1e4), ohms('sensor', 'b', '-', n), npn('q', 'c', 'b', '-'), ohms('r', '+', 'a', 68), { id: 'l', kind: 'led', legs: ['a', 'c'] }]);
+      expect(live.now.volts('c'), `${n} at once`).toBeGreaterThanOrEqual(-0.01); expect(live.now.volts('c')).toBeLessThan(4.51);
+      expect(live.go(0.05), String(n)).toEqual([]); expect(live.now.volts('c')).toBeGreaterThan(1.4); expect(live.now.volts('c')).toBeLessThan(1.7);
+    }
+  });
+  test('two transistors that hold each other off come on with one of them winning, not balanced between', () => {
+    const live = createLive([pack(6), ohms('buzzer', '+', 'c1', 200), ohms('top', '+', 'b1', 15_000), npn('q1', 'c1', 'b1', '-'), ohms('base', 'c1', 'b2', 1e4), npn('q2', 'b1', 'b2', '-')]);
+    live.go(0.1); expect(live.now.amps('buzzer')).toBeLessThan(0.001);
+  });
+  test('a wheel that gets small kicks creeps round, and is not stopped between them', () => {
+    // 12 mA for a third of the time, where 10 mA is just enough to turn it
+    const kick = (on: boolean) => [pack(6), on ? ohms('r', '+', 'x', 100) : { id: 'r', kind: 'open', legs: ['+', 'x'] } as LivePart, motor('m', 'x', '-'), diode('d', '-', 'x')], live = createLive(kick(true));
+    for (let i = 0; i < 200; i++) { live.change(kick(true)); live.go(0.001); live.change(kick(false)); live.go(0.001); } expect(live.now.speed('m')).toBeGreaterThan(5);
+  });
+});
+
 describe('changing parts', () => {
   const filling = (more: LivePart[] = []) => [pack(6), ohms('r', '+', 'y', 1e4), cap('c', 'y', '-', 220e-6), ...more];
   test('a capacitor keeps its charge while other parts come and go', () => {
