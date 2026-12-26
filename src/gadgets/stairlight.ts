@@ -48,12 +48,12 @@ export const stairLight: Gadget = {
     { id: 'try', ...story(or([], () => ({
       title: 'All night, for nobody', nudge: 'The button is by the bottom rail.', hint: 'Tap the label that says Button.',
       body: 'Press the button, and the lamp over the stairs comes on. A minute later it should be out again, all by itself. Press it, and see.',
-    }))), done: g => g.did.has('pressed') || g.did.has('found') },
+    }), OLD)), done: g => g.did.has('pressed') || g.did.has('found') },
     { id: 'paper', ...story(or([], g => {
       const late = push(g) >= STALLED - 0.01, there = on(g, A, MINUS);
       return { title: 'What is it waiting for?', nudge: 'The speed button at the top can hurry the clock along.', hint: `${there ? '' : 'Tap A, then the minus rail. '}${late ? 'Tap Battery: on, and tap it again. Then tap Button, and watch the paper.' : isLit(g) ? 'Then wait, and watch the paper.' : 'Then tap Button, and watch the paper.'}`.replace(/^Then w/, 'W').replace(/^Then t/, 'T'),
         body: `The chip is a **timer**. While the light is on the capacitor fills, and once leg 6 gets to 4 V the chip should switch the light off. Leg 6 is at A. Put the red lead there and the black lead on the minus rail, and watch.${late ? ' To see it from the start, switch the battery box off and on, and press again.' : ''}` };
-    })), done: g => g.did.has('stalled') || g.did.has('found') },
+    }, OLD)), done: g => g.did.has('stalled') || g.did.has('found') },
     {
       id: 'blame', title: 'It never gets there', body: "The capacitor filled as far as 3 V, and there it stopped. The chip is waiting for 4, so it goes on waiting. What would keep a capacitor from filling up?",
       hints: ['It stops where it loses as much as it gains.', 'It loses its charge as fast as the resistor can fill it. It leaks.'],

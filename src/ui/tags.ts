@@ -120,7 +120,7 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
       unit.textContent = ' V';
       const number = volts === undefined ? '' : showVolts(volts);
       const lead = g.leads.red === p ? 'red' : g.leads.black === p ? 'black' : '';
-      pill.replaceChildren(lead ? { red: '+', black: '\u2212' }[lead] : label && number ? `${label} ${number}` : label || number, ...(number ? [unit] : []));
+      pill.replaceChildren(lead ? `${label ? `${label} ` : ''}${{ red: '+', black: '\u2212' }[lead]}` : label && number ? `${label} ${number}` : label || number, ...(number ? [unit] : []));
       main.classList.toggle('red', lead === 'red');
       main.classList.toggle('black', lead === 'black');
       pill.hidden = !pill.textContent;

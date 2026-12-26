@@ -68,15 +68,19 @@ describe('door alarm', () => {
 describe('porch light', () => {
   const near = (got: number, want: number, half: number, what: string) => expect(Math.abs(got - want), `${what}: ${got} for ${want}`).toBeLessThanOrEqual(Math.max(0.04 * want, half)), go = (placed: Placed[]) => run<Evenings>(eveningJob, placed), all = { dusk: true, minutes: true, dark: true, winter: true };
   for (const [name, change, lux, minutes, nights, fails] of [
-    ['33,000 ohms', { top: { ohms: 33_000 } }, 43, 4.7, 182, null], ['47,000 ohms', {}, 26, 4.6, 206, null], ['68,000 ohms', { top: { ohms: 68_000 } }, 15, 4.6, 227, null],
-    ['560,000 and 470', { timing: { ohms: 560_000 }, capacitor: { farads: 470e-6 } }, 27, 4.6, 206, null], ['2,700,000 and 100', { timing: { ohms: 2_700_000 }, capacitor: { farads: 100e-6 } }, 27, 4.7, 205, null], ['4.5 V and 68 ohms', { pack: { volts: 4.5 }, 'for-led': { ohms: 68 } }, 17, 4.8, 259, null],
-    ['10,000 ohms is too early, and wastes too much', { top: { ohms: 10_000 } }, 240, 4.7, 99, { dusk: false, winter: false }], ['100,000 ohms is too late', { top: { ohms: 100_000 } }, 9, 4.6, 245, { dusk: false }], ['10,000 holding up the first transistor wastes too much', { 'pull-up': { ohms: 10_000 } }, 22, 4.6, 125, { winter: false }],
+    ['33,000 ohms', { top: { ohms: 33_000 } }, 44, 4.6, 182, null], ['47,000 ohms', {}, 26, 4.6, 206, null], ['68,000 ohms', { top: { ohms: 68_000 } }, 15, 4.6, 227, null],
+    ['560,000 and 470', { timing: { ohms: 560_000 }, capacitor: { farads: 470e-6 } }, 27, 4.5, 206, null], ['2,700,000 and 100', { timing: { ohms: 2_700_000 }, capacitor: { farads: 100e-6 } }, 27, 4.6, 205, null], ['4.5 V and 68 ohms', { pack: { volts: 4.5 }, 'for-led': { ohms: 68 } }, 17, 4.6, 259, null],
+    ['10,000 ohms is too early, and wastes too much', { top: { ohms: 10_000 } }, 240, 4.6, 99, { dusk: false, winter: false }], ['100,000 ohms is too late', { top: { ohms: 100_000 } }, 9, 4.6, 245, { dusk: false }], ['10,000 holding up the first transistor wastes too much', { 'pull-up': { ohms: 10_000 } }, 22, 4.6, 125, { winter: false }],
   ] as [string, Record<string, object>, number, number, number, object | null][]) test(name, () => {
     const e = go(Object.entries(change).reduce((placed, [id, more]) => but(placed, id, more), porchLight)); expect(steps).toBeLessThan(40_000); expect(e.spells).toHaveLength(2);
     for (const s of e.spells) { near(s.lux, lux, 0.5, 'lux'); near((s.to! - s.from) / 60, minutes, 0.05, 'minutes'); }
     near(e.nights, nights, 0.5, 'nights'); expect(verdict(e)).toEqual({ ...all, ...fails }); expect(e.works).toBe(!fails);
   });
-  test('waiting costs about 8 mAh a day, and lighting about 1.5', () => { const e = go(porchLight); expect(e.waits).toBeCloseTo(8.2, 0); expect(e.lights).toBeCloseTo(1.5, 1); });
+  test('waiting costs about 8 mAh a day, and lighting about 1.6', () => { const e = go(porchLight); expect(e.waits).toBeCloseTo(8.2, 0); expect(e.lights).toBeCloseTo(1.6, 1); });
+  test('a flicker as the power first comes on is not two evenings of blinking', () => {
+    const e = go([...porchLight, { part: { id: 'second', name: 'Light sensor', kind: 'sensor', of: 'light', level: 720 }, a: '+', b: p(0, 2) }, { part: { id: 'extra', name: 'Transistor', kind: 'transistor' }, a: p(1, 1), b: p(1, 0) }]);
+    expect(e.trouble).toBeUndefined(); expect(e.spells).toHaveLength(2); expect(e.nights).toBeLessThan(20);
+  });
   /** The night light's transistor between the timer's minus leg and the battery, as the design tried it. */
   const powered = [porchLight[0]!, porchLight[1]!, wire(p(1, 0), '+'), wire(p(2, 3), '+'), at('t1', { kind: 'transistor' }, p(3, 0), p(2, 0)), ohms(33_000, '+', p(0, 1)), wire(p(0, 1), p(3, 1)), wire(p(3, 1), p(3, 0)), at('sensor', { kind: 'sensor', of: 'light', level: 720 }, p(3, 1), '-'), wire(p(2, 1), p(1, 2)), ohms(270_000, '+', p(0, 2)), wire(p(0, 2), p(1, 2)),
     at('c', { kind: 'capacitor', farads: 1e-3 }, p(2, 1), p(2, 0)), ohms(4700, p(2, 2), p(3, 2)), wire(p(3, 2), p(2, 4)), at('t2', { kind: 'transistor' }, p(2, 4), p(1, 4)), wire(p(3, 4), p(2, 0)), at('led', { kind: 'led' }, p(0, 4), p(1, 4)), ohms(100, '+', p(0, 4))];

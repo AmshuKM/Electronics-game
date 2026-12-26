@@ -41,11 +41,11 @@ export const doorbell: Gadget = {
     { id: 'try', ...story(or([], () => ({
       title: 'It goes "d"', nudge: "Press it the way you would at someone's door.", hint: 'Tap the label that says Button.',
       body: 'A **capacitor** is a small store. The button fills it, and once you let go, the store should go on working the chime. Press the button, and let go.',
-    }))), done: g => g.did.has('pressed') || g.did.has('found') },
+    }), OLD)), done: g => g.did.has('pressed') || g.did.has('found') },
     { id: 'paper', ...story(or([], g => ({
       title: 'Over before it starts', nudge: 'The paper needs both leads before it can draw.', hint: `${on(g, A, MINUS) ? 'Tap' : 'Tap A, then the minus rail. Then tap'} Button, and watch the paper.`,
       body: 'The capacitor should hold its push after you let go. The paper at the top draws push as time goes by. Put the red lead on A, its plus side, and the black lead on the minus rail. Then press again, and watch.',
-    }))), done: g => g.did.has('seen-fall') || g.did.has('found') },
+    }), OLD)), done: g => g.did.has('seen-fall') || g.did.has('found') },
     {
       id: 'blame', title: 'The line fell off a cliff', body: 'When you let go, the push at A was gone almost at once. A good capacitor empties as well, but in a long curve that takes seconds. So what does the cliff say?',
       hints: ['Which part is there to keep things going?', "It's the capacitor."],
@@ -59,7 +59,7 @@ export const doorbell: Gadget = {
       body: g => (usual(g, OLD) ? 'While the button is down, the capacitor fills through 100 ohms, in the blink of an eye. After that the only way out is through 10,000 ohms, into the middle leg of the transistor. That takes seconds, and all the while the transistor keeps the chime ringing.'
         : 'While the button is down, the capacitor fills. Once you let go it empties slowly, and for as long as that takes, the chime goes on ringing.'),
     },
-    guess('Guess before you look', "There's a 470 \u00b5F capacitor in the tray. That's about twice as big. What will it do?", ['It rings twice as loud', 'It rings for half as long'], 'It rings for about twice as long', 'What does the capacitor do after you let go?', [0, 2, 1], g => g.did.has('rang-long')),
+    guess('Guess before you look', "There's a 470 \u00b5F capacitor in the tray. That's about twice as big as the 220. What will it do?", ['It rings twice as loud', 'It rings for half as long'], 'It rings for about twice as long', 'What does the capacitor do after you let go?', [0, 2, 1], g => g.did.has('rang-long')),
     { id: 'swap', ...story(g => blocked(g) ?? changed(g, [OLD]) ?? (isBig(g) ? { title: 'Now find out', body: 'The big one is in. Press the button, let go, and see how long the chime keeps going.', nudge: 'The paper shows it as well.', hint: 'Tap Button. Then wait until the chime has gone quiet.' }
       : { title: 'Now find out', body: `${store(g).length ? 'Swap the 470 \u00b5F capacitor in for the one on the mat' : 'Put the 470 \u00b5F capacitor in, with its plus side on A'}. Then press the button, and see how long the chime keeps going.`, nudge: "It's in the tray.", hint: `Tap 470 \u00b5F, then tap ${store(g).length ? 'the capacitor on the mat' : 'A, then the minus rail'}. Then tap Button.` })), done: g => g.did.has('rang-long') },
     { id: 'answer', title: g => (g.did.has('guess:right') ? 'About twice as long. You called it.' : 'About twice as long'), body: "Twice the store takes about twice as long to empty by the same way out. It wasn't any louder, because with either one the transistor was fully on.", hints: ['Try them both, and compare the lines.', PICK], choices: [{ label: 'Finish', did: 'finish' }], done: g => g.did.has('finish') },

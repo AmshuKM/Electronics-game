@@ -59,11 +59,11 @@ export const nightLight: Gadget = {
     { id: 'try', ...story(or([], () => ({
       title: 'The toadstool never goes off', nudge: "It's the pale disc with a winding track on it.", hint: `${SENSOR}, then slide it all the way to the dark end.`,
       body: 'A light sensor lets current through easily in bright light, and hardly at all in the dark. Something here should turn that into off and on. Tap the light sensor, and slide it into the dark.',
-    }))), done: g => g.did.has('shaded') || g.did.has('read-dark') || knowsWhy(g) },
+    }), OLD)), done: g => g.did.has('shaded') || g.did.has('read-dark') || knowsWhy(g) },
     { id: 'middle', ...story(or([], g => ({
       title: 'Is the sensor doing its job?', nudge: 'Take one reading in the light, and one in the dark.', hint: `${on(g, A, MINUS) ? '' : 'Tap A, then the minus rail at the bottom. Then tap'}${on(g, A, MINUS) ? 'Tap' : ''} Light sensor, and slide it from one end to the other.`,
       body: 'Light or dark, the LED stays on. A is the point between the sensor and the resistor above it. Put the red lead on A and the black lead on the minus rail. Then slide the light up and down.',
-    }))), done: g => (g.did.has('read-light') && g.did.has('read-dark')) || knowsWhy(g) },
+    }), OLD)), done: g => (g.did.has('read-light') && g.did.has('read-dark')) || knowsWhy(g) },
     {
       id: 'blame', title: 'The sensor is doing its job',
       body: "In the light A had hardly any push, and in the dark it had more. That works the **transistor**, a switch with no moving parts. Push on its middle leg and it closes. Stop, and it opens. So why was the LED on in the light?",
@@ -71,14 +71,14 @@ export const nightLight: Gadget = {
       choices: [{ label: 'The LED is stuck on', reply: "Not the LED. It only lights when something lets current through it." }, { label: "The transistor isn't opening", did: 'blamed' }, { label: 'The sensor is too slow', reply: 'Not the sensor. The push at A followed the light.' }],
       done: g => g.did.has('blamed') || knowsWhy(g),
     },
-    { id: 'across', ...story(or([], across)), done: knowsWhy },
+    { id: 'across', ...story(or([], across, OLD)), done: knowsWhy },
     { id: 'mend', ...story(or([OLD], g => fitting(g, OLD, { name: 'transistor', why: "The old one is stuck on, and that's how they often fail." }))), done: isFixed },
     {
       id: 'works', title: 'Off by day, on by night', hints: ['Slide the light up and down, and watch.', PICK], choices: [{ label: 'What if the sensor and the resistor swap places?', did: 'carry-on' }], done: g => g.did.has('carry-on'),
       body: g => (usual(g, OLD) ? 'In the light, the push goes straight through the sensor to minus, so A has hardly any and the transistor stays open. In the dark, A rises and it closes: a little current into its middle leg lets a lot through the LED.'
         : 'Light and dark change how much push gets to the middle leg of a transistor, and the transistor does the switching. A little current into its middle leg lets a lot more through the LED.'),
     },
-    guess('Guess before you look', 'The sensor sits between A and minus, and the resistor between plus and A. What if they swapped places?', ['It works just the same', 'It never comes on'], 'It comes on by day, and goes off at night', 'When the sensor lets current through, which way does A go now?', [0, 2, 1], g => g.did.has('backwards')),
+    guess('Guess before you look', 'As you found it, the sensor sat between A and minus, and the resistor between plus and A. What if they swapped places?', ['It works just the same', 'It never comes on'], 'It comes on by day, and goes off at night', 'When the sensor lets current through, which way does A go now?', [0, 2, 1], g => g.did.has('backwards')),
     { id: 'swap', ...story(g => blocked(g) ?? { title: 'Now find out', nudge: 'The sensor goes at the top, and the resistor at the bottom.', hint: 'Put the light sensor from the plus rail to the post below it, where the resistor was, and the resistor from A to the minus rail. Or tap Swap them for me.', body: 'Lift off the light sensor and the 10,000 ohm resistor, and put each where the other was. Or have it done for you. Then slide the light up and down.' }),
       choices: [{ label: 'Swap them for me', lays: SWAPPED }], done: g => g.did.has('backwards') },
     { id: 'answer', title: g => (g.did.has('guess:right') ? 'On by day, off at night. You called it.' : 'On by day, off at night'), body: 'With the sensor at the top, light raises A in place of lowering it. The same parts did the opposite job, and all that changed was which of two came first.',

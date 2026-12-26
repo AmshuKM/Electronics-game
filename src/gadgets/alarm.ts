@@ -2,7 +2,7 @@
 import { isFixed, showVolts, type Action, type Gadget, type Game } from '../game/game';
 import { MINUS, PLUS, post, type Part, type Placed } from '../mat/board';
 import { but, found } from '../mat/circuits';
-import { blocked, changed, early, ending, guess, on, or, railed, story, untouched } from './hall';
+import { blocked, changed, early, ending, guess, on, or, railed, story } from './hall';
 import { alarmJob, HEARD, SILENT } from './jobs';
 import { remarks, wired } from './parts';
 import { onMat, PICK, spare, type Card } from './shared';
@@ -17,10 +17,9 @@ const push = (g: Game) => Math.abs(g.reading?.volts(A, MINUS) ?? 0);
 /** Laid out as it was found, but for the one wire, which joins A to B. */
 const mended = (g: Game) => { const same = wired(g.board); return !changed({ ...g, board: { ...g.board, placed: g.board.placed.filter(p => !isLink(p)) } }, [WIRE]) && same(A) === same(B) && same(A) !== same(PLUS); };
 const isLink = (p: Placed) => p.part.kind === 'wire' && [p.a, p.b].includes(A) && !START.some(s => s.part.id !== WIRE && s.a === p.a && s.b === p.b);
-const usual = (g: Game) => untouched(g) || mended(g);
 
 function known(g: Game): string | null {
-  if (!untouched(g) || !on(g, A, MINUS) || push(g) < 5.5) return null;
+  if (!!changed(g) || !on(g, A, MINUS) || push(g) < 5.5) return null;
   return sounds(g) ? `A read ${showVolts(push(g))} V while it was sounding, just as it does when it's quiet. Whatever the alarm does, A never hears of it.` : silent(g) ? `A read ${showVolts(push(g))} V, with the alarm quiet. Now see what it reads while it sounds.` : null;
 }
 
@@ -57,7 +56,7 @@ export const doorAlarm: Gadget = {
   watch: g => g.board.placed.flatMap(p => (p.part.kind === 'sounder' ? [{ id: 'sounds', post: p.a, from: p.b, volts: HEARD * p.part.ohms }] : [])),
   notice: g => {
     const facts: string[] = [], door = isOpen(g), { did } = g;
-    if (untouched(g) && !isOff(g) && g.board.fuse === 'ok') {
+    if (!changed(g) && !isOff(g) && g.board.fuse === 'ok') {
       if (door && sounds(g)) facts.push('set-off');
       if (!door && silent(g) && did.has('set-off')) facts.push('gave-up');
       if (on(g, A, MINUS) && sounds(g) && push(g) > 5.5) facts.push('found');

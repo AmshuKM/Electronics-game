@@ -96,9 +96,12 @@ export interface Evenings extends Job {
   most: number; // the most any light got, where 1 is enough to count as on
   trouble?: { what: 'restarts' | 'blinks' | 'flips'; at: number }; // why the trial was stopped, and when
 }
-const DAYS = 2, FIRST = 1200, EVERY = 15; // days that count, seconds of daylight before them that don't, and seconds between looks at the sky while it changes
+const DAYS = 2, FIRST = 1200; // days that count, and seconds of daylight before them that don't
+/** Seconds between looks at the sky while it changes: often while a light might be deciding, since a real dusk doesn't go in steps. */
+const every = (lux: number) => (lux < 400 && lux > 3 ? 4 : 15);
 const RESTARTS = 5, SPELLS = 12, FLIPS = 500; // more of any of these in two days, and there's no need to see the rest
 const HOLDS = 2000; // mAh in a set of AA cells
+const SEEN = 0.02; // seconds: no eye can see a light that's on for less, as one can be for a few millionths of a second when the power comes on
 
 /** Two whole days and nights. */
 export const eveningJob: Trial = function* (mat) {
@@ -111,7 +114,7 @@ export const eveningJob: Trial = function* (mat) {
     const now = level(), all = draws(), used = (passed * (all + was)) / 2;
     clock += passed; most = Math.max(most, now); was = all;
     if (on) burns += used; else waits += used;
-    if (!on && now > 1) { on = true; spells.push({ from: clock, to: null, lux: luxAt(Math.max(0, clock)) }); } else if (on && now < 0.5) { on = false; spells.at(-1)!.to = clock; }
+    if (!on && now > 1) { on = true; spells.push({ from: clock, to: null, lux: luxAt(Math.max(0, clock)) }); } else if (on && now < 0.5) { on = false; if (clock - spells.at(-1)!.from < SEEN) spells.pop(); else spells.at(-1)!.to = clock; }
   };
   const go = function* (seconds: number) {
     was = draws(); calm = true;
@@ -120,7 +123,7 @@ export const eveningJob: Trial = function* (mat) {
   };
   /** From one moment of a day to another. While the sky or a chip is changing it goes in short steps, so that trouble is found out soon. */
   const pass = function* (from: number, to: number, changes: boolean) {
-    for (let at = from; at < to && !trouble && !t.gone;) { const step = Math.min(changes || !calm ? EVERY : 600, to - at); sky(luxAt(Math.max(0, at))); yield* go(step); at += step; }
+    for (let at = from; at < to && !trouble && !t.gone;) { const step = Math.min(changes ? every(luxAt(at)) : calm ? 600 : 15, to - at); sky(luxAt(Math.max(0, at + step / 2))); yield* go(step); at += step; }
   };
   yield* pass(-FIRST, 0, false);
   if (!trouble && !t.gone) { spells.length = 0; most = waits = burns = starts = 0; if (on) spells.push({ from: 0, to: null, lux: luxAt(0) }); }

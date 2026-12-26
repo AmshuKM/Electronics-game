@@ -27,6 +27,8 @@ export function on(g: Game, red: PostId, black: PostId): boolean {
 /** Whether a part sits where one of its kind was at the start, either way round. */
 const isHome = (p: Placed, s: Placed): boolean => p.part.kind === s.part.kind && (between(p, s.a, s.b) || (p.part.kind === 'transistor' && p.a === s.a && legsOf(p)[2] === s.b));
 const isTurned = (p: Placed, s: Placed): boolean => (p.part.kind === 'transistor' ? p.b !== s.b : (p.part.kind === 'led' || p.part.kind === 'diode' || hasPlus(p.part)) && p.a !== s.a);
+/** Its ohms, farads or volts. Two parts of a kind with the same are as good as each other, whatever they're called. */
+const sizeOf = (part: Part): number => ('ohms' in part ? part.ohms : part.kind === 'capacitor' ? part.farads : part.kind === 'pack' ? part.volts : 0);
 const at = (g: Game, s: Placed) => g.board.placed.find(p => isHome(p, s));
 const first = (g: Game, id: string) => g.gadget.start.find(s => s.part.id === id)!;
 
@@ -63,7 +65,7 @@ export function changed(g: Game, besides: string[] = []): Card | null {
   }
   for (const s of homes) {
     const now = at(g, s)!;
-    if (now.part.name !== s.part.name) return { title, nudge: "It's a different size.", body: `There's ${aName(now.part)} where ${called(s.part)} was. Swap them back, ${reset}.`, hint: `Tap Old ${lower(s.part.name)} in the tray, then tap the ${lower(now.part.name)}.` };
+    if (sizeOf(now.part) !== sizeOf(s.part)) return { title, nudge: "It's a different size.", body: `There's ${aName(now.part)} where ${called(s.part)} was. Swap them back, ${reset}.`, hint: `Tap Old ${lower(s.part.name)} in the tray, then tap the ${lower(now.part.name)}.` };
     if (isTurned(now, s)) return { title, nudge: 'It has a right way round.', body: `${sentence(called(s.part))} lies the other way round from how you found it. Turn it back, ${reset}.`, hint: `Tap ${called(s.part)}, then Turn round.` };
   }
   const extra = placed.find(p => !start.some(s => isHome(p, s)));
@@ -83,12 +85,14 @@ export function fitting(g: Game, old: string, say: { name: string; why: string; 
   if (!now) return { title, nudge: 'The tray has one.', body: `${say.why} Take a new one from the tray, and put it where the old one was.`, hint: counted(`${tap}, then tap ${ends(g, s)}.`) };
   if (now.part.id === old) return { title, nudge: 'The tray has one.', body: `${say.why} Swap it for a new one from the tray.`, hint: `${tap}, then tap the old one.` };
   if (isTurned(now, s)) return { title: `The ${say.name} is the other way round`, nudge: 'It has a right way round.', body: 'The old one lay the other way. Tap the new one and choose Turn round.', hint: `Tap the ${say.name}, then Turn round.` };
-  return { title: 'Did that do it?', nudge: 'Try it and see.', hint: 'Press Reset to go back to how you found it.', body: 'mended' in g.found && !isFixed(g) ? "Not yet. It isn't doing its job like this." : TRYING_OUT, ...('mended' in g.found && !isFixed(g) && say.fails?.(g)) };
+  return { ...fitted(g), ...('mended' in g.found && !isFixed(g) && say.fails?.(g)) };
 }
 /** What a trial saw, if it has answered. A chip that flaps gives no answer. */
 export const saw = <T>(g: Game, name = 'mended'): Partial<T> => { const found = g.found[name]; return typeof found === 'object' && found ? (found as Partial<T>) : {}; };
-/** A step's words on a mat that has a part missing, or something extra, are about that. */
-export const or = (besides: string[], card: (g: Game) => Card) => (g: Game): Card => blocked(g) ?? changed(g, besides) ?? card(g);
+/** A new part is in where the old one was, and nobody has asked for it yet. */
+const fitted = (g: Game): Card => ({ title: 'Did that do it?', nudge: 'Try it and see.', hint: 'Press Reset to go back to how you found it.', body: 'mended' in g.found && !isFixed(g) ? "Not yet. It isn't doing its job like this." : TRYING_OUT });
+/** A step's words on a mat that has a part missing, or something extra, are about that. old: the broken part, for steps that speak of it as if it's still in. */
+export const or = (besides: string[], card: (g: Game) => Card, old?: string) => (g: Game): Card => blocked(g) ?? changed(g, besides) ?? (old && !g.board.placed.some(p => p.part.id === old) ? fitted(g) : card(g));
 /** Lifting the old part off, and putting it on the meter. */
 export const testing = (g: Game, old: string, title: string, name: string, says: string): Card => (g.board.placed.some(p => p.part.id === old)
   ? { title, body: `Lift the ${name} off, and test it on the meter. ${says}`, nudge: 'It has to come off the mat first.', hint: `Tap the ${name}, then Lift off. Then tap Test it.` }

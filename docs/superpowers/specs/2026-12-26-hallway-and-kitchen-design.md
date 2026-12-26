@@ -304,15 +304,17 @@ Four bars show how it does. They come from a trial of two whole evenings, with a
 
 | Known designs | On at | For | Nights |
 |---|---|---|---|
-| 33,000 ohms with the sensor, 270,000 ohms and 1000 µF | 43 lux | 4.7 min | 182 |
+| 33,000 ohms with the sensor, 270,000 ohms and 1000 µF | 44 lux | 4.6 min | 182 |
 | 47,000 ohms with the sensor, the same timing | 26 lux | 4.6 min | 206 |
 | 68,000 ohms with the sensor, the same timing | 15 lux | 4.6 min | 227 |
-| 47,000 ohms, 560,000 ohms and 470 µF | 27 lux | 4.6 min | 206 |
-| 47,000 ohms, 2,700,000 ohms and 100 µF | 27 lux | 4.7 min | 205 |
-| 47,000 ohms, 4.5 V pack, 68 ohms for the LED | 17 lux | 4.8 min | 259 |
-| **Fails:** 10,000 ohms with the sensor | 240 lux, too early | 4.7 min | 99 |
+| 47,000 ohms, 560,000 ohms and 470 µF | 27 lux | 4.5 min | 206 |
+| 47,000 ohms, 2,700,000 ohms and 100 µF | 27 lux | 4.6 min | 205 |
+| 47,000 ohms, 4.5 V pack, 68 ohms for the LED | 17 lux | 4.6 min | 259 |
+| **Fails:** 10,000 ohms with the sensor | 240 lux, too early | 4.6 min | 99 |
 | **Fails:** 100,000 ohms with the sensor | 9 lux, too late | 4.6 min | 245 |
 | **Fails:** 10,000 ohms holding up the first transistor | 22 lux | 4.6 min | 125 |
+
+The minutes were corrected on 26 December 2026. They first came from a sky that changed every 15 seconds, which made some lights last up to 0.2 of a minute too long. These come from a sky smooth enough not to matter, and hand-written balances give 4.5 to 4.6 for the three designs tried that way. No design passes or fails differently.
 
 **The two obvious ways to join the circuits both let you down,** because a real dusk is slow and gives the chip no clear moment to start.
 
@@ -325,7 +327,7 @@ The design that works joins them with the timing capacitor itself, which passes 
 
 So a trial stops early if the chip keeps restarting, and the bar says so: "The timer keeps restarting at dusk." That's a fail even if the minutes come out right. It also keeps the game quick: a chip that restarted without its tenth of a second's wait did so 21,000 times in one dusk, which took 11 seconds to work out here.
 
-Waiting costs more than lighting: about 8 mAh a day to wait, and 1.5 to light. The card says so once it passes.
+Waiting costs more than lighting: about 8 mAh a day to wait, and 1.6 to light. The card says so once it passes.
 
 **In the room:** the lantern outside comes on each evening and throws the window's shape across the floor. The kitchen door opens a crack.
 
