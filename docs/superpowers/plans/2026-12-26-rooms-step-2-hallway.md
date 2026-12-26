@@ -260,7 +260,20 @@ One picture is held up for 0.2 to 1 second on each trip, while the new room's pa
 
 **The second opinion** agrees with the design on both ways of joining the porch light that let you down. It was worked out in Python from hand-written balances of current, outside this repository.
 
-**What changed in the design:** the porch light's table. Its sky moved every 15 seconds, and a smoother one gives up to 0.2 of a minute less and, on two rows, 1 lux more. Lighting costs 1.6 mAh a day and not 1.5. Nothing passes or fails differently.
+**What changed in the design: the porch light's table.** Its sky changed every 15 seconds. A light that should have come on or gone out in between had to wait for the next change, so most lasted a little too long. With a sky smooth enough not to matter, and with hand-written balances for three of the designs, they come out like this. Nothing passes or fails differently.
+
+| Design | Said before | Says now |
+|---|---|---|
+| 33,000 ohms with the sensor | 43 lux, 4.7 min | 44 lux, 4.6 min |
+| 47,000 ohms | 26 lux, 4.6 min | the same |
+| 68,000 ohms | 15 lux, 4.6 min | 16 lux, 4.6 min |
+| 560,000 ohms and 470 µF | 27 lux, 4.6 min | 27 lux, 4.5 min |
+| 2,700,000 ohms and 100 µF | 27 lux, 4.7 min | 27 lux, 4.6 min |
+| 4.5 V pack, 68 ohms for the LED | 17 lux, 4.8 min | 17 lux, 4.6 min |
+| Fails: 10,000 ohms with the sensor | 240 lux, 4.7 min | 240 lux, 4.6 min |
+| Fails: 100,000 ohms with the sensor | 9 lux, 4.6 min | the same |
+| Fails: 10,000 ohms holding up the first transistor | 22 lux, 4.6 min | the same |
+| Lighting, a day | 1.5 mAh | 1.6 mAh |
 
 **What playing it found, that no test had:**
 
@@ -290,5 +303,7 @@ One picture is held up for 0.2 to 1 second on each trip, while the new room's pa
 - If the engine ever gave up on a mat, the card would go on saying that it's being tried out. No mat has made it give up.
 
 It also showed that the hunt's judge asked the story's own memory about the past, and never read the bars. It now keeps a memory of its own, reads all four bars, and begins from the porch lights that people are likely to build first.
+
+**After the review,** a last hunt over all five found two more, both mended with a test that failed first: the dotted line on the paper was drawn from when something last happened, which showed in slow motion, and a wire moved to A was called off the mat. The living room's tray no longer shows at the ends of the banner for a part in hand on a phone, which step 1 had noted.
 
 **Not checked:** real parts, a real phone, a beginner or a teacher.
