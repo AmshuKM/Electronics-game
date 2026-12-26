@@ -94,14 +94,15 @@ const tries = new Map<string, string>();
 function onePress(board: Board): string {
   const key = JSON.stringify(board), known = tries.get(key);
   if (known !== undefined) return known;
-  const says = press(board);
+  const says = press(board), closer = press(board, 8), secs = (words: string) => Number(/ for ([\d.]+)$/.exec(words)?.[1]); // where the size of the steps changes the answer, two legs are balanced to within a thousandth of a volt, and nobody can judge
+  if (says !== closer && !(Math.abs(secs(says) / secs(closer) - 1) < 0.03)) { tries.set(key, ''); return ''; }
   tries.set(key, says);
   return says;
 }
-function press(board: Board): string {
+function press(board: Board, finer = 3): string {
   const button = board.placed.find(p => p.part.kind === 'button')!.part.id, lights = board.placed.filter(p => p.part.kind === 'bulb' || p.part.kind === 'led'), the = (p: Placed) => (/^LED/.test(p.part.name) ? p.part.name : `the ${p.part.name[0]!.toLowerCase()}${p.part.name.slice(1)}`);
   let now = board, most = 0; // most: how often a chip has flipped on in any fiftieth of a second
-  const put = (down: boolean) => circuitOf({ ...now, placed: now.placed.map(p => (p.part.id === button ? { ...p, part: { ...p.part, down } as Part } : p)) }), live = createLive(put(false), { finer: 3 }), gone: Placed[] = [], ons: number[] = [];
+  const put = (down: boolean) => circuitOf({ ...now, placed: now.placed.map(p => (p.part.id === button ? { ...p, part: { ...p.part, down } as Part } : p)) }), live = createLive(put(false), { finer }), gone: Placed[] = [], ons: number[] = [];
   const seen = new Map(lights.map(p => [p.part.id, 0])), look = (h: number) => { for (const [id, was] of seen) seen.set(id, was + (Math.abs(live.now.amps(id)) - was) * -Math.expm1(-h / 0.02)); }, on = (p: Placed) => seen.get(p.part.id)! > (p.part.kind === 'led' ? 0.005 : 0.05);
   const go = (t: number, each: (h: number) => void) => {
     for (const h of live.go(t, each)) {

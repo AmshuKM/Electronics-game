@@ -116,6 +116,9 @@ describe('a mended thing that is changed', () => {
 });
 
 describe('getting a mat back', () => {
+  test('a mat wiped with a finger on its button comes back with nobody pressing it, and nothing set off', () => {
+    const b = open(stairLight); run(b, 0.1); b.send({ type: 'hold', id: 'button', down: true }); b.send({ type: 'choose', index: 2 }); b.paused = true; b.send({ type: 'undo' }); expect(b.game.board.placed.find(p => p.part.id === 'button')!.part).toMatchObject({ down: false }); expect(b.now!.amps('bulb')).toBeLessThan(0.001); b.paused = false; run(b, 0.2); expect(b.now!.amps('bulb')).toBeLessThan(0.001);
+  });
   test('whatever wipes a mat can be undone, until something else is changed', () => {
     for (const how of [{ type: 'again' }, { type: 'choose', index: 2 }] as Action[]) {
       const b = open(stairLight), before = b.send({ type: 'lift', id: 'bulb' }).board; expect(b.game.wiped).toBeFalsy(); b.send(how); expect(b.game.wiped).toBe(true); b.send(measure('+')); run(b, 0.1); expect(b.game.wiped).toBe(true);

@@ -43,8 +43,8 @@ const MOST_TRIALS = 8, SHARE = 0.6; // and how much of the time the mat may have
 const SLEPT = 1; // seconds on the wall. Any more, and nobody was watching
 const TOGETHER = 2; // seconds on the wall. When one thing breaks this soon after another, both are explained
 
-/** The mat with nobody's finger on anything. */
-const atRest = (board: Board): Board => board.placed.reduce((b, { part }) => (part.kind === 'button' && part.down ? hold(b, part.id, false) : b), board);
+/** The mat with only these buttons held down, and nobody's finger on any other. */
+const atRest = (board: Board, held?: ReadonlyMap<string, unknown>): Board => board.placed.reduce((b, { part }) => (part.kind === 'button' && part.down && !held?.has(part.id) ? hold(b, part.id, false) : b), board);
 
 /** Several moments as one. A current is how much flowed, whichever way it mostly went. */
 const together = (shots: readonly Reading[]): Reading => {
@@ -61,7 +61,8 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
   let pressed = new Map<string, { until: number; up: boolean }>();
 
   /** Puts a board to the simulator. Switching the battery box off or on empties everything, so that starts a new one. */
-  const settle: Settle = board => {
+  const settle: Settle = given => {
+    const board = atRest(given, pressed); // after an undo a button can say it's down with nobody holding it. A chip would notice even for an instant
     const isOff = board.placed.some(p => p.part.kind === 'pack' && !!p.part.off);
     if (fresh || isOff !== off) { before += live.seconds; live = createLive(circuitOf(board)); fresh = false; off = isOff; }
     else live.change(circuitOf(board));
@@ -83,12 +84,6 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     return game;
   }
   function newLine() { paper.clear(); shifts = []; heading = 0; }
-  /** Buttons that say they're down with nobody holding them, as after an undo. */
-  function tidy(): Game {
-    for (const { part } of game.board.placed) if (part.kind === 'button' && part.down && !pressed.has(part.id)) { const { say, event } = game; game = { ...tell({ type: 'hold', id: part.id, down: false }), say, event }; }
-    for (const id of pressed.keys()) if (!game.board.placed.some(p => p.part.id === id)) pressed.delete(id);
-    return game;
-  }
 
   function send(action: Action): Game {
     const choice = action.type === 'choose' ? stepOf(game).choices?.[action.index] : undefined;
@@ -104,7 +99,8 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     const lifting = action.type === 'lift' ? game.board.placed.find(p => p.part.id === action.id) : undefined, full = lifting?.part.kind === 'capacitor' && !lifting.part.fault && Math.abs(now()?.volts(lifting.a, lifting.b) ?? 0) > 0.5;
     tell(action);
     if (full && !game.did.has('emptied')) game = { ...game, did: new Set(game.did).add('emptied'), say: [EMPTIED, game.say].filter(Boolean).join(' ') };
-    return tidy();
+    for (const id of pressed.keys()) if (!game.board.placed.some(p => p.part.id === id)) pressed.delete(id);
+    return game;
   }
 
   /** Lets the mat run on. It gets as far as it can before enough says to stop. */
