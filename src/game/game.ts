@@ -1,6 +1,6 @@
 // One game state and one function that changes it. No drawing, and nothing about any particular gadget.
 import type { Trial } from '../bench/trial';
-import { between, canPlace, hold, isRail, isShorted, lift, place, press, resetFuse, sense, set, settle, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
+import { between, canPlace, hold, isRail, isShorted, lift, needsBench, place, press, resetFuse, sense, set, settle, swap, turn, type Board, type Part, type Placed, type PostId, type Reading } from '../mat/board';
 import type { SavedGadget } from '../save/record';
 import type { Happening, Line } from '../sim/live';
 
@@ -95,7 +95,11 @@ export interface Game {
   event: GameEvent | null;
   happened: readonly Happening[]; // what has just happened by itself
   found: Found;
+  worked?: boolean; // what a trial last said, on a mat with rails. Its answers go with each change, and this stays
+  wiped?: boolean; // everything was just cleared away, so offer it back
 }
+/** What a trial has found when a chip flips so fast that it can't be doing anything useful. */
+export const FLAPS = 'flaps';
 
 const FUSE_POPPED = "The fuse popped. Something let the battery's push straight round with nothing to slow it down. Take that away, then press the fuse.";
 const FUSE_AGAIN = "It popped again. Whatever lets the push straight round is still on the mat. Take that away first.";
@@ -123,10 +127,10 @@ export function start(gadget: Gadget, how: Settle = settle): Game {
 
 /** Picks up a saved game where it was left. A story that has changed since then starts from the beginning. */
 export function resume(gadget: Gadget, saved: SavedGadget, how: Settle = settle): Game {
-  const fits = gadget.rails ? saved.placed.some(p => p.part.kind === 'pack' && isRail(p.a)) : !saved.placed.some(p => isRail(p.a) || isRail(p.b)); // on its own kind of mat
+  const fits = gadget.rails ? saved.placed.some(p => p.part.kind === 'pack' && isRail(p.a)) : !saved.placed.some(p => isRail(p.a) || isRail(p.b) || needsBench(p.part)); // on its own kind of mat, with parts that go there
   if (!fits || ![...gadget.steps, gadget.early].some(s => s?.id === saved.step)) return start(gadget, how);
   const fresh = start(gadget, how), { board, reading } = how({ placed: saved.placed, fuse: saved.fuse });
-  return { ...fresh, board, reading, aside: saved.aside, did: new Set(saved.did), stepId: saved.step };
+  return { ...fresh, board, reading, worked: saved.fixed, aside: gadget.rails ? saved.aside : saved.aside.filter(p => !needsBench(p)), did: new Set(saved.did), stepId: saved.step };
 }
 
 /** Mended things can still be taken apart, and then a card saying they work would be untrue. */
@@ -138,13 +142,22 @@ const CHANGED: Step = {
   choices: [{ label: 'Back to the room', leave: true }],
   done: () => false,
 };
+/** On a mat with rails, until the trial has answered. */
+const TRYING: Step = {
+  id: 'trying',
+  title: 'Does it do its job like this?',
+  body: "It's being tried out on an imagined copy of the mat, to find out.",
+  hints: ['', ''],
+  choices: [{ label: 'Back to the room', leave: true }],
+  done: () => false,
+};
 /** Whether it's mended as it is now. On a mat with rails only a trial can say, so it isn't until the answer is in. */
 export const isFixed = (g: Game): boolean => (g.gadget.rails ? g.found.mended === true : g.gadget.fixed(g.board));
 export const isLit = (g: Game): boolean => (g.gadget.rails ? g.found.mended === true : g.gadget.lit(g.board));
 /** Whether a trial has said that it isn't mended. While nobody knows, a card mustn't say either. */
-const isBroken = (g: Game): boolean => (g.gadget.rails ? g.found.mended === false : !g.gadget.fixed(g.board));
+const isBroken = (g: Game): boolean => (g.gadget.rails ? g.found.mended === false || g.found.mended === FLAPS : !g.gadget.fixed(g.board));
 export const stepOf = (g: Game): Step =>
-  (g.stepId === 'works' || g.stepId === 'end') && isBroken(g) ? CHANGED : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early ?? g.gadget.steps[0]!;
+  (g.stepId === 'works' || g.stepId === 'end') && isBroken(g) ? CHANGED : (g.stepId === 'works' || g.stepId === 'end') && g.gadget.rails && !isFixed(g) ? TRYING : g.gadget.steps.find(s => s.id === g.stepId) ?? g.gadget.early ?? g.gadget.steps[0]!;
 
 export function play(game: Game, action: Action): Game {
   const next = act(game, action);
@@ -189,12 +202,12 @@ function act(game: Game, action: Action): Game {
     }
     case 'happened': return finish({ ...g, board: action.board, reading: action.reading, happened: action.what, say: action.say || game.say, event: action.event, ...(action.board !== game.board && { found: NOTHING }) }, action);
     case 'found': {
-      const next: Game = { ...g, found: action.found, say: game.say };
-      return finish(isFixed(next) && !isFixed(game) ? { ...next, event: 'lit' } : next, action);
+      const next: Game = { ...g, found: action.found, say: game.say }, known = 'mended' in action.found;
+      return finish({ ...next, ...(known && { worked: isFixed(next) }), event: known && isFixed(next) && !game.worked ? 'lit' : null }, action);
     }
     case 'set': {
       const { board } = g.settle(set(g.board, action.id, action.ohms)), before = { board: g.board, aside: g.aside };
-      const next = connect({ ...g, board, before, found: NOTHING, across: {}, through: g.through && { ...g.through, amps: currentIn({ ...g, board }, g.through.id) } }, g.leads);
+      const next = connect({ ...g, board, before, wiped: false, found: NOTHING, across: {}, through: g.through && { ...g.through, amps: currentIn({ ...g, board }, g.through.id) } }, g.leads);
       if (action.held) return { ...next, say: game.say };
       const done = finish(next, action);
       return done.stepId !== g.stepId && isLit(done) ? { ...done, event: 'lit' } : done;
@@ -204,7 +217,7 @@ function act(game: Game, action: Action): Game {
     case 'choose':
       if (!choice) return game;
       if (choice.adds) return finish(addAll(g, choice.adds), action);
-      if (choice.lays) return finish(change(g, { placed: choice.lays, fuse: 'ok' }, 'place', []), action);
+      if (choice.lays) return finish({ ...change(g, { placed: choice.lays, fuse: 'ok' }, 'place', []), wiped: true }, action);
       return finish(choice.did ? did(g, choice.did) : { ...g, say: choice.reply ?? '', event: 'wrong' }, action);
     case 'stuck': {
       const hint = g.hint === 0 ? 1 : 2;
@@ -227,7 +240,7 @@ function numbered(g: Game, part: Part, swappedFor?: string): Part {
 }
 /** Empties a design brief's mat. What was on it can still be brought back, and what has been done isn't forgotten. */
 function cleared(g: Game): Game {
-  return { ...start(g.gadget, g.settle), did: g.did, before: g.board.placed.length ? { board: g.board, aside: g.aside } : g.before };
+  return { ...start(g.gadget, g.settle), did: g.did, before: g.board.placed.length ? { board: g.board, aside: g.aside } : g.before, wiped: !!g.gadget.rails };
 }
 
 /** Original parts are kept to one side when they come off. Spares just go back to the tray. */
@@ -243,7 +256,7 @@ function change(g: Game, board: Board, event: GameEvent, aside = g.aside): Game 
   const lights = !rails && !g.gadget.lit(g.board) && g.gadget.lit(settled.board), still = rails && settled.board.placed.some(p => p.part.id === g.through?.id);
   return {
     ...g, aside, board: settled.board, reading: settled.reading, shown: {}, probe: null, leads: rails ? g.leads : OFF, across: {}, tested: null, through: still ? g.through : null, found: NOTHING, // on a mat with rails the meter goes on reading, so its leads stay where they are
-    before: { board: g.board, aside: g.aside },
+    before: { board: g.board, aside: g.aside }, wiped: false,
     event: settled.popped ? 'fuse' : settled.blown.length ? 'blown' : lights ? 'lit' : event,
     say: [died.length > leds ? BLEW : '', leds ? DIED(leds) : '', settled.popped ? fusePopped(settled.board) : ''].filter(Boolean).join(' '),
   };
@@ -304,7 +317,7 @@ function addAll(g: Game, parts: Placed[]): Game {
 export function meterShows(g: Game): { text: string; unit: 'V' | 'mA' | 'ohm' | '' } {
   if (g.tested && g.gadget.rails && !/^[\d,.]+ ohms$/.test(g.tested.text)) return { text: g.tested.text, unit: '' };
   if (g.tested) {
-    const ohms = parseFloat(g.tested.text.replace(',', ''));
+    const ohms = parseFloat(g.tested.text.replaceAll(',', ''));
     if (g.tested.text.includes('million')) return { text: g.tested.text.replace(' ohms', ''), unit: 'ohm' };
     return Number.isNaN(ohms) ? { text: g.tested.text, unit: '' } : { text: ohms.toFixed(ohms < 1000 ? 1 : 0), unit: 'ohm' };
   }

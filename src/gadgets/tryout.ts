@@ -1,6 +1,6 @@
 // A mat for trying things out: every new part, and the stair light laid out on it. It isn't part of the game, and nothing in the game leads to it.
-import type { Trial } from '../bench/trial';
-import { bulbWatts, type Action, type Gadget, type Game } from '../game/game';
+import { broke, type Trial } from '../bench/trial';
+import { bulbWatts, FLAPS, type Action, type Gadget, type Game } from '../game/game';
 import type { Board, Placed } from '../mat/board';
 import { handMixer, stairLight } from '../mat/circuits';
 import { aboutLeg, liftedSays, liftedText, showFarads, waitingFor } from './parts';
@@ -8,23 +8,24 @@ import { deadMat, lower, spare } from './shared';
 
 const WATCHED = 60; // seconds after the press
 interface Pressed { what: string; lasts: number | null } // null: still on at the end
-const FLAPS = 'flaps', TOO_MANY = 100; // a chip that flips this often in a fiftieth of a second isn't doing anything useful
+interface Ends { ends: string } // something gave out
+const the = (name: string) => (/^LED/.test(name) ? name : `the ${lower(name)}`);
 /** Presses the one button on a mat that has just been switched on, and sees which light comes on, and for how long. A light counts as on by how bright it looks over a moment, or a flickering one would depend on the instant. */
 const press: Trial = function* (mat) {
   const button = mat.board.placed.find(p => p.part.kind === 'button')!.part.id, lights = mat.board.placed.filter(p => p.part.kind === 'bulb' || p.part.kind === 'led');
   const bright = new Map(lights.map(p => [p.part.id, 0])), watch = (passed: number) => { for (const [id, was] of bright) bright.set(id, was + (Math.abs(mat.amps(id)) - was) * (1 - Math.exp(-passed / 0.02))); };
-  const shines = ({ part }: Placed) => bright.get(part.id)! > (part.kind === 'led' ? 0.005 : 0.05), flaps = (all: { what: string }[]) => all.filter(h => h.what === 'high').length > TOO_MANY;
-  if (flaps(yield* mat.wait(0.02))) return FLAPS;
-  yield* mat.wait(0.48, watch);
+  const shines = ({ part }: Placed) => bright.get(part.id)! > (part.kind === 'led' ? 0.005 : 0.05);
+  const whole = mat.board.placed;
+  if ([...(yield* mat.wait(0.02)), ...(yield* mat.wait(0.48, watch))].some(broke)) return undefined; // that isn't the press's doing
   const dark = lights.filter(p => !shines(p));
   mat.hold(button, true);
-  if (flaps(yield* mat.wait(0.02, watch))) return FLAPS;
-  yield* mat.wait(0.08, watch);
+  const news = yield* mat.wait(0.1, watch);
   const lit = dark.find(shines);
   mat.hold(button, false);
+  const after = yield* mat.wait(0.02, watch), gone = whole.filter(p => [...news, ...after].some(h => broke(h) && h.id === p.part.id)).map(p => p.part);
+  if (gone.length) return { ends: gone.some(p => p.kind === 'pack') ? 'the fuse has popped' : gone.length > 1 ? `${gone.length} parts have broken` : `${the(gone[0]!.name)} has broken` } satisfies Ends;
   if (!lit) return null;
   let last = 0.1, out = false;
-  if (flaps(yield* mat.wait(0.02, watch))) return FLAPS;
   last += 0.02;
   for (let gone = 0; gone < WATCHED && !out; gone += 1) yield* mat.wait(1, passed => { if (out) return; watch(passed); if (shines(lit)) last += passed; else out = true; });
   return { what: lit.part.name, lasts: out ? last : null } satisfies Pressed;
@@ -36,7 +37,9 @@ const INTRO = "It isn't part of the game yet.";
 function body(g: Game): string {
   const laid = same(g.board, stairLight) ? " It's laid out as the stair light." : same(g.board, handMixer) ? " It's laid out as the hand mixer. Tap its dial, and measure leg 3." : ' Build what you like.';
   if (g.found.press === FLAPS) return `${INTRO}${laid} **On an imagined copy,** the chip flips on and off thousands of times a second.`;
-  const tried = g.found.press as Pressed | null | undefined, it = tried ? (/^LED/.test(tried.what) ? tried.what : `the ${lower(tried.what)}`) : '';
+  const ends = (g.found.press as Ends | null | undefined)?.ends;
+  if (ends) return `${INTRO}${laid} **On an imagined copy,** by the end of one press, ${ends}.`;
+  const tried = g.found.press as Pressed | null | undefined, it = tried ? the(tried.what) : '';
   const would = tried === undefined ? '' : ` **On an imagined copy,** one press ${!tried ? "doesn't light anything." : tried.lasts === null ? `lights ${it}, and a minute later it's still on.` : `lights ${it} for ${tried.lasts < 1 ? 'less than a second' : `about ${tried.lasts < 9.95 ? tried.lasts.toFixed(1) : Math.round(tried.lasts)} seconds`}.`}`;
   return `${INTRO}${laid}${would}`;
 }

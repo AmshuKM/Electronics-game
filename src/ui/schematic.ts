@@ -22,18 +22,19 @@ export interface Pen { at(p: PostId, other?: PostId): Point; to(along: number, o
 
 /** Built only from numbers, fixed words and part ids, which the saved record checks. id keeps two drawings on one page apart. */
 export function schematic(board: Board, reading: Reading | null, id = 'schematic', more?: Symbols): string {
-  const amps = (p: Placed) => Math.abs(reading?.amps(p.part.id) ?? 0), live = (p: Placed) => amps(p) >= TRICKLE;
+  const amps = (p: Placed) => Math.max(...legsOf(p).map((_, leg) => Math.abs(reading?.amps(p.part.id, leg) ?? 0))), live = (p: Placed) => amps(p) >= TRICKLE;
   const parts = board.placed.map(p => `<g data-id="${p.part.id}" class="${[live(p) && 'live', isBlown(p.part) && 'blown'].filter(Boolean).join(' ')}">${symbol(p, board, more)}</g>`);
   const dots = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS))
     .filter(p => board.placed.filter(q => legsOf(q).includes(p)).length >= 3).map(p => { const [x, y] = at(p); return `<circle class="dot" cx="${x}" cy="${y}" r="6"/>`; });
   const railed = board.placed.some(p => isRail(p.a) || isRail(p.b)), ends = railed ? board.placed.flatMap(q => { const legs = legsOf(q); return legs.filter(isRail).map(l => at(l, legs.find(o => !isRail(o)))); }).map(([x, y]) => `<circle class="dot" cx="${x}" cy="${y}" r="6"/>`).join('') : '';
   const bars = railed ? path('M-12 -30H500', 'rail') + path('M-12 420H500', 'rail') + '<text x="520" y="-22">+</text><text x="520" y="428">\u2212</text>' : '';
-  const words = board.placed.map(p => `${called(p, more)}, from ${place(p.a)} to ${place(p.b)}, ${!live(p) ? 'no current' : amps(p) < FLOWING ? 'a trickle of current' : 'current flowing'}.`);
+  const words = board.placed.map(p => `${called(p, more)}, ${where(p)}, ${!live(p) ? 'no current' : amps(p) < FLOWING ? 'a trickle of current' : 'current flowing'}.`);
   const edge = board.placed.some(p => ['resistor', 'pack', 'trimmer'].includes(p.part.kind) && [p.a, p.b].every(at => rowCol(at)[1] === COLS - 1)); // what's written beside one of these would run off
   return `<svg viewBox="${railed ? '-95 -62 690 520' : edge ? '0 -22 580 435' : '0 0 520 390'}" role="img" aria-labelledby="${id}-title ${id}-words"><title id="${id}-title">The same circuit in symbols</title><desc id="${id}-words">${words.join(' ')}</desc>${bars}${parts.join('')}${dots.join('')}${ends}</svg>`;
 }
 
 const place = (p: PostId) => { const [r, c] = rowCol(p); return isRail(p) ? `the ${p === PLUS ? 'plus' : 'minus'} rail` : `row ${r + 1}, column ${c + 1}`; };
+const where = (p: Placed) => (p.part.kind === 'chip' ? `leg 1 at ${place(p.a)}` : p.part.kind === 'transistor' ? `middle leg at ${place(p.a)}, load side at ${place(p.b)}, third leg at ${place(legsOf(p)[2]!)}` : `from ${place(p.a)} to ${place(p.b)}`);
 const numberOf = ({ part }: Placed) => /\d+$/.exec(part.name)?.[0] ?? '';
 function called(p: Placed, more?: Symbols): string {
   switch (p.part.kind) {

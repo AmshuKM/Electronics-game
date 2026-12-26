@@ -8,15 +8,18 @@ export type Imagined = ReturnType<typeof imagine>;
 export type Trial = (mat: Imagined) => Generator<void, unknown>;
 
 const SLICE = 40; // steps between chances to stop
+const TOO_MANY = 100, TOO_SOON = 0.02; // a chip that flips on this often, in this many seconds, isn't doing anything useful
 /** A happening that leaves something broken. */
 export const broke = (h: Happening): h is Happening & { what: 'blew' | 'burst' | 'overvolts' | 'overheated' } => ['blew', 'burst', 'overvolts', 'overheated'].includes(h.what);
 
 /** The copy starts as if its battery had just been switched on, with everything empty. */
 export function imagine(from: Board, options?: { finer?: number; reuse?: boolean }) {
-  let board = from, live = createLive(circuitOf(board), options), lines: Line[] = [];
+  let board = from, live = createLive(circuitOf(board), options), lines: Line[] = [], ons: number[] = [], flapping = false;
   const change = (to: Board) => { board = to; live.change(circuitOf(board)); };
   const mat = {
     get board() { return board; }, get seconds() { return live.seconds; }, get steps() { return live.steps; }, get failed() { return live.failed; },
+    /** Whether a chip has flapped at any time so far. */
+    get flapping() { return flapping; },
     press(id: string) { change(press(board, id)); },
     hold(id: string, down: boolean) { change(hold(board, id, down)); },
     set(id: string, ohms: number) { change(set(board, id, ohms)); },
@@ -26,6 +29,7 @@ export function imagine(from: Board, options?: { finer?: number; reuse?: boolean
     battery(on: boolean) {
       board = { ...board, placed: board.placed.map(p => { if (p.part.kind !== 'pack') return p; const { off: _, ...part } = p.part; return { ...p, part: on ? part : { ...part, off: true as const } }; }) };
       live = createLive(circuitOf(board), options);
+      ons = []; // its clock starts again
       live.watch(lines);
     },
     /** Lines to say when they're crossed, to the moment. */
@@ -39,7 +43,9 @@ export function imagine(from: Board, options?: { finer?: number; reuse?: boolean
       for (let left = seconds; left > 0 && !live.failed;) {
         const from = live.seconds;
         let steps = 0;
-        all.push(...live.go(left, each, () => (steps += 4) >= SLICE));
+        const news = live.go(left, each, () => (steps += 4) >= SLICE);
+        for (const h of news) if (h.what === 'high') { ons.push(h.at); if (ons.length > TOO_MANY) flapping ||= h.at - ons.shift()! < TOO_SOON; }
+        all.push(...news);
         left = left - (live.seconds - from) > 1e-12 * Math.max(1, live.seconds) ? left - (live.seconds - from) : 0;
         if (left) yield;
       }

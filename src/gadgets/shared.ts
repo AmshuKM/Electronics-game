@@ -158,7 +158,7 @@ export const called = (part: Part): string => (/\d$/.test(part.name) ? lower(par
 
 /** Why the meter reads nothing anywhere, if that's how it is. */
 export const deadMat = (g: Game): string | null =>
-  g.board.fuse === 'popped' ? 'Nothing anywhere: the fuse has popped.'
+  g.board.fuse === 'popped' ? (g.gadget.rails ? "The fuse has popped, so the battery isn't pushing." : 'Nothing anywhere: the fuse has popped.') // on a mat with rails a capacitor can still be holding a charge
     : g.board.placed.some(p => p.part.kind === 'pack') ? null : "Nothing anywhere: there's no battery.";
 
 /** Remarks about light that the switch doesn't control, and about working on something while it's lit. */

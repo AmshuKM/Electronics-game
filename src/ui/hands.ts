@@ -28,6 +28,7 @@ export function tapPost(game: Game, hands: Hands, at: PostId): Tap {
     case 'no-room': return only({ ...hands, first: null }, "There's no room for all its legs that way. They go in a straight line, and the middle one can't sit on a rail or at the end of a row.");
     case 'taken': {
       const same = game.board.placed.some(p => p.part.kind === holding.kind && [p.a, p.b].includes(first) && [p.a, p.b].includes(at));
+      if (holding.kind === 'transistor' && !same) return only({ ...hands, first: null }, 'One of its legs would land where another part is. Lift that off first, or put it somewhere else.');
       return only({ ...hands, first: null }, same ? "There's already one between those posts. Tap it to swap them." : "There's already a part between those posts. Lift it off first.");
     }
   }

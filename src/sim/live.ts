@@ -39,6 +39,8 @@ export interface Live {
   watch(lines: Line[]): void;
   /** A quick way to read one pair of posts at every step. It doesn't check that there's a path between them. */
   probe(post: PostId, from: PostId): () => number;
+  /** The same for the current through one part, its way in at the first leg. It has to be asked for again after a change. */
+  through(id: string): () => number;
 }
 
 const LEAK = 1e-12; // a trickle from every join to ground, a thousand times smaller than room 1's, or it would show on the scale
@@ -520,6 +522,10 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
       return news;
     },
     change, watch,
+    through(id) {
+      const share = sharesOf(made, id), look = () => snapshot(made, x, y, flow, memory, within); // not a copy, so it's quick, and only good for this moment
+      return () => { const r = look(); return share ? share.reduce((sum, [part, leg, of]) => sum + of * r.amps(part, leg), 0) : r.amps(id); };
+    },
     probe(post, from) { const a = made.at(post), b = made.at(from); return () => (a < 0 || b < 0 ? 0 : x[a]! - x[b]!); },
   };
 }
@@ -551,6 +557,25 @@ function eliminate(m: Float64Array, n: number, w: number, to: Float64Array): boo
   }
   return true;
 }
+
+/** How much of what goes into each leg nearby comes through this plain wire. Null for anything else. It only depends on how things are joined. */
+function sharesOf(made: Made, id: string): [id: string, leg: number, share: number][] | null {
+  const wire = made.wires.find(w => w.id === id);
+  if (!wire) return null;
+  const { row, n, w, m } = joins(made), out = new Float64Array(n);
+  m[row.get(wire.a)! * w + n] = 1; m[row.get(wire.b)! * w + n] = -1;
+  if (wire.a === wire.b || !eliminate(m, n, w, out)) return [];
+  return made.parts.flatMap(p => intoWires(p).flatMap(([leg, as, way]) => { const i = row.get(p.legs[leg]!), share = i === undefined ? 0 : -way * out[i]!; return Math.abs(share) > 1e-7 ? [[p.id, as, share] as [string, number, number]] : []; }));
+}
+/** The plain wires' own sums, with nothing going in anywhere yet. */
+function joins(made: Made) {
+  const posts = [...new Set(made.wires.flatMap(w => [w.a, w.b]))], row = new Map(posts.map((p, i) => [p, i])), n = posts.length, w = n + 1, m = new Float64Array(n * w);
+  for (let i = 0; i < n; i++) m[i * w + i] = 1e-9;
+  for (const { a, b } of made.wires) { const i = row.get(a)!, j = row.get(b)!; m[i * w + i]!++; m[j * w + j]!++; m[i * w + j]!--; m[j * w + i]!--; }
+  return { row, n, w, m };
+}
+/** Which legs of a part take current from the wires on their posts: the leg, the leg to read it at, and which way. A plain wire is none of them, and of a transistor stuck on only its middle leg's is its own. */
+const intoWires = (p: LivePart): [leg: number, as: number, way: number][] => (p.kind === 'resistance' && p.ohms <= WIRE_OHMS ? [] : p.kind === 'transistor' && p.stuck ? [[1, 1, 1], [2, 1, -1]] : p.legs.map((_, leg) => [leg, leg, 1]));
 
 /** A moment, kept. Which posts are joined, and what each wire carries, are only worked out if someone asks. */
 function snapshot(made: Made, x: Float64Array, y: Float64Array, flow: Float64Array, memory: Map<string, Memory>, within: (l: number[], p: LivePart, m: Memory) => [number, number, number][]): Reading {
@@ -612,18 +637,8 @@ function snapshot(made: Made, x: Float64Array, y: Float64Array, flow: Float64Arr
   function wire(id: string): number {
     if (!carried) {
       carried = new Map();
-      const posts = [...new Set(made.wires.flatMap(w => [w.a, w.b]))], row = new Map(posts.map((p, i) => [p, i])), n = posts.length, w = n + 1, m = new Float64Array(n * w), out = new Float64Array(n);
-      for (let i = 0; i < n; i++) m[i * w + i] = 1e-9;
-      for (const { a, b } of made.wires) { const i = row.get(a)!, j = row.get(b)!; m[i * w + i]!++; m[j * w + j]!++; m[i * w + j]!--; m[j * w + i]!--; }
-      for (const p of made.parts) {
-        if (p.kind === 'resistance' && p.ohms <= WIRE_OHMS) continue;
-        p.legs.forEach((post, leg) => {
-          const i = row.get(post);
-          if (i === undefined) return;
-          const amps = p.kind === 'transistor' && p.stuck ? (leg ? (leg === 1 ? 1 : -1) * legAmps(p, 1) : 0) : legAmps(p, leg);
-          m[i * w + n]! -= amps;
-        });
-      }
+      const { row, n, w, m } = joins(made), out = new Float64Array(n);
+      for (const p of made.parts) for (const [leg, as, way] of intoWires(p)) { const i = row.get(p.legs[leg]!); if (i !== undefined) m[i * w + n]! -= way * legAmps(p, as); }
       if (n && eliminate(m, n, w, out)) for (const e of made.wires) carried.set(e.id, out[row.get(e.a)!]! - out[row.get(e.b)!]!);
     }
     return carried.get(id) ?? 0;

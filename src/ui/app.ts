@@ -213,8 +213,8 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     show(zoom) { stage.mat.zoom(zoom); panel.showZoom(zoom); },
   });
   const isOn = (id: string) => !!save.gadgets[id]?.on;
-  /** The game with what the mat reads this very moment, for anything that's drawn. */
-  const asItIs = (game: Game): Game => (open?.bench ? { ...game, reading: open.bench.now } : game);
+  /** The game with what the mat reads now, for anything that's written down. */
+  const asItIs = (game: Game): Game => (open?.bench ? { ...game, reading: open.bench.steady } : game);
   /** The mat, its labels, and the trimmer's slider if that's open. */
   function showCircuit(at: Game) {
     const game = asItIs(at);
@@ -251,7 +251,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
   }
   function tick(passed: number) {
     if (!open?.bench || stage.moving) return;
-    const { bench } = open, was = open.game, from = performance.now(), enough = () => performance.now() - from > BUDGET;
+    const { bench } = open, was = open.game, from = performance.now(), enough = (share = 1) => performance.now() - from > BUDGET * share;
     if (timing) { // the mat waits, so that the two don't get in each other's way
       let says: string | null = null;
       while (!says && !enough()) says = timing();
@@ -261,7 +261,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     const game = bench.tick(passed, enough);
     if (game !== was) {
       open = { ...open, game };
-      if (game.board !== was.board || game.stepId !== was.stepId || game.did.size !== was.did.size) keepGadget(open.id, game);
+      if (game.board !== was.board || game.stepId !== was.stepId || game.did.size !== was.did.size || game.found.mended !== was.found.mended) keepGadget(open.id, game);
       if (game.event && game.event !== was.event) sound.play(game.event);
       show();
     }
@@ -271,7 +271,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     warm(glow(bench.now ? game.gadget.warmth({ ...game, reading: bench.now }) : 0, passed));
     if ((since += passed) < 0.25) return;
     since = 0;
-    const reads = game.board.placed.flatMap(({ part, a, b }) => (part.kind === 'gauge' ? [gaugeSays(asOurs(bench.now?.volts(a, b) ?? 0, part.full))] : [])).join();
+    const reads = game.board.placed.flatMap(({ part, a, b }) => (part.kind === 'gauge' ? [gaugeSays(asOurs(bench.steady?.volts(a, b) ?? 0, part.full))] : [])).join();
     if (reads !== gauges || flipped) { gauges = reads; show(); } // a gauge's label says what it shows, and so does the back of the mat
   }
   if (first.only) enter(first.only.opens); else show();

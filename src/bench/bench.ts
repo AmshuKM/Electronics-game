@@ -1,12 +1,12 @@
 // The bench: runs a mat with rails, keeps its clock, holds the pen, and tells the game's story when something happens. No drawing, and nothing about any particular gadget.
 import { aboutFailure, EMPTIED } from '../gadgets/parts';
-import { meterShows, play, resume, showMilliamps, showVolts, start, stepOf, type Action, type Found, type Gadget, type Game, type Settle } from '../game/game';
+import { FLAPS, meterShows, play, resume, showMilliamps, showVolts, start, stepOf, type Action, type Found, type Gadget, type Game, type Settle } from '../game/game';
 import { fail, hold, type Board, type Reading } from '../mat/board';
 import { circuitOf } from '../mat/rails';
 import type { SavedGadget } from '../save/record';
 import { createLive, type Happening, type Live } from '../sim/live';
 import { createPaper, type Paper } from './paper';
-import { broke, imagine, type Trial } from './trial';
+import { broke, imagine, type Imagined, type Trial } from './trial';
 
 export interface Bench {
   readonly game: Game;
@@ -16,6 +16,8 @@ export interface Bench {
   readonly paper: Paper;
   /** A few moments from the last tick, for drawing. */
   readonly flow: readonly Reading[];
+  /** What to write down about it: averages over the last moments, or a pulsing part would seem on at one look and off at the next. */
+  readonly steady: Reading | null;
   paused: boolean;
   speed: number;
   /** How much of the time asked for it's managing, from 0 to 1. */
@@ -25,8 +27,8 @@ export interface Bench {
   tap(id: string): Game;
   /** Lets go of every button, whoever was holding it. */
   letGo(): Game;
-  /** Moves on by this many seconds on the wall. enough stops it early, and whatever is left of the time goes on trials. */
-  tick(passed: number, enough?: () => boolean): Game;
+  /** Moves on by this many seconds on the wall. enough stops it early, and whatever is left of the time goes on trials. It's asked about a share of the time, since some is kept for them. */
+  tick(passed: number, enough?: (share?: number) => boolean): Game;
   /** What the meter says now. average: it's pulsing too fast to follow. */
   meter(): { text: string; unit: 'V' | 'mA' | 'ohm' | ''; average: boolean };
 }
@@ -36,17 +38,26 @@ const LONGEST = 0.1; // seconds on the wall. Any more, and the page was hidden o
 const SHOTS = 4; // moments kept from each tick
 const WIDE = 16; // seconds the paper shows in real time
 const GRAINS = 400; // marks across it
-const RECENT = 0.4, TURNS = 6, SWING = 0.1; // seconds on the wall, how often a voltage goes up and down in them, and by how much, before it's too fast to follow
-const MOST_TRIALS = 8;
+const RECENT = 0.4, TURNS = 6, SWING = 0.1, SWING_AMPS = 5e-4; // seconds on the wall, how often a voltage goes up and down in them, and by how much, before it's too fast to follow
+const MOST_TRIALS = 8, SHARE = 0.6; // and how much of the time the mat may have while one is waiting for its answer
+const SLEPT = 1; // seconds on the wall. Any more, and nobody was watching
+const TOGETHER = 2; // seconds on the wall. When one thing breaks this soon after another, both are explained
 
 /** The mat with nobody's finger on anything. */
 const atRest = (board: Board): Board => board.placed.reduce((b, { part }) => (part.kind === 'button' && part.down ? hold(b, part.id, false) : b), board);
+
+/** Several moments as one. A current is how much flowed, whichever way it mostly went. */
+const together = (shots: readonly Reading[]): Reading => {
+  const mean = (of: (r: Reading) => number) => shots.reduce((sum, r) => sum + of(r), 0) / shots.length;
+  return { volts: (a, b) => mean(r => r.volts(a, b)), amps: (id, leg) => mean(r => Math.abs(r.amps(id, leg))) * (mean(r => r.amps(id, leg)) < 0 ? -1 : 1), speed: id => shots.at(-1)!.speed?.(id) ?? 0 };
+};
 
 export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
   let live: Live = createLive([]), before = 0, off: boolean | null = null, fresh = true; // before: what the clock said when this one was switched on
   const paper = createPaper();
   let paused = false, speed = 1, pace = 1, flow: Reading[] = [];
-  let shifts: { passed: number; time: number; sum: number; turns: number }[] = [], heading = 0, peak = 0; // the voltage on the meter over the last few ticks, and which way it's going
+  let shifts: { passed: number; time: number; sum: number; turns: number }[] = [], heading = 0, peak = 0; // the voltage or the current on the meter over the last few ticks, and which way it's going
+  let recent: { passed: number; shots: Reading[] }[] = [], lived = 0, told = { at: -TOGETHER, words: '' }; // told: why something last broke, and when on the wall
   let pressed = new Map<string, { until: number; up: boolean }>();
 
   /** Puts a board to the simulator. Switching the battery box off or on empties everything, so that starts a new one. */
@@ -66,7 +77,8 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     const was = game;
     game = play({ ...game, reading: now() }, action); // the story sees things as they are at this moment
     if (game.leads.red !== was.leads.red || game.leads.black !== was.leads.black) newLine();
-    else if (game.board !== was.board) { shifts = []; heading = 0; } // an average of how it was before says nothing about how it is
+    else if (game.board !== was.board || game.through?.id !== was.through?.id) { shifts = []; heading = 0; } // an average of how it was before says nothing about how it is
+    if (game.board !== was.board) recent = [];
     live.watch(gadget.watch?.(game) ?? []);
     return game;
   }
@@ -89,7 +101,7 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
       return tell(action);
     }
     if (action.type === 'again' || choice?.again || choice?.lays) { fresh = true; pressed = new Map(); newLine(); }
-    const lifting = action.type === 'lift' ? game.board.placed.find(p => p.part.id === action.id) : undefined, full = lifting?.part.kind === 'capacitor' && Math.abs(now()?.volts(lifting.a, lifting.b) ?? 0) > 0.5;
+    const lifting = action.type === 'lift' ? game.board.placed.find(p => p.part.id === action.id) : undefined, full = lifting?.part.kind === 'capacitor' && !lifting.part.fault && Math.abs(now()?.volts(lifting.a, lifting.b) ?? 0) > 0.5;
     tell(action);
     if (full && !game.did.has('emptied')) game = { ...game, did: new Set(game.did).add('emptied'), say: [EMPTIED, game.say].filter(Boolean).join(' ') };
     return tidy();
@@ -97,16 +109,16 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
 
   /** Lets the mat run on. It gets as far as it can before enough says to stop. */
   function run(seconds: number, enough?: () => boolean): { done: number; news: Happening[] } {
-    const { red, black } = game.leads, from = clock();
-    const read = red && black ? live.probe(red, black) : null, joined = !!read && (live.now.volts(red!, black!) !== 0 || Math.abs(read()) < 1e-6); // a meter reads nothing across a gap
+    const { red, black } = game.leads, from = clock(), wire = game.through && live.through(game.through.id), swing = wire ? SWING_AMPS : SWING;
+    const read = wire ?? (red && black ? live.probe(red, black) : null), joined = !!read && (!!wire || live.now.volts(red!, black!) !== 0 || Math.abs(read()) < 1e-6); // a meter reads nothing across a gap
     const shift = { passed: 0, time: 0, sum: 0, turns: 0 };
     const news = live.go(seconds, passed => {
       if (!read) return;
       const volts = joined ? read() : 0;
-      paper.add(passed, volts);
+      if (!wire) paper.add(passed, volts);
       shift.time += passed; shift.sum += volts * passed;
       if (heading > 0 ? volts > peak : volts < peak) peak = volts;
-      else if (Math.abs(volts - peak) > SWING) { heading = heading > 0 ? -1 : 1; peak = volts; shift.turns++; }
+      else if (Math.abs(volts - peak) > swing) { heading = heading > 0 ? -1 : 1; peak = volts; shift.turns++; }
     }, enough);
     if (read) shifts.push(shift);
     return { done: clock() - from, news };
@@ -120,12 +132,15 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     for (const h of broken) board = fail(board, h.id, h.what);
     if (broken.length) live.change(circuitOf(board));
     const fuse = board.fuse !== game.board.fuse;
-    tell({ type: 'happened', what, board, reading: now(), say: broken.length ? aboutFailure(broken, board) : '', event: fuse ? 'fuse' : broken.length ? 'blown' : null });
+    let say = broken.length ? aboutFailure(broken, board) : '';
+    if (say && lived - told.at < TOGETHER && game.say.includes(told.words)) say = told.words.includes(say) ? told.words : `${told.words} ${say}`;
+    if (say) told = { at: lived, words: say };
+    tell({ type: 'happened', what, board, reading: now(), say, event: fuse ? 'fuse' : broken.length ? 'blown' : null });
   }
 
   // ---- trials, a slice at a time
   const known = new Map<string, Record<string, unknown>>(); // by how the mat is wired
-  let trying: { key: string; name: string; slices: Generator<void, unknown> } | null = null;
+  let trying: { key: string; name: string; mat: Imagined; slices: Generator<void, unknown> } | null = null;
   let restFor: Board | null = null, restKey = '';
   function think(enough?: () => boolean) {
     if (!gadget.trials) return;
@@ -136,10 +151,10 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     if (trying && (trying.key !== key || !wanted.some(([name]) => name === trying!.name))) trying = null; // the mat has moved on
     for (const [name, trial] of wanted) {
       if (name in answers) continue;
-      if (trying?.name !== name) trying = { key, name, slices: trial(imagine(atRest(game.board))) };
+      if (trying?.name !== name) { const mat = imagine(atRest(game.board)); trying = { key, name, mat, slices: trial(mat) }; }
       for (;;) {
         const { done, value } = trying.slices.next();
-        if (done) { answers[name] = value; trying = null; break; }
+        if (done || trying.mat.flapping) { answers[name] = trying.mat.flapping ? FLAPS : value; trying = null; break; } // working out every flip could take minutes, and the answer would be no
         if (enough?.()) break;
       }
       if (trying || enough?.()) break;
@@ -149,7 +164,7 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
   }
 
   return {
-    get game() { return game; }, get seconds() { return clock(); }, get now() { return now(); }, get flow() { return flow; }, get pace() { return pace; }, paper,
+    get game() { return game; }, get seconds() { return clock(); }, get now() { return now(); }, get flow() { return flow; }, get steady() { return live.failed ? null : recent.length ? together(recent.flatMap(r => r.shots)) : live.now; }, get pace() { return pace; }, paper,
     get paused() { return paused; }, set paused(is) { paused = is; },
     get speed() { return speed; }, set speed(to) { speed = to; paper.grain = (WIDE * to) / GRAINS; shifts = []; heading = 0; },
     send,
@@ -160,22 +175,25 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     },
     letGo() { for (const id of [...pressed.keys()]) send({ type: 'hold', id, down: false }); return game; },
     tick(passed, enough) {
-      const wall = Math.min(passed, LONGEST), asked = paused ? 0 : wall * speed;
+      const wall = Math.min(passed, LONGEST), asked = paused ? 0 : wall * speed, due = passed > SLEPT ? asked : (asked * passed) / (wall || 1), waiting = !!gadget.trials && Object.keys(gadget.trials(game)).slice(0, MOST_TRIALS).some(name => !(name in game.found)), full = enough && (() => enough(waiting ? SHARE : 1));
       let left = asked, stopped = false;
+      lived += wall;
       flow = [];
       for (let shot = SHOTS; left > 1e-12 && !stopped && !live.failed;) {
         const next = Math.min(...[...pressed.values()].filter(h => h.up).map(h => h.until - clock()), Infinity); // a finger that has gone already, on a button that hasn't come up yet
         if (next <= 1e-12) { for (const [id, h] of [...pressed]) if (h.up && h.until - clock() <= 1e-12) { pressed.delete(id); tell({ type: 'hold', id, down: false }); } continue; }
-        const { done, news } = run(Math.min(left, next, left / shot), enough);
+        const { done, news } = run(Math.min(left, next, left / shot), full);
         if (shot > 1) shot--;
         left -= done;
         flow.push(live.now);
         report(news);
-        stopped = !!enough?.();
+        stopped = !!full?.();
       }
       if (!flow.length && !live.failed) flow.push(live.now); // paused: how things stand
       if (asked) {
-        const ratio = Math.min(1, 1 - Math.max(0, left) / asked);
+        const ratio = Math.min(1, (asked - Math.max(0, left)) / due); // a slow page moves the mat less than the clock on the wall, and that counts too
+        recent.push({ passed: wall, shots: flow });
+        while (recent.length > 1 && recent.slice(1).reduce((sum, r) => sum + r.passed, 0) > RECENT) recent.shift();
         pace = ratio > 0.999 && pace > 0.98 ? 1 : pace + (ratio - pace) * 0.1;
         if (shifts.length) shifts.at(-1)!.passed = wall;
         while (shifts.length > 1 && shifts.slice(1).reduce((sum, s) => sum + s.passed, 0) > RECENT) shifts.shift();
@@ -186,10 +204,12 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     meter() {
       const { red, black } = game.leads, reading = now(), still = { ...meterShows({ ...game, reading }), average: false };
       if (game.tested) return still;
-      if (game.through) { const shots = flow.length ? flow : reading ? [reading] : []; return { text: showMilliamps(shots.reduce((sum, r) => sum + Math.abs(r.amps(game.through!.id)), 0) / Math.max(1, shots.length)), unit: 'mA', average: false }; }
-      if (!red || !black || !reading) return still;
+      const { through } = game;
+      if (!reading || (!through && (!red || !black))) return still;
       const time = shifts.reduce((sum, s) => sum + s.time, 0), turns = shifts.reduce((sum, s) => sum + s.turns, 0);
-      return turns >= TURNS && time ? { text: showVolts(shifts.reduce((sum, s) => sum + s.sum, 0) / time), unit: 'V', average: true } : still;
+      const pulsing = turns >= TURNS && time > 0, mean = shifts.reduce((sum, s) => sum + s.sum, 0) / time;
+      if (through) return { text: showMilliamps(Math.abs(pulsing ? mean : reading.amps(through.id))), unit: 'mA', average: pulsing };
+      return pulsing ? { text: showVolts(mean), unit: 'V', average: true } : still;
     },
   };
 }

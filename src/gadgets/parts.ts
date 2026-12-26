@@ -7,8 +7,8 @@ import { aboutTest } from './shared';
 
 export const EMPTIED = "The capacitor was still holding a charge, so you emptied it as you lifted it off. It's a safe habit with real ones too.";
 const BURST = "The capacitor was in backwards, so it warmed up and burst. A real one can burst as well, so always look for its plus side.";
-const OVERVOLTS = "The transistor died, and it's stuck on. For a moment there were more than 45 V across it, which is all it can take. Only a coil can kick that hard here: when its current is cut off, it shoves until something gives.";
-const OVERHEATED = "The transistor got too hot and died, and it's stuck on. It had to hold back a push and carry a current at the same time, and that turns into heat.";
+const OVERVOLTS = "The transistor died, and it's stuck on. For a moment there were more than 45 V across it, which is all it can take. Only a coil can kick that hard here: when its current is cut off, it shoves until something gives. A real one dies like that as well.";
+const OVERHEATED = "The transistor got too hot and died, and it's stuck on. It had to hold back a push and carry a current at the same time, and that turns into heat. A real one can die like that as well.";
 
 /** What has just given out, and why. board is how things are now. */
 export function aboutFailure(what: readonly Happening[], board: Board): string {

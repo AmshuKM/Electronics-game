@@ -200,7 +200,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
       $('stuck').hidden = !read(step.hints[0], g); // a mat with nothing to get stuck on
       $('again').textContent = g.gadget.early || g.gadget.start.length ? 'Reset' : 'Clear';
       const emptied = !g.board.placed.length && (g.before?.board.placed.length ?? 0) > 1; // the mat has just been cleared, so let it be brought back
-      const wanted = !g.reading || emptied ? 'undo' : g.board.fuse === 'popped' ? 'fuse' : '';
+      const wanted = !g.reading || emptied || g.wiped ? 'undo' : g.board.fuse === 'popped' ? 'fuse' : '';
       if (fixes.dataset.for !== wanted) {
         const hadFocus = fixes.contains(document.activeElement);
         fixes.dataset.for = wanted;

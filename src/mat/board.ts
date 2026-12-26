@@ -90,7 +90,9 @@ export function place(board: Board, part: Part, a: PostId, b: PostId): Board {
 
 export const lift = (board: Board, id: string): Board => ({ ...board, placed: board.placed.filter(p => p.part.id !== id) });
 export const turn = (board: Board, id: string): Board => change(board, id, p => (p.part.kind === 'chip' ? p : { part: p.part, a: p.part.kind === 'transistor' ? p.a : p.b, b: p.part.kind === 'transistor' ? legsOf(p)[2]! : p.a })); // a chip only goes in one way round
-export const swap = (board: Board, id: string, part: Part): Board => change(board, id, p => ({ ...p, part }));
+export const swap = (board: Board, id: string, part: Part): Board => change(board, id, p => ({ ...p, part: part.kind === 'pack' && p.part.kind === 'pack' ? boxed(part, p.part.off) : part }));
+/** The switch belongs to the battery box, so it stays as it is whichever pack goes in. */
+const boxed = ({ off: _, ...pack }: Part & { kind: 'pack' }, off?: true): Part => (off ? { ...pack, off } : pack);
 /** Works a switch, a door or a battery box. */
 export const press = (board: Board, id: string): Board => change(board, id, p => {
   const { part } = p;
@@ -125,7 +127,11 @@ export const isSmallPack = (part: Part & { kind: 'pack' }): boolean => (part.mah
 export function joined({ placed }: Pick<Board, 'placed'>, by: (part: Part) => boolean): (at: PostId) => PostId {
   const next = new Map<PostId, PostId>();
   const find = (at: PostId): PostId => { const to = next.get(at); return to === undefined ? at : find(to); };
-  for (const { part, a, b } of placed) if (by(part) && find(a) !== find(b)) next.set(find(a), find(b));
+  for (const p of placed) {
+    if (!by(p.part)) continue;
+    const [a, , c] = legsOf(p), to = p.part.kind === 'transistor' ? c! : p.b; // one that's stuck on joins its outer legs
+    if (find(a!) !== find(to)) next.set(find(a!), find(to));
+  }
   return find;
 }
 /** Nothing in it to slow current down. */
@@ -163,6 +169,8 @@ export function settle(board: Board, solver: typeof solve = solve): { board: Boa
 export const unharmed = (board: Board): Reading | null =>
   solve(circuit({ ...board, placed: board.placed.map(p => (p.part.kind === 'led' && isBlown(p.part) ? { ...p, part: { ...p.part, fault: undefined } } : p)) }));
 
+/** Whether a part only works on a mat with rails. */
+export const needsBench = (part: Part): boolean => !['pack', 'wire', 'switch', 'bulb', 'resistor', 'motor', 'trimmer', 'gauge', 'led'].includes(part.kind);
 function circuit(board: Board): SimPart[] {
   return board.placed.map(({ part, a, b }): SimPart => {
     const at = { id: part.id, a, b };
@@ -175,7 +183,7 @@ function circuit(board: Board): SimPart[] {
       case 'trimmer': return { ...at, kind: 'resistance', ohms: Math.max(WIRE_OHMS, part.ohms) }; // 0 ohms couldn't be solved
       case 'gauge': return { ...at, kind: 'resistance', ohms: GAUGE_OHMS };
       case 'led': return { ...at, kind: 'led' };
-      default: throw new Error(`A ${part.kind} needs the bench`); // see rails.ts
+      default: throw new Error(`A ${part.kind} needs the bench`); // see rails.ts, and needsBench
     }
   });
 }

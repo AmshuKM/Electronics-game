@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest';
 import { read, stepOf, type Action } from '../game/game';
 import { handMixer, stairLight } from '../mat/circuits';
-import { canPlace, type Board, type Part, type Placed } from '../mat/board';
+import { canPlace, fail, type Board, type Part, type Placed } from '../mat/board';
 import { circuitOf } from '../mat/rails';
 import { tryOut } from '../gadgets/tryout';
 import { createLive, type Live } from '../sim/live';
@@ -44,17 +44,17 @@ const SENTENCES: [RegExp, (m: RegExpMatchArray, s: Seen) => boolean | string][] 
     const jobs = { timer: ['minus side', 'switches leg 3 on when', 'output', 'holds leg 3 off', 'sets the level', 'waits for', 'joined to the minus side while leg 3 is off', 'plus side'], comparator: ['first output', 'first minus input', 'first plus input', 'minus side', 'second plus input', 'second minus input', 'second output', 'plus side'], 'op-amp': ['first output', 'first minus input', 'first plus input', 'minus side', 'second plus input', 'second minus input', 'second output', 'plus side'] };
     return job!.includes(jobs[chip.part.type][Number(leg) - 1]!);
   }],
-  [/^The capacitor was still holding a charge, so you emptied it as you lifted it off\. It's a safe habit with real ones too\./, (_, s) => s.action?.type === 'lift' && s.charge > 0.4],
+  [/^The capacitor was still holding a charge, so you emptied it as you lifted it off\. It's a safe habit with real ones too\./, (_, s) => s.action?.type === 'lift' && s.charge > 0.4 && !s.held?.fault],
   [/^Nothing anywhere: the battery box is switched off\./, (_, s) => s.board.placed.some(p => p.part.kind === 'pack' && p.part.off) && Math.abs(s.live.now.volts('+', '-')) < 0.05],
-  [/^Nothing anywhere: the fuse has popped\./, (_, s) => s.board.fuse === 'popped' && s.board.placed.every(p => p.part.kind !== 'capacitor' || Math.abs(s.live.now.volts(p.a, p.b)) < 0.05 || 'a capacitor is still holding a charge') as unknown as boolean],
+  [/^The fuse has popped, so the battery isn't pushing\./, (_, s) => s.board.fuse === 'popped' && Math.abs(s.live.now.amps('pack')) < 1e-6],
   [/^The fuse popped\. Something let the battery's push straight round with nothing to slow it down\. Take that away, then press the fuse\./, (_, s) => s.board.fuse === 'popped' && packDied(s) && (path(s.board, '+', '-', p => p.kind !== 'pack' && (plainWire(p) || p.fault === 'bridged' || (['switch', 'door', 'button'].includes(p.kind) && shut(p)) || (p.kind === 'trimmer' && p.ohms < 1))) || 'nothing goes straight round')],
   [/^The fuse popped\. Between them, the parts on the mat took too much from the battery\. Take some away, then press the fuse\./, (_, s) => s.board.fuse === 'popped' && packDied(s)],
   [/^It popped again\./, (_, s) => s.board.fuse === 'popped'], [/^Whatever lets the push straight round is still on the mat\. Take that away first\./, (_, s) => s.board.fuse === 'popped'], [/^The parts on the mat still take too much between them\. Take some away first\./, (_, s) => s.board.fuse === 'popped'],
   [/^That was too much push for a bulb, and it blew\. Find out what let so much through, then take a new one from the tray\./, (_, s) => s.died.some(id => s.board.placed.some(p => p.part.id === id && p.part.kind === 'bulb' && p.part.fault === 'open'))],
-  [/^(?:The LED died|(\d+) LEDs died) in a flash\. (?:It|Each) can take 30 mA, and more than that went through (?:it|them)\./, ([, many], s) => s.died.filter(id => s.board.placed.some(p => p.part.id === id && p.part.kind === 'led' && p.part.fault === 'open')).length === Number(many ?? 1)],
+  [/^(?:The LED died|(\d+) LEDs died) in a flash\. (?:It|Each) can take 30 mA, and more than that went through (?:it|them)\./, ([, many], s) => s.died.filter(id => s.board.placed.some(p => p.part.id === id && p.part.kind === 'led' && p.part.fault === 'open')).length >= Number(many ?? 1)],
   [/^The capacitor was in backwards, so it warmed up and burst\. A real one can burst as well, so always look for its plus side\./, (_, s) => s.died.some(id => s.board.placed.some(p => p.part.id === id && p.part.kind === 'capacitor' && p.part.fault === 'open' && p.part.farads > 1e-6))],
-  [/^The transistor died, and it's stuck on\. For a moment there were more than 45 V across it, which is all it can take\. Only a coil can kick that hard here: when its current is cut off, it shoves until something gives\./, (_, s) => s.died.some(id => s.board.placed.some(p => p.part.id === id && p.part.kind === 'transistor' && p.part.fault === 'bridged')) && s.board.placed.some(p => p.part.kind === 'motor')],
-  [/^The transistor got too hot and died, and it's stuck on\. It had to hold back a push and carry a current at the same time, and that turns into heat\./, (_, s) => s.died.some(id => s.board.placed.some(p => p.part.id === id && p.part.kind === 'transistor' && p.part.fault === 'bridged'))],
+  [/^The transistor died, and it's stuck on\. For a moment there were more than 45 V across it, which is all it can take\. Only a coil can kick that hard here: when its current is cut off, it shoves until something gives\. A real one dies like that as well\./, (_, s) => s.died.some(id => s.board.placed.some(p => p.part.id === id && p.part.kind === 'transistor' && p.part.fault === 'bridged')) && s.board.placed.some(p => p.part.kind === 'motor')],
+  [/^The transistor got too hot and died, and it's stuck on\. It had to hold back a push and carry a current at the same time, and that turns into heat\. A real one can die like that as well\./, (_, s) => s.died.some(id => s.board.placed.some(p => p.part.id === id && p.part.kind === 'transistor' && p.part.fault === 'bridged'))],
   [/^One set of batteries at a time\. Tap the pack on the mat to swap them\./, (_, s) => s.board.placed.some(p => p.part.kind === 'pack')],
   // parts off the mat, on the meter
   [/^([\d.,]+) \u00b5F, but it says ([\d.,]+) \u00b5F\. It has dried out inside, so it can't hold what it used to\./, ([, holds, said], { held }) => held?.kind === 'capacitor' && Math.abs(held.holds! / micro(holds!) - 1) < 0.01 && Math.abs(held.farads / micro(said!) - 1) < 0.01],
@@ -93,25 +93,38 @@ function untrue(words: string, s: Seen): string | null {
 const tries = new Map<string, string>();
 function onePress(board: Board): string {
   const key = JSON.stringify(board), known = tries.get(key);
-  if (known) return known;
-  const button = board.placed.find(p => p.part.kind === 'button')!.part.id, put = (down: boolean) => circuitOf({ ...board, placed: board.placed.map(p => (p.part.id === button ? { ...p, part: { ...p.part, down } as Part } : p)) }), live = createLive(put(false), { finer: 3 });
-  const lights = board.placed.filter(p => p.part.kind === 'bulb' || p.part.kind === 'led'), seen = new Map(lights.map(p => [p.part.id, 0])), look = (h: number) => { for (const [id, was] of seen) seen.set(id, was + (Math.abs(live.now.amps(id)) - was) * -Math.expm1(-h / 0.02)); }, on = (p: Placed) => seen.get(p.part.id)! > (p.part.kind === 'led' ? 0.005 : 0.05);
-  const flap = 'the chip flips on and off thousands of times a second.', many = (all: { what: string }[]) => all.filter(h => h.what === 'high').length;
-  const early = many(live.go(0.02)); if (early > 80 && early <= 125) return ''; // the card draws the line at 100, and this near it either sentence is true
-  if (early > 80) { tries.set(key, flap); return flap; }
-  live.go(0.48, look); const dark = lights.filter(p => !on(p)), broken = new Set<string>(), go = (t: number, each: (h: number) => void) => { const all = live.go(t, each); if (many(all) / t > 4500) flaps = true; for (const h of all) if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) broken.add(h.id); };
-  let flaps = false, late = false; // late: it began to flap well after the press, so what the light did is still so
-  live.change(put(true)); go(0.02, look); if (!flaps) go(0.08, look); const lit = dark.find(on);
-  let says = "doesn't light anything.";
-  if (lit) {
-    if (!broken.size) live.change(put(false)); // with something broken, its own copy of the parts has moved on from the board's, so leave the finger there
-    let out: number | null = null; const from = live.seconds; go(0.02, look); late = !flaps; for (let t = 0; t < 60 && out === null && !flaps; t += 0.5) go(0.5, h => { look(h); if (out === null && !on(lit)) out = live.seconds - from + 0.1; });
-    const name = /^LED/.test(lit.part.name) ? lit.part.name : `the ${lit.part.name[0]!.toLowerCase()}${lit.part.name.slice(1)}`; says = `lights ${name}${out === null ? ", and a minute later it's still on." : ` for ${out}`}`;
-    if (broken.size) says = '';
-  }
-  if (flaps) says = late ? '' : flap;
+  if (known !== undefined) return known;
+  const says = press(board);
   tries.set(key, says);
   return says;
+}
+function press(board: Board): string {
+  const button = board.placed.find(p => p.part.kind === 'button')!.part.id, lights = board.placed.filter(p => p.part.kind === 'bulb' || p.part.kind === 'led'), the = (p: Placed) => (/^LED/.test(p.part.name) ? p.part.name : `the ${p.part.name[0]!.toLowerCase()}${p.part.name.slice(1)}`);
+  let now = board, most = 0; // most: how often a chip has flipped on in any fiftieth of a second
+  const put = (down: boolean) => circuitOf({ ...now, placed: now.placed.map(p => (p.part.id === button ? { ...p, part: { ...p.part, down } as Part } : p)) }), live = createLive(put(false), { finer: 3 }), gone: Placed[] = [], ons: number[] = [];
+  const seen = new Map(lights.map(p => [p.part.id, 0])), look = (h: number) => { for (const [id, was] of seen) seen.set(id, was + (Math.abs(live.now.amps(id)) - was) * -Math.expm1(-h / 0.02)); }, on = (p: Placed) => seen.get(p.part.id)! > (p.part.kind === 'led' ? 0.005 : 0.05);
+  const go = (t: number, each: (h: number) => void) => {
+    for (const h of live.go(t, each)) {
+      if (h.what === 'high') { ons.push(h.at); while (ons[0]! < h.at - 0.02) ons.shift(); most = Math.max(most, ons.length); }
+      else if (h.what === 'blew' || h.what === 'burst' || h.what === 'overvolts' || h.what === 'overheated') { gone.push(board.placed.find(p => p.part.id === h.id)!); now = fail(now, h.id, h.what); }
+    }
+  };
+  const flaps = () => (most > 125 ? 'the chip flips on and off thousands of times a second.' : most > 80 ? '' : null); // the card draws the line at 100, and this near it either sentence is true
+  go(0.02, () => {}); go(0.48, look);
+  if (flaps() !== null) return flaps()!;
+  if (gone.length) return '';
+  const dark = lights.filter(p => !on(p));
+  live.change(put(true)); go(0.1, look);
+  const lit = dark.find(on);
+  live.change(put(false)); go(0.02, look);
+  if (flaps() !== null) return flaps()!;
+  if (gone.length) return `by the end of one press, ${gone.some(p => p.part.kind === 'pack') ? 'the fuse has popped' : gone.length > 1 ? `${gone.length} parts have broken` : `${the(gone[0]!)} has broken`}.`;
+  if (!lit) return "doesn't light anything.";
+  let out: number | null = null;
+  const from = live.seconds - 0.12;
+  if (!on(lit)) out = 0.12;
+  for (let t = 0; t < 60 && out === null; t += 0.5) go(0.5, h => { look(h); if (out === null && !on(lit)) out = live.seconds - from; });
+  return most > 80 ? '' : `lights ${the(lit)}${out === null ? ", and a minute later it's still on." : ` for ${out}`}`; // a chip that flaps later on, before or after the light went out: either is true
 }
 function untrueCard(body: string, s: Seen): string | null {
   const laid = (list: Placed[]) => s.board.placed.length === list.length && list.every(l => s.board.placed.some(p => JSON.stringify([p.part.name, p.part.kind, p.part.fault ?? 0, 'leak' in p.part ? p.part.leak : 0, p.a, p.b]) === JSON.stringify([l.part.name, l.part.kind, 0, 0, l.a, l.b].map((x, i) => (i === 3 ? ('leak' in l.part ? l.part.leak : 0) : x)))));
@@ -133,9 +146,9 @@ function walk(seed: number, actions: number): { wrong: string | null; unsure: bo
   const d = dice(seed), log: string[] = [];
   let b = createBench(tryOut), live = createLive(circuitOf(b.game.board), { finer: 5, reuse: false }), offset = 0, held: Part | null = null, said = 0, off = false;
   const up = new Map<string, number>(); // buttons with no finger on them that come up at this time
-  let busy = false, pulses = 0; // busy: a chip is flipping so fast that two engines are never at the same point. pulses: how many there have been, since even slow ones drift apart
+  let busy = false, pulses = 0, lost: string[] = []; // lost: what has broken so far, since two things that break close together are explained together. busy: a chip is flipping so fast that two engines are never at the same point. pulses: how many there have been, since even slow ones drift apart
   const clock = () => offset + live.seconds, fresh = () => { offset = clock(); pulses = 0; live = createLive(circuitOf(b.game.board), { finer: 5, reuse: false }); };
-  let window: { t: number; v: number }[] = [], about: { action: Action; charge: number; held: Part | null } | null = null; // about: what the words still on show were said about
+  let amps: { t: number; mA: number; h: number }[] = [], window: { t: number; v: number }[] = [], about: { action: Action; charge: number; held: Part | null } | null = null; // about: what the words still on show were said about
   for (let i = 0; i < actions; i++) {
     const action = anyAction(d, b, held), was = b.game, before = b.game.board, charge = action && typeof action !== 'string' && action.type === 'lift' ? before.placed.filter(p => p.part.id === action.id && p.part.kind === 'capacitor').map(p => Math.abs(live.now.volts(p.a, p.b)))[0] ?? 0 : 0;
     log.push(typeof action === 'string' ? action : JSON.stringify(action));
@@ -158,26 +171,34 @@ function walk(seed: number, actions: number): { wrong: string | null; unsure: bo
       if (words) said++;
       return untrue(words, s) ?? untrueCard(read(step.body, b.game), s);
     };
-    let wrong = typeof action === 'string' && action !== 'reload' ? null : check([]);
+    amps = []; // what the wire carried since this
+    let wrong = typeof action === 'string' && action !== 'reload' ? null : check(lost);
+    if (b.game.tested && action && typeof action !== 'string' && action.type === 'test' && 'ohms' in action.part && !action.part.fault && parseFloat(b.meter().text) !== action.part.ohms) wrong = `the meter says ${b.meter().text} for ${action.part.ohms} ohms`;
     for (const { part } of b.game.board.placed) if (Number.isNaN(b.now?.amps(part.id) ?? 0)) wrong = `the current through ${part.name} isn't a number`;
     // ---- let time pass, a frame at a time, and look again whenever the story has moved
-    const { red, black } = b.game.leads, started = b.seconds;
+    const { red, black } = b.game.leads, wire = b.game.through?.id, started = b.seconds;
     for (let frames = d.pick([0, 1, 5, 20, 60]); frames > 0 && !wrong; frames--) {
       const from = b.seconds, game = b.game, down = new Set(b.game.board.placed.filter(p => p.part.kind === 'button' && p.part.down).map(p => p.part.id));
       b.tick(TICK);
       let flips = 0;
       const gone: string[] = [], passed = b.seconds - from, let_ = [...down].filter(id => !b.game.board.placed.some(p => p.part.id === id && p.part.kind === 'button' && p.part.down));
-      const go = (t: number) => { for (const h of live.go(t, () => { if (red && black) window.push({ t: clock(), v: live.now.volts(red, black) }); })) if (h.what === 'high') flips++; else if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) gone.push(h.id); };
+      const carried = wire && live.through(wire);
+      const go = (t: number) => { for (const h of live.go(t, h => { if (carried) amps.push({ t: clock(), mA: 1000 * carried(), h }); if (red && black) window.push({ t: clock(), v: live.now.volts(red, black) }); })) if (h.what === 'high') flips++; else if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) gone.push(h.id); };
       go(passed);
       busy = flips > 2000 * passed + 1; pulses += flips;
       if (let_.length) return { wrong: null, unsure: true, said }; // a press ended somewhere inside this frame, so the two are no longer in step
       const broke = b.game.happened.filter(h => b.game !== game && h.what !== 'rose').map(h => h.id);
       if (broke.sort().join() !== gone.sort().join()) return { wrong: null, unsure: true, said }; // on the very edge of a frame
       if (broke.length) live.change(circuitOf(b.game.board));
-      if (b.game !== game) wrong = check(gone);
+      lost.push(...gone);
+      if (b.game !== game) wrong = check(lost);
       if (live.steps > 150_000) return { wrong: null, unsure: false, said };
     }
     // ---- the meter, the paper and the dotted lines
+    if (!wrong && !busy && wire && b.game.through && amps.length && b.speed <= 1) {
+      const { text, average } = b.meter(), n = Number(text), last = amps.filter(a => a.t > clock() - 0.4 * b.speed), time = last.reduce((sum, a) => sum + a.h, 0), mean = Math.abs(last.reduce((sum, a) => sum + a.mA * a.h, 0)) / time, all = last.map(a => a.mA), swing = Math.max(...all) - Math.min(...all), real = Math.abs(1000 * live.now.amps(wire));
+      if (average ? swing < 0.4 || Math.abs(n - mean) > 2 + 0.15 * swing : n < Math.min(...all.map(Math.abs), real) - 1 || n > Math.max(...all.map(Math.abs), real) + 1) wrong = `the meter says ${text} mA${average ? ' on average' : ''} for ${real.toFixed(2)}, ${mean.toFixed(2)} on average, swinging by ${swing.toFixed(2)}`;
+    }
     if (!wrong && !busy && red && black && b.game.leads.red && b.game.leads.black && !b.game.tested && !b.game.through) {
       const { text, average } = b.meter(), real = live.now.volts(red, black), wall = window.filter(w => w.t > clock() - 0.4 * b.speed), low = wall.reduce((m, w) => Math.min(m, w.v), real), high = wall.reduce((m, w) => Math.max(m, w.v), real), n = Number(text);
       if (!path(b.game.board, red, black, shut) && n !== 0) wrong = `it reads ${text} with nothing joining ${red} and ${black}`;

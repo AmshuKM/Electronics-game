@@ -1,6 +1,6 @@
 // How the parts that only go on a mat with rails are drawn: small pictures for the tray, and symbols for the back of the mat.
 import { showFarads } from '../gadgets/parts';
-import { legsOf, type Part } from '../mat/board';
+import { isBlown, legsOf, type Part } from '../mat/board';
 import { hasPlus } from '../mat/rails';
 import type { Pen, Symbols } from './schematic';
 
@@ -54,7 +54,7 @@ export const symbols: Symbols = {
   icon, symbol,
   name(part) {
     switch (part.kind) {
-      case 'capacitor': return `${showFarads(part.farads)} capacitor${hasPlus(part) ? ', plus side first' : ''}`;
+      case 'capacitor': return `${showFarads(part.farads)} capacitor${isBlown(part) ? ', burst' : ''}${hasPlus(part) ? ', plus side first' : ''}`;
       case 'diode': return 'Diode, plus side first';
       case 'button': return `Push button, ${part.down ? 'pressed' : 'not pressed'}`;
       case 'door': return `Door switch, ${part.open ? 'open' : 'closed'}`;

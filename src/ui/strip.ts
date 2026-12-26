@@ -89,7 +89,7 @@ export function createStrip({ pause, speed }: StripDoes) {
       g.beginPath();
       s.marks.forEach((m, i) => { if (!i) g.moveTo(Math.max(0, x(m.from)), y(m.last)); if (band(m)) { g.moveTo(x(m.to), y(m.last)); return; } if (y(m.low) - y(m.high) > 1) { g.lineTo(x(m.to), y(m.high)); g.lineTo(x(m.to), y(m.low)); } g.lineTo(x(m.to), y(m.last)); });
       g.stroke();
-      const { red, black } = game.leads, live = bench.now?.volts(red, black) ?? 0, end = s.marks.at(-1);
+      const { red, black } = game.leads, meter = bench.meter(), live = meter.average && meter.unit === 'V' ? Number(meter.text) : bench.now?.volts(red, black) ?? 0, end = s.marks.at(-1);
       g.fillStyle = PEN;
       g.beginPath(); g.arc(Math.min(w - 5, end ? x(end.to) : 5), y(Math.max(low, Math.min(high, live))), 5, 0, 7); g.fill();
       if (back !== null) { g.strokeStyle = INK; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x(back), 0); g.lineTo(x(back), h); g.stroke(); }
