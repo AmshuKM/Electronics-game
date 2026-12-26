@@ -7,6 +7,7 @@ import type { World } from '../chip/world';
 import type { Part } from '../game/game';
 import { handOf } from '../machines/shared';
 import { crane, gauge as oilGauge, hoist, lens, limitSwitch, motor, pump, winch } from './engines';
+import { eye, remote } from './keepers';
 import { buoy, recorder, swell, wireless } from './signals';
 import { battery, channel, daylight, screen } from './watches';
 
@@ -110,6 +111,9 @@ export function deviceFor({ kind, pins, scale }: Part): Device {
     case 'channel': return channel();
     case 'daylight': return daylight();
     case 'battery': return battery();
+    case 'heat': return probe();
+    case 'remote': return remote();
+    case 'eye': return eye();
   }
 }
 

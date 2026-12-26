@@ -9,6 +9,7 @@ import { MS, OUTPUT, PICK, stretches, TOO_MANY } from './shared';
 import { DAY, FULL, isDay, isNight, LIGHT, seasons } from './watch';
 
 const RADIO = 12, HOLDS = 6000, WINTER = 120; // milliamp hours, and days
+const BLINK = 40, GLOW = 600, WAIT = 2600; // milliseconds: a flash shorter than the first could be missed, and one longer than the second doesn't look like a flash. The most there may be from one to the next
 const world = () => Object.assign(seasons(HOLDS, { pin: RADIO, mA: 25 }), { printer: createPrinter(RADIO, SPEED) });
 
 function judge(program: Program): string {
@@ -24,12 +25,12 @@ function judge(program: Program): string {
       const { pin, at } = chip.edges[seen]!;
       if (pin === RADIO) { if (at - (calls.at(-1) ?? -Infinity) > 400 * MS) calls.push(at); else calls[calls.length - 1] = at; } // letters close together are all one call
     }
-    if (isNight(out) && chip.now - dusk > 2600 * MS) night.push(chip.now); else if (isDay(out)) day.push(chip.now);
+    if (isNight(out) && chip.now - dusk > WAIT * MS) night.push(chip.now); else if (isDay(out)) day.push(chip.now);
   }
-  const lit = stretches(chip).filter(s => s.level), flashes = lit.filter(s => s.lasts >= 40 * MS && s.lasts <= 600 * MS);
-  /** How long, at the most, it was dark for at a time of night when somebody might be out there. */
-  const gaps = night.every(t => flashes.some(s => s.from <= t && s.from > t - 2600 * MS));
-  if (!flashes.length || !gaps) return 'dark';
+  const lit = stretches(chip).filter(s => s.level), flashes = lit.filter(s => s.lasts >= BLINK * MS && s.lasts <= GLOW * MS);
+  /** Whether there was one of these to see, at every moment of the night when somebody might be out there. */
+  const allNight = (these: typeof lit) => night.every(t => these.some(s => s.from <= t && s.from + s.lasts > t - WAIT * MS));
+  if (!allNight(flashes)) return !allNight(lit) ? 'dark' : lit.filter(s => s.lasts < BLINK * MS).length > lit.length / 2 ? 'blinks' : 'glows'; // there's light enough, but it isn't flashes
   if (day.some(t => lit.some(s => s.from <= t && s.from + s.lasts > t - 20 * MS))) return 'lit by day';
   if (calls.length < 2) return 'silent';
   if (calls.length > 4) return 'chatters';
@@ -40,9 +41,17 @@ const FAR: Record<string, number> = { 'lit by day': 1, silent: 2, chatters: 2, '
 /** What each design does so far, a nudge, and what to write. */
 const HELP: Record<string, [does: string, nudge: string, exact: string]> = {
   dark: [
-    "There's nothing in the loop yet that makes it flash all night. A ship should never have to wait more than two and a half seconds for a flash.",
+    "It doesn't flash all night long yet. A ship should never have to wait more than two and a half seconds for a flash.",
     'What should happen each time round the loop? A short flash, and then a long wait.',
     'In the loop, write if (is_dark()) { gpio_put(LAMP, 1); nap(50); gpio_put(LAMP, 0); } nap(2000);',
+  ],
+  blinks: [
+    `It flashes all night, but each flash is over so quickly that a ship could miss it. It should last at least ${BLINK} ms.`,
+    'How long is the lamp lit for? The strip says, beside its line.', 'Between gpio_put(LAMP, 1); and gpio_put(LAMP, 0); write nap(50);',
+  ],
+  glows: [
+    `It's lit at night, but for so long at a time that it doesn't look like a flash, and it costs a lot. It should last ${GLOW} ms at most.`,
+    'How long is the lamp lit for? The strip says, beside its line.', 'Between gpio_put(LAMP, 1); and gpio_put(LAMP, 0); write nap(50); and leave the long nap for when it is out.',
   ],
   'lit by day': ['It flashes all night. But it flashes all day too, when nobody can see it.', "is_dark() is already written. Where should you ask it?", 'Put the flash inside if (is_dark()) { }, and leave the long nap outside it.'],
   silent: [
@@ -131,7 +140,7 @@ int main() {
       ['nap(ms)', 'Sleeps with nearly everything off, for about 1.3 mA.'],
       ['is_dark()', 'Whether the sun is down.'],
       ['call_home()', 'Sends a message to the shore, and waits until it has gone. The radio takes 25 mA while it sends.'],
-      ['The lamp', "Takes 15 mA while it's lit."],
+      ['The lamp', `Takes 15 mA while it's lit. A flash should last from ${BLINK} to ${GLOW} ms.`],
       ['Awake', 'The chip takes about 20 mA while it runs, and 15 mA in sleep_ms.'],
       ['The sum', `6000 mAh, over ${WINTER} days of 24 hours, comes to about 2 mA on average.`],
     ],

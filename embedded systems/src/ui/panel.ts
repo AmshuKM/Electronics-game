@@ -1,6 +1,7 @@
 // The card that tells the story, and everything along the top. In the lighthouse, only the card and some buttons.
 import type { Rect } from '../../../src/scene/camera';
 import { button } from '../../../src/ui/panel';
+import { createBoard } from './board';
 import { read, stepOf, type Action, type Game, type MachineId } from '../game/game';
 import type { Does, RoomCard } from '../machines/lighthouse';
 
@@ -20,7 +21,8 @@ export function rich(text: string): Node[] {
 interface Can { send(a: Action): void; leave(): void; does(what: Does, machine: MachineId): void; startOver(): void; setSound(on: boolean): void }
 
 export function createPanel({ send, leave, does, startOver, setSound }: Can) {
-  const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), checks = $('checks');
+  const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), checks = $('checks'), board = createBoard();
+  let loaded = '';
   $('stuck').addEventListener('click', () => send({ type: 'stuck' }));
   $('again').addEventListener('click', () => send({ type: 'again' }));
   $('back').addEventListener('click', leave);
@@ -64,7 +66,8 @@ export function createPanel({ send, leave, does, startOver, setSound }: Can) {
     showMat(g: Game, say: string) {
       showPlace('mat');
       const step = stepOf(g);
-      showCard(`${g.machine.id} ${step.id}`, read(step.title, g), read(step.body, g), '', (step.choices ?? []).map((c, index) => [c.breaks && g.broken === c.breaks.part ? c.breaks.mend : c.label, () => (c.leave ? leave() : send({ type: 'choose', index }))]));
+      ({ loaded } = g);
+      showCard(`${g.machine.id} ${step.id}`, read(step.title, g), read(step.body, g), '', (step.choices ?? []).map((c, index) => [c.breaks && g.broken === c.breaks.part ? c.breaks.mend : c.label, () => (c.leave ? leave() : c.builds ? board.open(loaded) : send({ type: 'choose', index }))]));
       const list = g.machine.brief?.checks(g.trial) ?? [], done = list.map(c => +c.done).join('');
       checks.hidden = !list.length;
       if (checks.dataset.done !== done) {

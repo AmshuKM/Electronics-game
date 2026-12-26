@@ -1,8 +1,10 @@
 // The pretend chip: runs a program, looks after the pins, and keeps its own time. It knows nothing about lanterns or lessons.
 import { isOpaque, SIZES, type Fn, type Name, type Op, type Pico, type Program, type Register, type Sum, type Type } from './compile';
+import { readImage, type Image } from './image';
 import { createFlash, ERASES, FLASH, OURS, PAGE, SECTOR, WINDOW, WRITES, type Sector } from './flash';
 import { createJobs, FOREVER, type Job as Doing, type Lock, type Queue, type Thread, type Turn } from './jobs';
 import { createPort, wavesFor, type Heard } from './port';
+import { hmac } from './seal';
 import { wavesOf, type Held, type Message, type Pins, type World } from './world';
 
 export type Level = 0 | 1;
@@ -59,6 +61,8 @@ export interface Chip {
   readonly powered: boolean;
   /** How many times the power has gone. */
   readonly outages: number;
+  /** The other program that this one has handed the chip over to, and where it is. There's no way back but to start again. */
+  readonly handed: (Image & { place: number }) | null;
   /** Everything that's being done at once, if there's more than one thing: tasks, and the other core. */
   jobs(): Doing[];
   /** Who has been running, and since when, oldest first. */
@@ -112,6 +116,7 @@ const SLOWEST = 65535, CLOCK = 48; // the most its clock can be divided by, and 
 const QUICKEST = 20; // shortcut: microseconds between readings, so an ADC that's let run flat out can't swamp the browser. Revisit if a machine samples sound.
 /** Milliamps: wide awake, with the program waiting in sleep_ms, asleep until an alarm, and as deeply asleep as it goes. Round numbers, for the whole board. */
 const TAKES = [20, 15, 1.3, 0.8] as const;
+const MBEDTLS_MD_SHA256 = 9, SEALS = 400; // what the kit calls that kind of seal, and about how many microseconds it takes to work one out
 const ALARMS = 3; // the chip has four, and the kit keeps one for itself
 const LINE_PART = 10, STEP = 1.5; // microseconds, with several jobs going: what a line takes to begin, and then each step of it, so that another job can get in between
 const TICK = 1000; // microseconds between one turn and the next
@@ -151,6 +156,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
   const channels = Array.from({ length: 12 }, () => ({ taken: false, settings: 0, to: null as Spot | null, count: 0, left: 0 }));
   let active = false, due = Infinity, ringing = -1, blocked: Blocked | null = null; // active: something may arrive by itself. due: when. ringing: the port whose interrupt is waiting. masked: interrupts are off
   let storm: 'erase' | 'write' | null = null, dies = Infinity, revives = Infinity, powered = true, outages = 0;
+  let handed: Chip['handed'] = null, armed = false, again = false; // armed: its button has been let go, so the next press counts. again: the other program wants the chip to start again
   const store: number[] = [], edges: Edge[] = [];
   let stack: number[] = [], frames: Frame[] = []; // these, and all that's about where the program has got to, belong to whichever job is running
   const jobs = createJobs(), pipes: Queue[] = [], masks = [false, false], alarms = new Set<number>(); // pipes: from one core to the other. masks: whether each core has its interrupts off. alarms: the ones in use
@@ -164,6 +170,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
   let bites = Infinity, patience = 0, restarts = 0, bitten = false, born = 0; // the watchdog: when it runs out, and how long it waits. born: when the chip last started
   let used = 0; // bytes of the stack
   const sizes = new Map(functions.map(f => [f, bytesOf(f)]));
+  for (const { at, bytes } of world.saved ?? []) flash.write(at, bytes);
   let runs = -1, news = false, busy = false; // the function for interrupts, whether one is waiting, and whether it's inside one
 
   const counterOf = (n: number) => { const slice = slices[(n >> 1) & 7]!; return { wrap: slice.wrap, on: slice.on, level: slice.levels[n & 1]! }; };
@@ -225,6 +232,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
     }
     for (; turns <= now; turns += MOVE) world.move!(outside, turns);
     if (active || blocked) look();
+    if (handed && pins[handed.button]) { if (!pins[handed.button]!.held) armed = true; else if (armed) again = true; }
   }
 
   // -- things that arrive by themselves
@@ -414,7 +422,8 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
   function forget() {
     bites = dies = revives = due = itself.next = Infinity;
     born = wakes = now;
-    stopped = blocked = null;
+    stopped = blocked = handed = null;
+    armed = again = false;
     news = busy = active = many = sharing = nap = masks[0] = masks[1] = false;
     woken = null;
     jobs.clear();
@@ -465,6 +474,21 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
     bitten = true;
     begin();
   }
+  /** Leaves this program for good, and goes to another that's in the flash, or to whatever is there instead. */
+  function handOver(place: number) {
+    const got = readImage(n => flash.read(place + n)), where = `0x${place.toString(16)}`;
+    if (place < OURS || place >= FLASH) return crash(`Line ${current} hands the chip over to ${where}, and that's no place for another program.`);
+    if (many) return crash(`Line ${current} hands over the whole chip, and it has other jobs to do. This chip can only do that when it has one job.`);
+    if (typeof got === 'string') return crash(`${got === 'none' ? `There's no program at ${where}` : got === 'half' ? `Part of the program at ${where} is missing` : `The program at ${where} is damaged`}. The chip was handed over to it all the same, ran whatever it found there, and crashed.`);
+    stack = [];
+    frames = [];
+    used = 0;
+    handed = { ...got, place };
+    armed = !pins[got.button]?.held;
+    bites = got.button < PINS ? Infinity : bites; // a program that works looks after the watchdog by itself
+    set(got.pin, { job: Job.Counter, out: true });
+    count(got.pin >> 1, s => { s.wrap = 99; s.on = true; s.levels[got.pin & 1] = got.percent; });
+  }
   const bits = (of: (p: Pin, n: number) => number) => pins.reduce((all, p, n) => all | (of(p, n) << n), 0);
   const read = (from: Register) => (from === 'gpio_in' ? bits((_, n) => glance(n)) : bits(p => p.value));
   function write(to: Register, v: number) {
@@ -474,7 +498,10 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
   const crash = (says: string) => { stopped = { says, crashed: true }; };
   const forever = (what: string, why: string) => crash(`Line ${current} is still waiting for ${what}. ${why} So a real Pico would wait here for ever, and so will this one.`);
 
-  function plan(more: typeof moves) { moves = [...moves, ...more].sort((a, b) => a.at - b.at); }
+  function plan(more: typeof moves) {
+    if (more.length === 1 && (moves.at(-1)?.at ?? 0) <= more[0]!.at) moves.push(more[0]!); // nearly always, and there can be thousands
+    else moves = [...moves, ...more].sort((a, b) => a.at - b.at);
+  }
 
   /** Sends letters out of a serial port, one bit after another. The program only waits if the queue is full. */
   function transmit(which: number, bytes: number[]) {
@@ -629,6 +656,16 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
         }
         if (storm === (erases ? 'erase' : 'write')) dies = now + takes / 2;
         wakes = Math.max(wakes, now + takes);
+        return 0;
+      }
+      case 'start_program': handOver(first >>> 0); return 0;
+      case 'mbedtls_md_info_from_type': return first;
+      case 'mbedtls_md_hmac': {
+        const key = spotOf(second), message = spotOf(fourth), to = spotOf(sixth), take = ({ memory, at }: Spot, many: number) => memory.slice(at, at + many);
+        if (first !== MBEDTLS_MD_SHA256) { crash(`Line ${current} asks for a kind of seal that this chip doesn't know. It knows mbedtls_md_info_from_type(MBEDTLS_MD_SHA256).`); return 0; }
+        if (tooMany(third, key) || tooMany(fifth, message) || tooMany(32, to)) return 0;
+        hmac(take(key, third), take(message, fifth)).forEach((b, i) => { to.memory[to.at + i] = b; });
+        wakes = Math.max(wakes, now + SEALS);
         return 0;
       }
       case 'save_and_disable_interrupts': { const was = +masks[me.core]!; masks[me.core] = true; return was; }
@@ -851,7 +888,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
 
   /** Works through instructions until the next line, or a wait. */
   function finishLine() {
-    while (!stopped && !waits()) {
+    while (!stopped && !handed && !waits()) {
       const op = code[pc];
       if (!op) { stopped = { says: FINISHED, crashed: false }; break; } // main has returned
       if (op.is === Is.line) break;
@@ -872,6 +909,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
   }
   const lineNow = () => {
     if (stopped) return stopped.crashed ? current : null;
+    if (handed) return null;
     if (many && (me.waits || me.ended)) return current;
     const op = code[pc];
     return waits() ? current : op?.is === Is.line ? op.n : current;
@@ -896,6 +934,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
     power,
     get powered() { return powered; },
     get outages() { return outages; },
+    get handed() { return handed; },
     jobs() {
       if (!many) return [];
       keep();
@@ -923,7 +962,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
       settle();
     },
     memory() {
-      if (!powered) return [];
+      if (!powered || handed) return [];
       const f = frames.at(-1), boxes = new Map<string, Box>();
       for (const n of globals) if (!n.fixed && !n.window && !isOpaque(n.type)) boxes.set(n.name, box(n, store));
       for (const n of f?.fn.names ?? []) if (seen(n) && f!.slots[n.at] !== undefined) boxes.set(n.name, box(n, f!.slots));
@@ -933,6 +972,8 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
       const until = now + micros;
       while (now < until) {
         if (now >= bites || now >= dies || now >= revives) { if (now >= dies) lose(); else if (now >= bites) restart(); else power(); continue; }
+        if (again) { forget(); bitten = false; begin(); continue; }
+        if (handed) { pass(until); continue; }
         if (many && !stopped) {
           const stop = share(until, stops);
           if (!stop) show();
@@ -960,6 +1001,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
         while (!powered && revives < Infinity) { if (now >= revives) power(); else pass(revives); } // or the power coming back
         return;
       }
+      if (handed) { this.run(100_000); return; }
       if (many) {
         const was = begun, most = now + PATIENCE;
         share(most, undefined, () => { const t = jobs.running[0]; return begun > was && !!t && !t.waits && !t.blocked && t.wakes <= now && code[t.pc]?.is === Is.line; });
@@ -970,7 +1012,7 @@ export function createChip({ code: ops, start, globals, functions, buffers, text
       if (called() && !through) return interrupt();
       const from = pc, began = now;
       if (!waits()) startLine();
-      while (!stopped) {
+      while (!stopped && !handed) {
         if (now >= bites) return restart();
         if (now >= dies) return lose();
         if (called()) {

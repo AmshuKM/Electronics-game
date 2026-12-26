@@ -3,6 +3,8 @@ import type { Chip } from './chip';
 // What's outside the chip: things that listen to its pins, answer on its bus, or give it a voltage to measure. The chip knows only this much about them.
 
 export interface World {
+  /** What's in the chip's flash before it starts. */
+  saved?: { at: number; bytes: number[] }[];
   /** The voltage on a pin that measures, in thousandths of a volt. */
   millivolts?(pin: number): number;
   /** Something that listens to one pin, and prints what it hears. */
@@ -19,6 +21,8 @@ export interface World {
   trouble?: number;
   /** Whether somebody is sending. */
   onAir?: boolean;
+  /** Who it is, if that can be known. */
+  from?: string;
   /** What a recorder has drawn lately, from 0 to 255 each, and how many there have been altogether. */
   chart?: { drawn: number[]; total: number };
   /** How many ships have gone by, on each side. */
@@ -28,6 +32,8 @@ export interface World {
   days?: number;
   /** How dark it is, from 0 to 1. */
   dark?: number;
+  /** Set where it's always evening, and never day. */
+  evening?: boolean;
   /** Another chip out there, running the same program. */
   other?: Chip | null;
   /** Where `speed` or `place` has been, for a graph. */

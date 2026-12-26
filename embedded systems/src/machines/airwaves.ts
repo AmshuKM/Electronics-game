@@ -7,7 +7,7 @@ import { createEar, type Held, type Pins, type World } from '../chip/world';
 export const HEARS = 9, TALKS = 8, LAMP = 15; // the second serial port's two pins, and the usual one for a lamp
 const MS = 1000;
 /** Sends some bytes down a pin, starting so many microseconds from now. */
-const speak = (pins: Pins, bytes: number[], baud: number, after = 0) => { for (const w of wavesFor(bytes, 1e6 / baud)) pins.later(after + w.after, HEARS, w.level); };
+export const speak = (pins: Pins, bytes: number[], baud: number, after = 0) => { for (const w of wavesFor(bytes, 1e6 / baud)) pins.later(after + w.after, HEARS, w.level); };
 const bytesOf = (text: string) => [...text].map(c => c.charCodeAt(0));
 
 export const SHIPS = 4800; // bits a second

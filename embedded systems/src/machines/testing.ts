@@ -1,7 +1,11 @@
 // What the machines' tests share: trying a program, and playing a story by pressing things.
 import { compile } from '../chip/compile';
 import { NAP } from './beacon';
+import { TWO_PLACES } from './controller';
 import { TASKS } from './desk';
+import { tested } from './fog';
+import { AGREED } from './great';
+import { GUARDED } from './remote';
 import { pass, play, read, stepOf, type Action, type Game, type Machine } from '../game/game';
 
 export const trial = (m: Machine, sheet: string) => {
@@ -62,3 +66,5 @@ export const WATCH_ROOM: Record<string, [string, string][]> = {
     ['south++;\n      total++;', 'south++;\n      mutex_enter_blocking(&lock);\n      total++;\n      mutex_exit(&lock);'], ['north++;\n      total++;', 'north++;\n      mutex_enter_blocking(&lock);\n      total++;\n      mutex_exit(&lock);'],
   ],
 };
+/** And for the lamp room's. */
+export const LAMP_ROOM: Record<string, [string, string][]> = { controller: TWO_PLACES, remote: GUARDED, fog: tested(4), great: AGREED };

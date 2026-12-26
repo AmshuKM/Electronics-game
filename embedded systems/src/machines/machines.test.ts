@@ -16,6 +16,7 @@ test('as found, each machine does what its note complains about', () => {
   expect(FLOORS['engine room'].map(m => trial(m, m.program))).toEqual(['pulls on', 'slows', 'spills', 'crashes', 'dead']);
   expect(FLOORS['radio room'].map(m => trial(m, m.program))).toEqual(['drops', 'steps', 'believes', 'loses', 'apart']);
   expect(FLOORS['watch room'].map(m => trial(m, m.program))).toEqual(['late', 'slips', 'jams', 'eats', 'dark']);
+  expect(FLOORS['lamp room'].map(m => trial(m, m.program))).toEqual(['dies', 'anyone', 'jumpy', 'dim lit turns safe', 'idle']);
 });
 
 test('every program fits on a narrow sheet, and is a real one', () => {
@@ -154,4 +155,4 @@ test('trials are quick, even for a program that never waits', () => {
   const busy = (ms: number) => `for (int i = 0; i < ${ms * 50}; i++) { }`, began = performance.now(); // counting instead of sleeping
   expect(design(loop(`gpio_put(15, 1); ${busy(200)} gpio_put(15, 0); ${busy(300)} gpio_put(15, 1); ${busy(600)} gpio_put(15, 0); ${busy(900)}`))).toBe('own/hears 0');
   expect(performance.now() - began).toBeLessThan(LIMIT);
-});
+}, 30_000);

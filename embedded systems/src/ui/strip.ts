@@ -49,7 +49,7 @@ export function createStrip() {
   let rows: { pins: number[]; row: HTMLElement; paths: Element[]; ticks: Element; level: HTMLElement; spells: HTMLElement; graph?: Part['graph'] }[] = [], built = '', drawn = '', chip: Chip | null = null;
 
   function build({ machine }: Game) {
-    rows = machine.parts.filter(p => !['probe', 'swell', 'daylight'].includes(p.kind)).map(({ name, pins, graph }) => { // a voltage isn't on or off, so it has no line here
+    rows = machine.parts.filter(p => !['probe', 'swell', 'daylight', 'heat', 'remote'].includes(p.kind)).map(({ name, pins, graph }) => { // a voltage isn't on or off, so it has no line here
       const row = document.createElement('div'), label = document.createElement('p'), who = document.createElement('b'), level = document.createElement('span'), spells = document.createElement('small');
       const paths = graph ? [svg('path', { class: 'wants' }), svg('path')] : pins.map(() => svg('path')), ticks = svg('path', { class: 'tick' });
       who.textContent = pins.length > 1 ? `Pins ${pins[0]} to ${pins.at(-1)}` : `Pin ${pins[0]}`;

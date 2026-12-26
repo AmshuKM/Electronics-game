@@ -4,7 +4,8 @@ import page from '../../index.html?raw';
 import { openStore } from '../../../src/save/store';
 import type { MachineId } from '../game/game';
 import { FLOORS } from '../machines/lighthouse';
-import { ENGINE_ROOM, RADIO_ROOM, WATCH_ROOM } from '../machines/testing';
+import { ENGINE_ROOM, LAMP_ROOM, RADIO_ROOM, WATCH_ROOM } from '../machines/testing';
+import { buildFile, kitFor } from './board';
 import { LAMPS } from '../machines/shared';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { TowerState } from '../scene/towerView';
@@ -54,7 +55,8 @@ const load = () => {
 type Engine = 'winch' | 'motor' | 'pump' | 'crane';
 type Signal = 'radio' | 'chart' | 'link' | 'logbook';
 type Watch = 'desk' | 'ships' | 'harbour' | 'beacon';
-type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station' | 'hoist' | 'buoys' | 'winter' | Engine | Signal | Watch>;
+type Keeps = 'controller' | 'remote' | 'fog' | 'great';
+type Repair = Exclude<MachineId, 'mooring' | 'egg' | 'station' | 'hoist' | 'buoys' | 'winter' | 'own' | Engine | Signal | Watch | Keeps>;
 const FIX: Record<Repair, [string | RegExp, string]> = {
   lantern: [/1\);  \/\/ off/, '0);  // off'], bell: ['if (gpio', 'if (!gpio'], slipway: ['    sleep_ms(10);', '    was = pressed;\n    sleep_ms(10);'], foghorn: ['i <= count', 'i < count'],
   reading: ['slice, 4)', 'slice, 99)'], wind: ['0x90', '0x48'], log: [/19200([^]*)total = rain/, '9600$1total += rain'],
@@ -412,7 +414,7 @@ const WATCHES: Record<Watch, string> = { desk: 'Watch desk', ships: 'Ship counte
 const watchRoom = () => { radioRoom(); hit('Up to the watch room'); }, keepWatch = (id: Watch) => { hit(WATCHES[id], 'Open it'); for (const swap of WATCH_ROOM[id]!) type(...swap); hit('Load'); };
 const lanes = () => [...$('job-list').children].map(li => [li.children[0]!.textContent, li.children[1]!.textContent]);
 test('all of the watch room can be mended, and the lighthouse runs it', () => {
-  watchRoom(); expect(title()).toBe("The watch room can't keep up"); expect(find('Up to')).toBeUndefined(); expect(room).toMatchObject({ floor: 'watch room', next: 'desk' });
+  watchRoom(); expect(title()).toBe("The watch room can't keep up"); expect(find('Up to the lamp room')).toBeDefined(); expect(room).toMatchObject({ floor: 'watch room', next: 'desk' });
   for (const id of ['beacon', 'harbour', 'ships', 'desk'] as const) { keepWatch(id); expect(room.awake, id).toContain(id); hit('Back to the lighthouse'); }
   expect(title()).toBe('Four machines are awake'); expect($('body').textContent).toContain('a winter buoy'); expect(room.next).toBe('winter');
   wait(3); expect(room.worlds.ships!.printer!.text(room.chips.ships!.now)).toMatch(/^8 \+ 8 = 16\n/); expect(room.worlds.beacon!.days).toBeGreaterThan(30); heard = [];
@@ -438,4 +440,28 @@ test('the columns of the timeline are as tall as the time that a job had', () =>
 test('a battery has a line of its own, and says how long it would last', () => {
   watchRoom(); hit('Storm beacon', 'Open it', 'Run'); wait(6); expect(says()[2]).toBe('Battery: 7 days'); expect(says()[3]).toBe('VSYS: 20.0 mA'); expect($('strip').textContent).toContain('Current 20 mA'); expect($('strip').textContent).not.toContain('undefined');
   for (const swap of WATCH_ROOM.beacon!) type(...swap); hit('Load'); wait(8); expect(says()[2]).toMatch(/^Battery: \d weeks$/); expect(says()[3]).toBe('VSYS: 1.3 mA'); expect($('strip').textContent).toContain('Current 1.3 mA');
+});
+
+const KEEPS: Record<Keeps, string> = { controller: 'Lens controller', remote: 'Remote switch', fog: 'Fog detector', great: 'Great lamp' };
+const lampRoom = () => { watchRoom(); hit('Up to the lamp room'); }, keep = (id: Keeps) => { hit(KEEPS[id], 'Open it'); for (const swap of LAMP_ROOM[id]!) type(...swap); hit('Load'); }, lit = () => room.chips.great!.level(15);
+test('all of the lamp room can be mended, and the great lamp shines in the lighthouse', () => {
+  lampRoom(); expect(title()).toBe('The top of the lighthouse'); expect(find('Up to')).toBeUndefined(); expect(nameOf(find('Great lamp')!)).toBe('Great lamp, broken'); expect(nameOf(find('New machine')!)).toBe('New machine, not made yet');
+  for (const id of ['great', 'fog', 'remote', 'controller'] as const) { keep(id); expect(room.awake, id).toContain(id); hit('Back to the lighthouse'); }
+  expect(title()).toBe('Four machines are awake'); expect(room.next).toBe('own'); wait(1); expect(lit()).toBe(1); wait(15); expect(lit()).toBe(1); // it's always evening here
+  const { place } = room.worlds.great!; wait(4); expect(Math.abs(room.worlds.great!.place! - place!)).toBeCloseTo(0.5, 1); expect(room.chips.controller!.handed).toMatchObject({ version: 1 });
+  hit('Remote switch', 'Press the remote'); wait(0.4); expect(room.chips.remote!.level(15)).toBe(1); wait(12); expect(room.chips.remote!.level(15)).toBe(1); // whatever the stranger says
+});
+
+test('what is in the flash is told as programs, and as a message is told by its number and its seal', () => {
+  lampRoom(); hit('Lens controller', 'Open it', 'Run'); wait(1); const flash = () => [...$('flash-list').children].map(l => l.textContent); expect(flash()).toEqual(['0x0This program. It always goes first.', 'APPVersion 1, all of it.']);
+  expect(status()).toBe('The chip is running version 1 now. This program is over.'); expect(says()[4]).toBe('Lens: turning'); hit('One line'); expect(message()).toContain('This program is over'); hit('Run', 'Update'); wait(0.7); expect(flash()[1]).toBe('APPPart of a program.'); wait(1.5); expect(flash()[1]).toBe('APPVersion 2, all of it.');
+  hit('Back to the lighthouse', 'Remote switch', 'Open it', 'Run'); wait(0.2); hit('Remote'); wait(0.5); expect(says().slice(0, 3)).toEqual(['Remote: up', '', 'Radio: the keeper']); expect($('message-list').textContent).toMatch(/Number 254 says on\. Its seal is [\dA-F]{2}( [\dA-F]{2}){3}\.$/);
+  expect([...document.querySelectorAll<HTMLElement>('#tags .pin')].map(t => t.hidden)).toEqual([true, false, false]); // nothing joins the remote to the board
+});
+
+test('a machine of your own can be taken away and built', () => {
+  lampRoom(); hit('New machine', 'Design it'); expect(checks()).toHaveLength(3); type('// what should it do?', 'gpio_put(LAMP, is_pressed());'); hit('Load'); expect(title()).toBe('Nobody has ever made this before');
+  hit('Build it for real'); expect(($('board') as HTMLDialogElement).open).toBe(true); expect($('board-kit').textContent).toBe('target_link_libraries(your_project pico_stdlib hardware_adc)'); hit('Close'); expect(($('board') as HTMLDialogElement).open).toBe(false); expect(title()).toBe('Nobody has ever made this before');
+  expect(kitFor('#include <stdio.h>\n#include "pico/stdlib.h"\n#include "hardware/pwm.h"\n  #include "hardware/adc.h"\n#include "pico/multicore.h"\n#include "hardware/pwm.h"')).toEqual(['pico_stdlib', 'hardware_adc', 'hardware_pwm', 'pico_multicore']);
+  expect(buildFile('#include "pico/stdlib.h"')).toMatch(/pico_sdk_init\(\)\n\nadd_executable\(my_machine main\.c\)\ntarget_link_libraries\(my_machine pico_stdlib\)\npico_add_extra_outputs\(my_machine\)\n$/);
 });

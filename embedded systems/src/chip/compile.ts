@@ -55,15 +55,18 @@ const PICO = {
   mutex_init: ['& and a lock'], mutex_enter_blocking: ['& and a lock'], mutex_exit: ['& and a lock'],
   sleep_run_from_xosc: [], sleep_goto_sleep_for: ['a number of milliseconds', 'the function to run'], sleep_goto_dormant_until_pin: ['a pin', 'true or false', 'true or false'], sleep_power_up: [],
   hardware_alarm_set_callback: ['an alarm', 'NULL'], hardware_alarm_unclaim: ['an alarm'],
+  start_program: ['a place in the flash'],
+  mbedtls_md_info_from_type: ['a kind of seal'], mbedtls_md_hmac: ['the kind of seal', 'the list with the key', 'how many', 'the bytes to seal', 'how many', 'the list to fill'],
 } as const;
 const GIVES: Partial<Record<Pico, Type>> = { gpio_get: 'bool', time_us_32: 'uint', pwm_gpio_to_slice_num: 'uint', adc_read: 'half', i2c_init: 'uint', i2c_write_blocking: 'int', i2c_read_blocking: 'int', watchdog_caused_reboot: 'bool',
   uart_init: 'uint', uart_is_readable: 'bool', uart_is_readable_within_us: 'bool', uart_getc: 'byte', dma_claim_unused_channel: 'int', dma_channel_get_default_config: 'settings', dma_channel_is_busy: 'bool', save_and_disable_interrupts: 'uint',
   xTaskCreate: 'int', pdMS_TO_TICKS: 'uint', xSemaphoreCreateMutex: 'handle', xSemaphoreTake: 'int', xSemaphoreGive: 'int', xQueueCreate: 'handle', xQueueSend: 'int', xQueueReceive: 'int',
   multicore_fifo_pop_blocking: 'uint', multicore_fifo_rvalid: 'bool', sleep_goto_sleep_for: 'bool',
+  mbedtls_md_info_from_type: 'handle', mbedtls_md_hmac: 'int',
 };
 /** Which file each function comes from, if it isn't pico/stdlib.h. */
 const HEADERS: [starts: RegExp, header: string][] = [
-  [/^[vx]Task/, 'task.h'], [/^pdMS/, 'FreeRTOS.h'], [/^xSemaphore/, 'semphr.h'], [/^xQueue/, 'queue.h'], [/^multicore/, 'pico/multicore.h'], [/^mutex/, 'pico/mutex.h'], [/^sleep_(run|goto|power)/, 'pico/sleep.h'], [/^hardware_alarm/, 'hardware/timer.h'],
+  [/^[vx]Task/, 'task.h'], [/^pdMS/, 'FreeRTOS.h'], [/^xSemaphore/, 'semphr.h'], [/^xQueue/, 'queue.h'], [/^multicore/, 'pico/multicore.h'], [/^mutex/, 'pico/mutex.h'], [/^sleep_(run|goto|power)/, 'pico/sleep.h'], [/^hardware_alarm/, 'hardware/timer.h'], [/^mbedtls/, 'mbedtls/md.h'], [/^start_program/, 'handover.h'],
 ];
 const headerOf = (name: string) => {
   const of = HEADERS.find(([starts]) => starts.test(name));
@@ -86,7 +89,7 @@ const isKind = (word: string) => Object.hasOwn(KINDS, word);
 const WORDS = [...Object.keys(KINDS), 'void', 'const', 'volatile', 'if', 'else', 'while', 'for', 'break', 'continue', 'return', 'true', 'false'];
 const VALUES: Record<string, number> = { true: 1, false: 0, GPIO_OUT: 1, GPIO_IN: 0, GPIO_IRQ_EDGE_FALL: 4, GPIO_IRQ_EDGE_RISE: 8, GPIO_FUNC_UART: 2, GPIO_FUNC_I2C: 3, GPIO_FUNC_PWM: 4, GPIO_FUNC_SIO: 5, uart0: 0, uart1: 1, i2c0: 0, i2c1: 1, PICO_ERROR_GENERIC: -1,
   UART0_IRQ: 20, UART1_IRQ: 21, DREQ_ADC: 36, DREQ_FORCE: 63, DMA_SIZE_8: 0, DMA_SIZE_16: 1, DMA_SIZE_32: 2, XIP_BASE: 0x10000000, FLASH_SECTOR_SIZE: 4096, FLASH_PAGE_SIZE: 256, PICO_FLASH_SIZE_BYTES: 2097152,
-  NULL: 0, pdTRUE: 1, pdFALSE: 0, pdPASS: 1, pdFAIL: 0, portMAX_DELAY: -1,
+  NULL: 0, pdTRUE: 1, pdFALSE: 0, pdPASS: 1, pdFAIL: 0, portMAX_DELAY: -1, MBEDTLS_MD_SHA256: 9,
 };
 /** How many bytes one of each takes. */
 export const SIZES: Record<Type, number> = { int: 4, uint: 4, half: 2, byte: 1, bool: 1, settings: 4, handle: 4, lock: 4 };
@@ -101,6 +104,7 @@ const LATER: Record<string, string> = {
   mutex_try_enter: 'Use mutex_enter_blocking instead.', sleep_goto_sleep_until: 'Use sleep_goto_sleep_for instead.', sleep_goto_dormant_until_edge_high: 'Use sleep_goto_dormant_until_pin instead.', __wfi: 'Use sleep_ms, or pico/sleep.h.',
   sprintf: 'Use printf instead.', snprintf: 'Use printf instead.', uart_puts: 'Use printf, or uart_putc for one letter at a time.', puts: 'Use printf instead.', stdio_init_all: 'Use stdio_uart_init_full instead.', stdio_uart_init: 'Use stdio_uart_init_full instead.',
   pwm_set_clkdiv: 'Use pwm_set_wrap on its own.', pwm_set_chan_level: 'Use pwm_set_gpio_level instead.', pwm_init: 'Use pwm_set_wrap and pwm_set_enabled instead.', pwm_config: 'Use pwm_set_wrap and pwm_set_enabled instead.', time_us_64: 'Use time_us_32 instead.', absolute_time_t: 'Use time_us_32 instead.', add_repeating_timer_ms: 'Use time_us_32 instead.',
+  mbedtls_md_setup: 'Use mbedtls_md_hmac instead, which does it all in one go.', mbedtls_sha256: 'Use mbedtls_md_hmac instead. Anybody can work out a SHA-256, but only somebody with the key can work out that.', memcmp: 'Compare them in a loop.', memcpy: 'Copy them in a loop.',
   watchdog_reboot: 'Use watchdog_enable instead.', watchdog_disable: NOTHING, watchdog_enable_caused_reboot: 'Use watchdog_caused_reboot instead.', watchdog_hw: NOTHING,
   uart_tx_wait_blocking: 'Use uart_default_tx_wait_blocking, for uart0.', irq_set_priority: NOTHING, dma_channel_set_read_addr: NOTHING, dma_channel_set_trans_count: NOTHING, dma_channel_set_irq0_enabled: 'Use dma_channel_is_busy instead.', dma_channel_transfer_to_buffer_now: 'Use dma_channel_set_write_addr instead.',
   gpio_put_masked: 'Use gpio_put, or a register.', gpio_set_mask: 'Use the register gpio_set.', gpio_clr_mask: 'Use the register gpio_clr.', gpio_xor_mask: 'Use the register gpio_togl.',
@@ -179,7 +183,7 @@ function read(source: string): Words {
   function directive(text: string) {
     const [, word = '', rest = ''] = /^#\s*(\w*)\s*(.*?)\s*(?:\/[/*].*)?$/.exec(text.trimEnd()) ?? [];
     if (word === 'include') {
-      const [, , name = ''] = /^([<"])((?:std(?:io|int|bool|lib)|FreeRTOS|task|semphr|queue|pico\/(?:stdlib|stdio_uart|multicore|mutex|sync|sleep)|hardware\/(?:gpio|irq|timer|pwm|adc|i2c|uart|watchdog|dma|flash|sync|structs\/sio))\.h)[>"]$/.exec(rest) ?? [];
+      const [, , name = ''] = /^([<"])((?:std(?:io|int|bool|lib)|FreeRTOS|task|semphr|queue|handover|mbedtls\/md|pico\/(?:stdlib|stdio_uart|multicore|mutex|sync|sleep)|hardware\/(?:gpio|irq|timer|pwm|adc|i2c|uart|watchdog|dma|flash|sync|structs\/sio))\.h)[>"]$/.exec(rest) ?? [];
       if (!name) stop(line, `This chip can't find ${rest || 'a file with no name'}. It knows "pico/stdlib.h", <stdio.h>, and "hardware/" files for pwm, adc, i2c, watchdog, irq, dma, flash and sync.`);
       if (/^(task|semphr|queue)\.h$/.test(name) && !included.has('FreeRTOS.h')) stop(line, `"FreeRTOS.h" has to be included before "${name}".`);
       included.add(name);
@@ -475,7 +479,7 @@ function parse({ tokens, included, defined }: Words): Program {
     emit({ op: 'push', v: f });
   }
   /** A list of bytes, or the & of a single one, for a function that sends or receives them. */
-  function buffer(asks: string) {
+  function buffer(asks: string, fills = /read_blocking$|^dma/.test(asks)) {
     const single = maybe('&'), t = take(), v = t.kind === 'name' ? find(t.text) : undefined;
     if (!v) return t.kind === 'name' && !WORDS.includes(t.text) ? unknown(t) : stop(t.line, `${asks} needs a list here, or a variable with a & in front, not ${t.text}.`);
     const part = !!v.size && maybe('[');
@@ -485,7 +489,7 @@ function parse({ tokens, included, defined }: Words): Program {
       need(']');
     } else if (v.size ? single : !single) stop(t.line, v.size ? `${v.name} is a list, so it doesn't need a & here.` : `${v.name} needs a & in front here, to say where it is and not what's in it.`);
     if (v.window || (v.type !== 'byte' && !(asks.startsWith('dma') && v.type === 'half'))) stop(t.line, `${asks} works in bytes, so ${v.name} has to be uint8_t.`);
-    if (/read_blocking$|^dma/.test(asks)) mayChange(v, t.line);
+    if (fills) mayChange(v, t.line);
     if (!part) emit({ op: 'push', v: 0 });
     emit({ op: 'aim', at: buffers.push(v) - 1, size: v.size ?? 1, does: v.name });
   }
@@ -536,7 +540,7 @@ function parse({ tokens, included, defined }: Words): Program {
     while (!is(')') && next().kind !== 'end') {
       if (has) need(',');
       if (pico && wants[has] === 'the function to run') handler(pico);
-      else if (pico && /the bytes|the list/.test(wants[has] ?? '')) buffer(pico);
+      else if (pico && /the bytes|the list/.test(wants[has] ?? '')) buffer(pico, wants[has] === 'the list to fill' || undefined);
       else if (pico && wants[has] === '& and its settings') address(pico, 'settings');
       else if (pico && wants[has] === '& and a lock') address(pico, 'lock');
       else if (pico && wants[has] === '& and a variable') address(pico, null);

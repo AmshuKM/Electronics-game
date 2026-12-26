@@ -25,7 +25,9 @@ function places(kinds: Part['kind'][]): number[] {
   return kinds.length === 1 ? [wide ? 0.6 : 0.9] : kinds.length === 2 ? (wide ? [-1.05, 1.5] : [-1.35, 1.35]) : wide ? [-1.65, 0.25, 1.8] : [-1.75, 0, 1.75];
 }
 
-const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist', 'radio', 'swell', 'recorder', 'buoy', 'screen', 'channel', 'daylight', 'battery']; // these change without any of their pins doing so
+const MOVES: Part['kind'][] = ['clock', 'vane', 'probe', 'printer', 'winch', 'motor', 'lens', 'gauge', 'pump', 'crane', 'hoist', 'radio', 'swell', 'recorder', 'buoy', 'screen', 'channel', 'daylight', 'battery', 'heat', 'eye']; // these change without any of their pins doing so
+/** What a part's look depends on: its pins, or a finger if it hasn't any. */
+const linesOf = (part: Part) => (part.pins.length || !canPress(part) ? part.pins : [-1]);
 interface Placed { part: Part; device: Device; power: number[]; middle: Vector3 }
 
 export function createBenchView(calm: boolean): BenchView {
@@ -67,16 +69,16 @@ export function createBenchView(calm: boolean): BenchView {
 
   function build({ machine }: Game) {
     for (const o of [...parts.children]) { parts.remove(o); o.traverse(m => { if (m instanceof Mesh) m.geometry.dispose(); }); }
-    const order = ({ pins }: Part) => (!pins.length ? -2 : pins[0]! > 15 ? -1 : pins[0]!); // a wire from the back edge comes over the top, and down on the left. A battery has no pin of its own: it feeds the board, at that end
+    const order = ({ pins }: Part) => (!pins.length ? -100 : pins[0]! > 15 ? -pins[0]! : pins[0]!); // a wire from the back edge comes over the top, and down on the left. That edge runs the other way. A battery has no pin of its own: it feeds the board, at that end
     const across = [...machine.parts].sort((a, b) => order(a) - order(b)), spots = places(across.map(p => p.kind));
     placed = machine.parts.map(part => {
-      const { pins } = part, legs = pins.length ? pins.map(pin => `GP${pin}`) : ['VSYS'], nth = across.indexOf(part), device = deviceFor(part), at = new Vector3(spots[nth], 0, FRONT);
+      const { pins } = part, legs = pins.length ? pins.map(pin => `GP${pin}`) : part.kind === 'battery' ? ['VSYS'] : [], nth = across.indexOf(part), device = deviceFor(part), at = new Vector3(spots[nth], 0, FRONT);
       device.group.position.copy(at);
       parts.add(device.group);
       const ends = device.ends.map(e => e.clone().add(at).add(new Vector3(0, 0.19, 0.06))), many = pins.length > 1;
       const middles = legs.map((name, i) => wire(leg(name), ends[i]!, redWire, !pins.length || pins[i]! > 15 ? 0.45 : part.kind === 'button' || (canPress(part) && nth === 0 && !many) ? 0.36 : 0.14, many ? 0.024 : undefined));
-      wire(leg('GND', pins[0]! < 10 ? 2 : Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
-      return { part, device, power: pins.map(() => 0), middle: middles[Math.floor(pins.length / 2)]! };
+      if (legs.length) wire(leg('GND', pins[0]! < 10 ? 2 : Math.max(many ? 1 : 0, across.length - 1 - nth)), ends.at(-1)!, darkWire, 0.1, many ? 0.024 : undefined);
+      return { part, device, power: linesOf(part).map(() => 0), middle: middles[Math.floor(pins.length / 2)] ?? at };
     });
     lit = placed.find(p => ['lamp', 'board', 'signal'].includes(p.part.kind));
     if (lit) lamplight.position.x = lit.device.group.position.x;
@@ -90,8 +92,8 @@ export function createBenchView(calm: boolean): BenchView {
     const { chip, world, running, held } = game;
     if (running) still = time;
     for (const { part, power, device } of placed) {
-      const { kind, pins } = part, button = canPress(part);
-      pins.forEach((pin, i) => {
+      const { kind } = part, button = canPress(part);
+      linesOf(part).forEach((pin, i) => {
         const goal = button ? +held : running ? share(chip, pin, LOOKBACK) : chip.level(pin), was = power[i]!, near = Math.abs(goal - was) < 0.003;
         // eased, so a lamp told to flicker fast glows evenly and nothing flashes hard
         power[i] = near ? goal : was + (goal - was) * (1 - Math.exp(-dt * (button ? 26 : 11)));

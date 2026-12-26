@@ -131,14 +131,15 @@ export function createFigures() {
     if (key === messagesShown) return;
     messagesShown = key;
     messageList.replaceChildren(...(last.length ? last.map(({ bytes, over }) => {
-      const more = bytes.length - SEEN, extra = more > 0 ? `Then ${more} more, before the next ~.` : '';
-      return row(bytes.slice(0, SEEN).map(b => [hex(b), b === 0x7e ? 'start' : '']), bytes[0] !== 0x7e ? 'Only noise so far.' : g.machine.adds && over ? verdict(bytes) : extra);
+      const says = over && bytes[0] === 0x7e ? g.machine.message?.(bytes) : undefined, more = bytes.length - SEEN, extra = more > 0 ? `Then ${more} more, before the next ~.` : '';
+      return row(bytes.slice(0, says ? undefined : SEEN).map(b => [hex(b), b === 0x7e ? 'start' : '']), says ?? (bytes[0] !== 0x7e ? 'Only noise so far.' : g.machine.adds && over ? verdict(bytes) : extra));
     }) : [row([], 'Nothing has been heard yet.')]));
   }
-  function showFlash({ chip, loaded }: Game) {
-    const used = chip.flash(), names = new Map([...loaded.matchAll(/#define\s+(\w+)\s+(0x[\da-fA-F]+)/g)].map(m => [Number(m[2]), m[1]!])), key = used.map(s => `${s.at} ${s.erased} ${s.bytes.slice(0, 4).join()}`).join('|');
+  function showFlash({ chip, loaded, machine }: Game) {
+    const used = chip.flash(), names = new Map([...loaded.matchAll(/#define\s+(\w+)\s+(0x[\da-fA-F]+)/g)].map(m => [Number(m[2]), m[1]!])), says = used.map(s => machine.sector?.(s.bytes)), key = used.map((s, i) => `${s.at} ${s.erased} ${s.bytes.slice(0, 4).join()} ${says[i]}`).join('|');
     if (key === flashShown) return;
     flashShown = key;
+    if (machine.sector) { flashList.replaceChildren(row([['0x0', 'start']], 'This program. It always goes first.'), ...used.map((s, i) => row([[names.get(s.at) ?? hex(s.at), 'start']], says[i]!))); return; }
     flashList.replaceChildren(...(used.length ? used.map(s => row([[names.get(s.at) ?? hex(s.at), 'start'], ...[...s.bytes.slice(0, 4)].map((b): [string, string] => [hex(b), b === 0xff ? 'blank' : ''])], `${s.erased ? `Rubbed out ${s.erased === 1 ? 'once' : `${s.erased} times`}` : 'Never rubbed out'}.${s.bytes.slice(0, 256).every(b => b === 0xff) ? ' It is blank.' : ''}`)) : [row([], 'Nothing has been saved yet.')]));
   }
 
@@ -209,7 +210,7 @@ export function createFigures() {
   return {
     live(g: Game) {
       const pin = outputsOf(g.machine).flatMap(p => p.pins).find(p => g.chip.counter(p)), count = pin === undefined ? null : g.chip.counter(pin);
-      counter.hidden = !/\bpwm_/.test(g.loaded) || g.machine.parts.some(p => ['needle', 'motor', 'crane'].includes(p.kind)); // these already show how much of the time their pin is on
+      counter.hidden = !/\bpwm_/.test(g.loaded) || (!g.machine.brief?.broken && g.machine.parts.some(p => ['needle', 'motor', 'crane'].includes(p.kind))); // these already show how much of the time their pin is on
       if (g.chip !== chip) { dots = -1; messagesShown = flashShown = '?'; chip = g.chip; last = undefined; said.forEach(row => { row.hidden = true; }); put($('bus-quiet'), 'Nothing has been said yet.'); }
       const { shows } = g.machine;
       letters.hidden = shows !== 'letters';

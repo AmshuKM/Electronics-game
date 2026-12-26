@@ -1,16 +1,19 @@
 // What's on each floor, in the order it's best to mend things, and what the lighthouse's card says about it.
-import { canPress, type Machine, type MachineId } from '../game/game';
+import { canPress, isDesign, type Machine, type MachineId } from '../game/game';
 import type { Save } from '../save/record';
 import { beacon } from './beacon';
 import { bell } from './bell';
 import { buoys } from './buoys';
 import { chart } from './chart';
 import { clock } from './clock';
+import { controller } from './controller';
 import { counter } from './counter';
 import { crane } from './crane';
 import { desk } from './desk';
 import { egg } from './egg';
+import { fog } from './fog';
 import { foghorn } from './foghorn';
+import { great } from './great';
 import { harbour } from './harbour';
 import { hoist } from './hoist';
 import { lantern } from './lantern';
@@ -19,9 +22,11 @@ import { log } from './log';
 import { logbook } from './logbook';
 import { mooring } from './mooring';
 import { motor } from './motor';
+import { own } from './own';
 import { pump } from './pump';
 import { radio } from './radio';
 import { reading } from './reading';
+import { remote } from './remote';
 import { ships } from './ships';
 import { signal } from './signal';
 import { slipway } from './slipway';
@@ -32,12 +37,12 @@ import { winch } from './winch';
 import { wind } from './wind';
 import { winter } from './winter';
 
-export type Floor = 'boathouse' | 'clock room' | 'weather room' | 'engine room' | 'radio room' | 'watch room';
+export type Floor = 'boathouse' | 'clock room' | 'weather room' | 'engine room' | 'radio room' | 'watch room' | 'lamp room';
 /** From the ground up. */
 export const FLOORS: Record<Floor, Machine[]> = {
   boathouse: [lantern, bell, slipway, foghorn, mooring], 'clock room': [tide, signal, clock, counter, egg], 'weather room': [reading, thermometer, log, wind, station],
   'engine room': [winch, motor, pump, crane, hoist], 'radio room': [radio, chart, link, logbook, buoys],
-  'watch room': [desk, ships, harbour, beacon, winter],
+  'watch room': [desk, ships, harbour, beacon, winter], 'lamp room': [controller, remote, fog, great, own],
 };
 export const STOREYS = Object.keys(FLOORS) as Floor[];
 export const MACHINES: Machine[] = Object.values(FLOORS).flat();
@@ -65,6 +70,7 @@ const ASLEEP: Record<Floor, { title: string; body: string }> = {
   'engine room': { title: 'The engine room has seized up', body: "These machines move things, and the things push back. From here on nobody will tell you where to look, but the hints are there if you want them." },
   'radio room': { title: 'The radio room is full of noise', body: "Up here things keep arriving, whether the chip is ready for them or not. Some of them are wrong. And the power can't be trusted either." },
   'watch room': { title: 'The watch room can\'t keep up', body: "Up here one chip has several jobs at once. Each of them is right by itself. It's when two of them meet that things go wrong, and that's no fault of any one line." },
+  'lamp room': { title: 'The top of the lighthouse', body: "Once you've gone home, these will have to look after themselves. They're sent new programs, strangers talk to them, and things happen that nobody thought of. And in the middle of it all is the great lamp, dark for forty years." },
 };
 
 export type Does = 'open' | 'power' | 'press' | 'restart' | 'stairs';
@@ -73,18 +79,22 @@ export interface RoomCard { title: string; body: string; note?: string; buttons:
 export function roomCard(save: Save, picked: MachineId | null, floor: Floor): RoomCard {
   const here = FLOORS[floor], next = suggested(save, floor), working = here.filter(m => isMended(save, m)).length, other = elsewhere(save, floor), below = STOREYS.slice(0, STOREYS.indexOf(floor)).find(f => suggested(save, f));
   if (!picked) {
+    if (!next && !other) {
+      return floor === 'boathouse' ? { title: 'The lighthouse is awake', body: "Every light, bell and motor in it is running a program of yours, and so is the great lamp. Ships can see it from twenty miles away. They don't know your name, but they know where they are.", buttons: [{ label: stairs(floor, 'lamp room'), does: 'stairs', machine: 'great' }] }
+        : { title: 'The lighthouse is awake', body: 'From the boathouse to the great lamp, everything in it is running a program of yours. There\'s nothing left to mend. Go outside, and see what it looks like from there.', buttons: [{ label: 'Go outside', does: 'stairs', machine: 'lantern' }] };
+    }
     if (!next) {
       return {
         title: `The ${floor} is awake`,
-        body: `Everything here is running your programs. ${other ? `The ${other} still needs you.` : "The floor above is still asleep. It hasn't been built yet."}`,
+        body: `Everything here is running your programs. The ${other} still needs you.`,
         buttons: other ? [{ label: stairs(floor, other), does: 'stairs', machine: suggested(save, other)! }] : [],
       };
     }
-    const { name, brief } = machine(next), early = below && !working ? ` It's easier once the ${below} is awake.` : '';
-    const { title, body } = working ? { title: working === 1 ? 'One machine is awake' : `${['', '', 'Two', 'Three', 'Four'][working]} machines are awake`, body: brief ? `One thing is still missing: ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}. This one is yours to design.` : `Next, the ${name}.` } : ASLEEP[floor];
-    return { title, body: body + early, buttons: [{ label: `${brief ? 'Design' : 'Open'} the ${name}`, does: 'open', machine: next }] };
+    const { name } = machine(next), design = isDesign(machine(next)), early = below && !working ? ` It's easier once the ${below} is awake.` : '';
+    const { title, body } = working ? { title: working === 1 ? 'One machine is awake' : `${['', '', 'Two', 'Three', 'Four'][working]} machines are awake`, body: design ? `One thing is still missing: ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}. This one is yours to design.` : `Next, the ${name}.` } : ASLEEP[floor];
+    return { title, body: body + early, buttons: [{ label: `${design ? 'Design' : 'Open'} the ${name}`, does: 'open', machine: next }] };
   }
-  const { id, name, note, parts, brief, endsForGood } = machine(picked), saved = save.machines[id];
+  const { id, name, note, parts, endsForGood } = machine(picked), design = isDesign(machine(picked)), saved = save.machines[id];
   if (saved?.mended !== undefined) {
     return {
       title: `The ${name} works`, body: "It's running your program.",
@@ -96,5 +106,5 @@ export function roomCard(save: Save, picked: MachineId | null, floor: Floor): Ro
     };
   }
   const first = next && here.findIndex(m => m.id === next) < here.findIndex(m => m.id === id) ? machine(next) : null;
-  return { title: `The ${name}`, body: first ? (brief ? "This one's easier once everything else works." : `This one's easier after the ${first.name}.`) : '', note, buttons: [{ label: brief ? 'Design it' : 'Open it', does: 'open', machine: id }] };
+  return { title: `The ${name}`, body: first ? (design ? "This one's easier once everything else works." : `This one's easier after the ${first.name}.`) : '', note, buttons: [{ label: design ? 'Design it' : 'Open it', does: 'open', machine: id }] };
 }

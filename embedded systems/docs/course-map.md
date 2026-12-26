@@ -1,6 +1,6 @@
 # The sleeping lighthouse: course map
 
-Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. The boathouse, the clock room, the weather room, the engine room, the radio room and the watch room (floors 1 to 6) are built.
+Status: the overall shape was approved on 25 December 2026. The machines and their order are a proposal. All seven floors are built.
 
 **Who it's for.** A curious adult who has never written a line of code.
 
@@ -156,4 +156,6 @@ Facts about pins come from the [Pico's own software kit](https://github.com/rasp
 
 **And the watch room** ([design](superpowers/specs/2026-12-26-watch-room-design.md)). The chip can now do several jobs at once, as tasks or on its second core, with locks and queues between them, and it can sleep. The sheet draws who had the chip and when, and says who's waiting for whom. The strip draws the current, and the battery says how long it would last.
 
-Next is the lamp room, the last floor. It needs two places for a program and something that chooses between them, tests that run against a chip that isn't there, and the great lamp to light.
+**And the lamp room** ([design](superpowers/specs/2026-12-26-lamp-room-design.md)), which is the last. The chip can now hand over to another program in its flash, and seal and check messages. Tests run on the sheet. The great lamp shines over the sea, and the last machine is the learner's own, with a page about building it for real.
+
+That's the whole map. Still to do from it: an earlier machine coming back with a different fault, which was planned as the way to revise. And nobody has yet built a real machine from it, tried it as a beginner, or reviewed it as a teacher.

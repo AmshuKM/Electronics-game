@@ -1,5 +1,5 @@
 // The program on its sheet of paper: typing on it, running it, and the boxes that show what's in the chip's memory.
-import { isEdited, type Action, type Game } from '../game/game';
+import { isEdited, isTrying, type Action, type Game } from '../game/game';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const GUTTER = 40; // pixels: where the line numbers are
@@ -97,8 +97,10 @@ export function createSheet(send: (a: Action) => void) {
   function live(g: Game) {
     const { chip } = g, line = isEdited(g) ? -1 : chip.line ?? -1; // its lines aren't these lines any more
     marked = mark(marked, line, 'now');
-    put(status, isEdited(g) ? "You've changed the sheet. The chip still has the old program."
+    put(status, isTrying(g) ? 'The chip is trying one part alone. Your sheet is just as you left it.'
+      : isEdited(g) ? "You've changed the sheet. The chip still has the old program."
       : !chip.powered ? 'There is no power.'
+      : chip.handed ? `The chip is running version ${chip.handed.version} now. This program is over.`
       : chip.stopped ? (chip.stopped.crashed ? 'The chip has crashed.' : 'The program has finished.')
       : (g.running ? 'Running.' : `Paused. Line ${chip.line} is next.`) + (chip.restarts ? ` The watchdog has restarted it ${chip.restarts === 1 ? 'once' : `${chip.restarts} times`}.` : ''));
 

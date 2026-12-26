@@ -2,7 +2,7 @@
 import { button } from '../../../src/ui/panel';
 import type { Chip } from '../chip/chip';
 import type { World } from '../chip/world';
-import { canPress, type Game, type MachineId, type Part } from '../game/game';
+import { canPress, isDesign, type Game, type MachineId, type Part } from '../game/game';
 import { elsewhere, floorOf, MACHINES, nextTo, stairs, STOREYS, type Floor } from '../machines/lighthouse';
 import { handOf, numberOn } from '../machines/shared';
 import type { Save } from '../save/record';
@@ -35,9 +35,10 @@ const percent = (level: number) => `${Math.round(level * 100)}%`;
 /** What's on a part's wires. */
 function wiresOf({ kind, pins }: Part, chip: Chip, world: World): string {
   if (kind === 'battery') return `VSYS: ${(world.mA ?? 0).toFixed(1)} mA`;
+  if (!pins.length) return '';
   const name = pins.length > 1 ? `pins ${pins[0]}\u2013${pins.at(-1)}` : `pin ${pins[0]}`;
   if (kind === 'lens' && (world.speed ?? 0) > 5) return `${name}: ticking`;
-  if (kind === 'probe' || kind === 'swell' || kind === 'daylight') return `${name}: ${((world.millivolts?.(pins[0]!) ?? 0) / 1000).toFixed(2)} V`;
+  if (kind === 'probe' || kind === 'swell' || kind === 'daylight' || kind === 'heat' || kind === 'eye') return `${name}: ${((world.millivolts?.(pins[0]!) ?? 0) / 1000).toFixed(2)} V`;
   return `${name}: ${chip.counter(pins[0]!) ? percent(chip.level(pins[0]!)) : pins.map(chip.level).join('')}`;
 }
 
@@ -64,6 +65,7 @@ export function createTags(stage: LightStage, finger: Finger) {
       const main = canPress(part) ? press : document.createElement('span'), wires = document.createElement('span');
       if (main !== press) main.className = 'pill';
       wires.className = 'pill small pin';
+      wires.hidden = part.kind === 'remote'; // nothing joins it to the board
       return { part, main, wires };
     });
     layer.replaceChildren(...tags.flatMap(t => [t.main, t.wires]));
@@ -85,7 +87,12 @@ export function createTags(stage: LightStage, finger: Finger) {
   };
   stage.onFrame(() => {
     if (layer.hidden) return;
-    tags.forEach(({ main, wires }, i) => { setPlace(main, stage.mat.where(i)); setPlace(wires, stage.mat.where(i, true)); });
+    const spots = tags.map((_, i) => stage.mat.where(i)), left = (i: number) => spots.filter(s => (s?.x ?? 0) < (spots[i]?.x ?? 0)).length;
+    tags.forEach(({ main, wires }, i) => {
+      setPlace(main, spots[i]!);
+      setPlace(wires, stage.mat.where(i, true));
+      main.classList.toggle('raised', tags.length > 3 && left(i) % 2 > 0); // on a phone, four don't fit in one row
+    });
   });
   return { live };
 }
@@ -94,9 +101,10 @@ export function createTags(stage: LightStage, finger: Finger) {
 export function createThings(stage: LightStage, pick: (id: MachineId) => void, climb: (to: Floor) => void) {
   const layer = document.getElementById('things')!;
   let floor: Floor = 'boathouse';
-  const tags = MACHINES.map(({ id, name, brief }) => {
+  const tags = MACHINES.map(m => {
+    const { id, name } = m;
     const main = button(name[0]!.toUpperCase() + name.slice(1), 'pill', () => pick(id));
-    return { id, main, brief };
+    return { id, main, design: isDesign(m) };
   }), steps = ([1, -1] as const).map(way => ({ way, el: button('', 'pill stairs', () => climb(nextTo(floor, way)!)) }));
   layer.append(...tags.map(t => t.main), ...steps.map(s => s.el));
   const follow = () => {
@@ -108,10 +116,10 @@ export function createThings(stage: LightStage, pick: (id: MachineId) => void, c
   return {
     show(save: Save, on: Floor, next: MachineId | null, picked: MachineId | null) {
       floor = on;
-      for (const { id, main, brief } of tags) {
+      for (const { id, main, design } of tags) {
         const m = save.machines[id];
         main.hidden = floorOf(id) !== floor;
-        main.setAttribute('aria-label', `${main.textContent}, ${m?.mended === undefined ? (brief ? 'not made yet' : 'broken') : m.on ? 'mended and on' : 'mended and off'}${id === next ? ', best to do next' : ''}`);
+        main.setAttribute('aria-label', `${main.textContent}, ${m?.mended === undefined ? (design ? 'not made yet' : 'broken') : m.on ? 'mended and on' : 'mended and off'}${id === next ? ', best to do next' : ''}`);
         main.setAttribute('aria-pressed', String(id === picked));
         main.classList.toggle('next', id === next);
       }

@@ -134,7 +134,7 @@ export const ships: Machine = {
       'Both at once',
       "`total++` is really three steps: read the number, add one, write it back. If the second core reads it in between, both have the same number, both add one, and both write the same answer. Two ships, and the total goes up by one. It's called a **race**. Only one of them should be allowed at `total` at a time, and that's what a **lock** is for. Or you could see to it that no number has two owners.",
       "Either put a lock round both of the lines that change total, or don't keep a total at all.",
-      'The short way: print north + south in place of total, and take out both total++ lines. With a lock: under line 3, write #include "pico/mutex.h" Under line 11, write mutex_t lock; In main, before line 37, write mutex_init(&lock); And put mutex_enter_blocking(&lock); before each total++; and mutex_exit(&lock); after it.',
+      'The short way: print north + south in place of total, and take out both total++ lines. With a lock: under the last #include, write #include "pico/mutex.h" Under volatile int total = 0; write mutex_t lock; In main, just before multicore_launch_core1(watch_south); write mutex_init(&lock); And put mutex_enter_blocking(&lock); before each total++; and mutex_exit(&lock); after it.',
       {
         slips: ['Do both cores use the lock? One that is only used by one of them keeps nobody out.', 'Both total++ lines need mutex_enter_blocking(&lock); before them, and mutex_exit(&lock); after. Turning interrupts off is no help: that only stops things on its own core.'],
         stops: ['Who has the lock, and has it been given back?', 'After every mutex_enter_blocking(&lock); there has to be a mutex_exit(&lock); whichever way the program goes.'],
