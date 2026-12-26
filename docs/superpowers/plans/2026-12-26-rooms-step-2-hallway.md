@@ -241,10 +241,10 @@ Built on 26 December 2026. Everything here was measured in Chrome on one compute
 
 | | Limit in the design | Now |
 |---|---|---|
-| The hallway's download, compressed | 40 KB | 23.9 KB |
+| The hallway's download, compressed | 40 KB | 25.2 KB |
 | Shapes in the hallway | 250 | 89 |
 | Triangles in the hallway | 100,000 | 39,594 |
-| The living room's script | shouldn't grow | 226.7 KB, from 221.8 after step 1 |
+| The living room's script | shouldn't grow | 226.9 KB, from 221.8 after step 1 |
 
 The living room's script grew by 5 KB. The dim lamp, the doors, the floor plan and the words for a room that didn't arrive are all needed there.
 
@@ -270,7 +270,7 @@ One picture is held up for 0.2 to 1 second on each trip, while the new room's pa
 - The finished porch light glowed in the middle of the night, with a button to turn it off. It waits in the dark now, and "Let it be dusk" shows it.
 - "Rooms" pushed the last button onto a row of its own on the book light's mat at 1280 wide.
 
-**What the truth hunt found:** about twenty untrue sentences, each now with its own test. The commonest kind was a sentence written for the mat as it's found, said of one that had changed. It also asks the judge about every fixed sentence, whether a walk gets to it or not. That found a wrong answer's reply that no walk had reached.
+**What the truth hunt found:** more than twenty untrue sentences, each now with its own test. The commonest kind was a sentence written for the mat as it's found, said of one that had changed. It also asks the judge about every fixed sentence, whether a walk gets to it or not. That found a wrong answer's reply that no walk had reached.
 
 **Decisions made while building,** besides those above:
 
@@ -283,5 +283,12 @@ One picture is held up for 0.2 to 1 second on each trip, while the new room's pa
 - The kitchen's door doesn't glow, since it leads nowhere yet.
 - The lamp by the armchair comes back only if it was mended before.
 - There's no page to print for the porch light until somebody has built one from real parts.
+
+**The fresh review** found one fault that broke the mat, nine that said something untrue or gave advice that couldn't help, and a dozen smaller ones. The worst was a porch light that only comes on at dawn, which is what the night light's own what-if leads to: its card, bars and meter stopped working. All are mended, each with a test that failed first, but for these two:
+
+- Someone who finishes the hallway before the living room sees the reading lamp go dim as soon as they first mend it. The design's words allow it.
+- If the engine ever gave up on a mat, the card would go on saying that it's being tried out. No mat has made it give up.
+
+It also showed that the hunt's judge asked the story's own memory about the past, and never read the bars. It now keeps a memory of its own, reads all four bars, and begins from the porch lights that people are likely to build first.
 
 **Not checked:** real parts, a real phone, a beginner or a teacher.
