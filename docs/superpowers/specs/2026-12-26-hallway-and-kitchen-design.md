@@ -91,7 +91,7 @@ A `Happening` is a plain fact with a time: a chip's output went low, a transisto
 
 This was tried for this design. A throwaway simulator outside the repository matched the known sums to 0.003 V, 0.6 mA and 0.3% on time. The five trickiest results were worked out again from hand-written equations in another language. They agreed to within 4% on motor speed, 3% on the scale and 0.1 °C on the fridge.
 
-A separate check then ran nine of the ten circuits through another program, and found two faults in the throwaway simulator. Its transistor turned on about 0.17 V too early, and it added a stray 2 mV to the scale. Both are corrected, every table here was run again, and the transistor now follows the standard law to within 0.002 V. The repairs all still work with transistor gains from 100 to 400.
+A separate check then ran nine of the ten circuits through another program, and found two faults in the throwaway simulator. Its transistor turned on about 0.17 V too early, and it added a stray 2 mV to the scale. Both are corrected, every table here was run again, and the transistor now follows the standard law to within 0.002 V. The repairs all still work with transistor gains from 100 to 400. Hand-written equations have since checked the hand mixer and the cooker fan too, to within 1% of full speed and 4 mA. They found one more fault, now corrected: the throwaway simulator stopped any wheel that was turning very slowly.
 
 **How it stays fast on a phone.** The throwaway version was timed in Chrome on this computer, then with the computer slowed 4 and 6 times to stand in for phones.
 
@@ -414,7 +414,7 @@ The mat starts with a chip already powered, and the learner picks which: the tim
 | The same with 4700 ohms | 50% | 67% | 85% | 0.06 W |
 | Two comparators, one making a ramp and one comparing it | 0% | 62% | 100% | 0.13 W |
 | **Fails:** the mixer with 10,000 ohms | 69% | 81% | 92% | 0.09 W |
-| **Fails:** the mixer with 1000 ohms | 0% | 28% | 52% | 0.01 W |
+| **Fails:** the mixer with 1000 ohms | 9% | 28% | 52% | 0.01 W |
 | **Fails:** sensor straight onto a transistor | 0% | 55% | 100% | **0.47 W** |
 
 The last one is what most people would try first. It nearly works, and it cooks the transistor whenever the fan is neither off nor flat out. That's why pulses exist. The two-comparator design was simulated but not yet laid out on the grid.
@@ -674,7 +674,7 @@ These are the circuits that every reading above came from, mended. `r0c0` is the
 | Fridge's wobble | 0.25 °C every 2.3 seconds, plus 0.12 °C every 0.7 seconds |
 | The porch's evening | From 1000 lux to 300 in twenty minutes, to 3.4 in half an hour, then to 0.05 in another half hour. Dawn climbs back to 3.4 in half an hour, then to 1000 in an hour and a half |
 
-The door alarm needs a transistor that takes a moment to respond (1 nF across its middle leg is enough), or its memory would depend on the order of the sums and not on the circuit. Its 15,000 ohm resistor matters too. With 10,000 there, transistors of a lower gain made it sound as soon as the battery went on.
+The door alarm needs a transistor that takes a moment to respond (1 nF across its middle leg is enough), or its memory would depend on the order of the sums and not on the circuit. Its 15,000 ohm resistor matters too. As the battery goes on, the two transistors race, and with 10,000 there it's nearly a tie: one unlike pair in fifteen made it sound at once. With 15,000, none did. The simulator must take small enough steps to follow that race, or it picks the wrong winner.
 
 ## Left to the builder
 
