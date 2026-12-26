@@ -12,7 +12,7 @@ import { createApp } from './app';
 
 let room: RoomState, at: string, stored: string | null, refuse: boolean, clock: number, zoom: Zoom;
 const stage: Stage = {
-  mat: { show() {}, zoom(to) { zoom = to; }, box: () => ({ x: 0, y: 0, width: 400, height: 300 }), where: () => ({ x: 0, y: 0 }), pick: () => ({ meter: true }) },
+  mat: { show() {}, live() {}, zoom(to) { zoom = to; }, box: () => ({ x: 0, y: 0, width: 400, height: 300 }), where: () => ({ x: 0, y: 0 }), pick: () => ({ meter: true }) },
   room: { show(state) { room = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'torch' },
   moving: false, go(to) { at = to; }, frame() {}, onFrame() {},
 };

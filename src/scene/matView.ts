@@ -5,15 +5,18 @@ import {
 } from 'three';
 import { needle } from '../gadgets/gauge';
 import { meterShows, type Gadget, type Game } from '../game/game';
-import { COLS, crossesFromA, FLOWING, isBlown, post, ROWS, TRICKLE, TRIMMER_MOST, type Placed, type PostId } from '../mat/board';
+import { COLS, crossesFromA, FLOWING, isBlown, isRail, mostOf, post, rowCol, ROWS, TRICKLE, type Placed, type PostId, type Reading } from '../mat/board';
 import { aim, onScreen, type Rect, type View } from './camera';
-import { fuseModel, matModel, meterModel, modelFor, oldMeterModel, postModel, probeModel, REACH, type Hand, type Model } from './models';
+import { steady } from './flash';
+import { fuseModel, matModel, meterModel, modelFor, oldMeterModel, postModel, probeModel, REACH, type Hand, type Model, type MoreModels } from './models';
 import { ball, canvasTexture, darkWire, redWire, through, tube } from './paint';
 import { shift, WHOLE, type Zoom } from './zoom';
 
 export type Spot = { post: PostId } | { part: string } | { fuse: true } | { meter: true };
 export interface MatView {
   show(game: Game): void;
+  /** On a mat with a clock: what flowed in the last few moments, how long they took on the wall, and how fast the mat's clock is going. */
+  live(game: Game, moments: readonly Reading[], passed: number, clock: number): void;
   /** Where something is, in window pixels. */
   where(spot: Spot): { x: number; y: number } | null;
   pick(x: number, y: number): Spot | null;
@@ -22,20 +25,36 @@ export interface MatView {
   box(): Rect | null;
 }
 
-const WIDTH = 7.2, DEPTH = 4.75, PITCH = 1.02;
+/** Where everything goes on one kind of mat. */
+export interface Layout {
+  width: number; depth: number; middle: number; // middle: how far down the mat's own middle is from the middle of its posts
+  pitch: number; posts: PostId[]; edge: number; // edge: room kept clear at each side
+  /** Where a post is, or the end of a part that also goes to another one, which matters on a long rail. */
+  at(p: PostId, other?: PostId, wire?: boolean): Vector3;
+  fuse: Vector3;
+  meter: Vector3 | null; // null: it isn't on the mat, and its leads come over the top edge
+  /** Anything else that's always there. */
+  scenery?(): Object3D;
+  models?: MoreModels;
+  /** Places along a rail that a tap can land on. */
+  bars?: { post: PostId; at: Vector3 }[];
+}
+const PITCH = 1.02;
 const MAX_DOTS = 320, DOT_GAP = 0.27, ARROW_GAP = 0.7, DOT_SPEED = 16;
-const at = (p: PostId): Vector3 => {
-  const [row = 0, col = 0] = (p.match(/\d+/g) ?? []).map(Number);
-  return new Vector3((col - 2) * REACH - 0.9, 0, (row - 1.5) * REACH - 0.2);
+export const GRID = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
+/** The living room's mats: a grid of posts, with the meter lying beside it. */
+const PLAIN: Layout = {
+  width: 7.2, depth: 4.75, middle: 0, pitch: PITCH, posts: GRID, edge: 0.45,
+  at(p) { const [row, col] = rowCol(p); return new Vector3((col - 2) * REACH - 0.9, 0, (row - 1.5) * REACH - 0.2); },
+  fuse: new Vector3(-0.9, 0, 2.0), meter: new Vector3(2.65, 0, -0.35),
 };
-const POSTS = Array.from({ length: ROWS * COLS }, (_, i) => post(Math.floor(i / COLS), i % COLS));
-const CENTRE = new Vector3(), METER = new Vector3(2.65, 0, -0.35), FUSE = new Vector3(-0.9, 0, 2.0);
 
-interface Shown { key: string; placed: Placed; model: Model; blown: boolean; amps: number; power: number; glow: number; drop: number; hand: Swing }
+interface Shown { key: string; placed: Placed; model: Model; blown: boolean; amps: number; power: number; glow: number; drop: number; hand: Swing; flow: number[]; calm: ReturnType<typeof steady>; turning: number } // flow: into each leg, smoothed. turning: how fast its wheel goes, if the mat knows
 /** Where a needle or a dial is along its travel, from 0 to 1, and where it's going. */
 interface Swing { at: number; to: number }
 const CREEP = 0.008; // how fast the one mark in a trickle goes
 const SPIN = 7; // radians a second, on a fresh battery
+const GEARED = 22; // a real one is a blur at 2000 turns a minute, so where its true speed is known it's shown this many times slower
 /** A real motor slows down a lot on a tired battery, so the wheel does too: full speed at 200 mA, a third of that at 150. */
 const spin = (amps: number) => (Math.abs(amps) < 0.05 ? 0 : Math.sign(amps) * Math.min(1.5, Math.max(0.12, 1 - (0.2 - Math.abs(amps)) * 13.3)));
 const swing = ({ on, from, to }: Hand, at: number) => { on.rotation.y = from + (to - from) * at; };
@@ -43,10 +62,13 @@ const FLASH = 1.8, LED_FULL = 0.02; // how bright an LED is as it dies, and the 
 /** A meter lead: the probe on its end, where that's going, and the wire back to the meter. */
 interface Lead { probe: ReturnType<typeof probeModel>; wire: Mesh; rest: Vector3; tip: Vector3; goal: Vector3; from: string; side: number }
 
-export function createMatView(calm: boolean): MatView & View {
+export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middle, pitch, posts: POSTS, edge, at, fuse: FUSE, meter: beside, scenery, models, bars = [] }: Layout = PLAIN): MatView & View {
+  const CENTRE = new Vector3(0, 0, middle), METER = beside ?? new Vector3(0.9, 0, middle - DEPTH / 2 - 0.5);
   const scene = new Scene(), camera = new PerspectiveCamera(26, 1, 0.5, 60);
 
-  scene.add(matModel(WIDTH, DEPTH));
+  const mat = matModel(WIDTH, DEPTH);
+  mat.position.z = middle;
+  scene.add(mat);
   const shade = new Mesh(new PlaneGeometry(WIDTH + 4.5, DEPTH + 4.5), new MeshBasicMaterial({
     transparent: true, depthWrite: false, map: canvasTexture(128, 128, g => {
       const r = g.createRadialGradient(64, 64, 22, 64, 64, 64);
@@ -57,16 +79,17 @@ export function createMatView(calm: boolean): MatView & View {
     }),
   }));
   shade.rotation.x = -Math.PI / 2;
-  shade.position.set(0, -0.4, 0.35);
+  shade.position.set(0, -0.4, middle + 0.35);
   scene.add(shade);
   for (const p of POSTS) { const m = postModel(); m.position.copy(at(p)); scene.add(m); }
   const fuse = fuseModel(), meter = meterModel(), old = oldMeterModel(), oldHand: Swing = { at: 0, to: 0 }, parts = new Group();
   fuse.group.position.copy(FUSE);
   for (const m of [meter, old]) m.group.position.copy(METER);
   scene.add(fuse.group, meter.group, old.group, parts);
+  if (scenery) scene.add(scenery());
 
   function lead(paint: typeof redWire, side: number): Lead {
-    const probe = probeModel(paint), wire = new Mesh(undefined, paint), rest = METER.clone().add(new Vector3(side * 0.35, 0.02, 1.62));
+    const probe = probeModel(paint), wire = new Mesh(undefined, paint), rest = METER.clone().add(new Vector3(side * 0.35, 0.02, beside ? 1.62 : 0));
     wire.castShadow = true;
     scene.add(probe.group, wire);
     return { probe, wire, rest, tip: rest.clone(), goal: rest.clone(), from: '', side };
@@ -98,7 +121,8 @@ export function createMatView(calm: boolean): MatView & View {
 
   const shown = new Map<string, Shown>();
   const mark = new Object3D(), up = new Vector3(0, 1, 0), v = new Vector3();
-  let flow = 0, settled = false, gadget: Gadget | null = null, warmth = 0, warmed = 0; // warmth: how much the gadget lights the mat
+  let flow = 0, settled = false, gadget: Gadget | null = null, warmth = 0, warmed = 0, clock = 1, lively = false; // warmth: how much the gadget lights the mat. clock: how fast time goes on it
+  const soft = steady();
 
   function remove(s: Shown) {
     parts.remove(s.model.group);
@@ -117,28 +141,29 @@ export function createMatView(calm: boolean): MatView & View {
     const seen = new Set<string>(), opening = shown.size === 0;
     for (const placed of game.board.placed) {
       const { part, a, b } = placed, id = part.id;
-      const crowded = part.kind === 'wire' && game.board.placed.some(p => p.part.kind !== 'wire' && [p.a, p.b].sort().join() === [a, b].sort().join());
+      const crowded = part.kind === 'wire' && !isRail(a) && !isRail(b) && game.board.placed.some(p => p.part.kind !== 'wire' && [p.a, p.b].sort().join() === [a, b].sort().join());
       const snapped = part.kind === 'wire' && !!part.fault && game.did.has('blamed'), blown = isBlown(part);
       const cracked = part.kind === 'resistor' && part.fault === 'open' && game.did.has(`tested:${id}`); // it looks like any other until then
-      const key = JSON.stringify([part.kind, part.kind === 'pack' ? [part.volts, part.mah] : part.kind === 'resistor' ? part.ohms : 0, part.kind === 'resistor' && !!part.fault, a, b, crowded, snapped, blown, cracked]);
+      const key = JSON.stringify([part.kind, part.kind === 'pack' ? [part.volts, part.mah] : part.kind === 'resistor' ? part.ohms : 0, part.kind === 'resistor' && !!part.fault, a, b, crowded, snapped, blown, cracked, ...(models && !['wire', 'button', 'door', 'sensor'].includes(part.kind) ? [part.name] : [])]);
       seen.add(id);
       let s = shown.get(id);
       if (s?.key !== key) {
         const isNew = !s, died = part.kind === 'led' && blown && !s?.blown && game.event === 'blown';
         if (s) remove(s);
-        const from = at(a), to = at(b);
-        const model = modelFor(part, { length: from.distanceTo(to), bow: bowOf(from, to, crowded), snapped }, cracked);
-        model.group.position.lerpVectors(from, to, 0.5);
-        model.group.rotation.y = -Math.atan2(to.z - from.z, to.x - from.x);
+        const from = at(a, b, part.kind === 'wire'), to = at(b, a, part.kind === 'wire');
+        const model = modelFor(part, { length: from.distanceTo(to), bow: bowOf(from, to, crowded), snapped }, cracked, models);
+        if (model.whole) model.group.position.copy(model.whole(from, to)); else model.group.position.lerpVectors(from, to, 0.5);
+        if (!model.upright) model.group.rotation.y = -Math.atan2(to.z - from.z, to.x - from.x);
         if (model.face) model.face.rotation.y = -model.group.rotation.y;
         parts.add(model.group);
-        s = { key, placed, model, blown, amps: 0, power: 0, glow: died && !calm ? FLASH : s?.glow ?? 0, drop: isNew && !opening && !calm ? 1 : 0, hand: s?.hand ?? { at: 0, to: 0 } };
+        s = { key, placed, model, blown, amps: 0, power: 0, glow: died && !calm ? FLASH : s?.glow ?? 0, drop: isNew && !opening && !calm ? 1 : 0, hand: s?.hand ?? { at: 0, to: 0 }, flow: s?.flow ?? [], calm: s?.calm ?? steady(), turning: s?.turning ?? 0 };
         shown.set(id, s);
       }
       s.placed = placed;
+      if (game.gadget.rails && lively) { if (part.kind === 'trimmer') s.hand.to = part.ohms / mostOf(part); continue; } // live() sees to the rest
       s.amps = game.reading?.amps(id) ?? 0;
       s.power = part.kind === 'bulb' ? Math.min(1.8, (s.amps ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)) : part.kind === 'led' ? Math.min(1.8, Math.abs(s.amps) / LED_FULL) : 0; // 1 is as bright as it's made to be
-      s.hand.to = part.kind === 'trimmer' ? part.ohms / TRIMMER_MOST : part.kind === 'gauge' ? needle(game.reading?.volts(a, b) ?? 0) : 0;
+      s.hand.to = part.kind === 'trimmer' ? part.ohms / mostOf(part) : part.kind === 'gauge' ? needle(game.reading?.volts(a, b) ?? 0, part.full) : 0;
       if (part.kind === 'trimmer' && opening) s.hand.at = s.hand.to;
     }
     for (const [id, s] of shown) if (!seen.has(id)) { remove(s); shown.delete(id); }
@@ -146,8 +171,8 @@ export function createMatView(calm: boolean): MatView & View {
     fuse.popped(game.board.fuse === 'popped');
     const { text, unit } = meterShows(game);
     meter.show(text, unit);
-    meter.group.visible = game.meter === 'modern';
-    old.group.visible = !meter.group.visible;
+    meter.group.visible = !!beside && game.meter === 'modern';
+    old.group.visible = !!beside && !meter.group.visible;
     const { red: r, black: b } = game.leads, volts = r && b ? game.reading?.volts(r, b) ?? 0 : 0;
     oldHand.to = Math.max(-0.05, Math.min(1.05, volts / 10)); // against its stop at either end
     const two = game.gadget.meter === 'two leads', onto = (p: PostId | null, l: Lead) => { if (p) l.goal.copy(at(p)).setY(0.21); else l.goal.copy(l.rest); };
@@ -156,6 +181,7 @@ export function createMatView(calm: boolean): MatView & View {
     onto(inLoop?.b ?? game.leads.black, black);
     lamplight.color.set(game.board.placed.some(p => p.part.kind === 'led') ? '#dbeaff' : '#ffb768');
     black.probe.group.visible = black.wire.visible = two;
+    if (!beside) for (const [l, on] of [[red, inLoop?.a ?? game.leads.red], [black, inLoop?.b ?? game.leads.black]] as const) l.probe.group.visible = l.wire.visible = !!on;
 
     const pack = game.board.placed.find(p => p.part.kind === 'pack');
     clip.visible = !!pack && !two;
@@ -164,6 +190,26 @@ export function createMatView(calm: boolean): MatView & View {
       clip.geometry.dispose();
       clip.geometry = tube(through([METER.x - 0.3, 0.12, METER.z + 0.88], [METER.x - 0.75, 0.05, 1.72], [0.2, 0.04, 1.72], [end.x + 0.9, 0.05, 1.7], [end.x + 0.2, 0.12, (end.z + 1.7) / 2], [end.x, end.y, end.z]), 0.028, 60);
     }
+  }
+
+  /** A mat with a clock is read many times a second, so this only changes what can change by itself. */
+  function live(game: Game, moments: readonly Reading[], passed: number, rate: number) {
+    lively = true;
+    clock = rate;
+    settled = false;
+    const smooth = calm ? 1 : 1 - Math.exp(-passed / 0.12), many = Math.max(1, moments.length), mean = (of: (r: Reading) => number) => moments.reduce((sum, r) => sum + of(r), 0) / many;
+    if (!moments.length) return;
+    for (const [id, s] of shown) {
+      const { part, a, b } = s.placed;
+      if (s.model.legs) for (const { leg } of s.model.legs) { const to = mean(r => r.amps(id, leg)); s.flow[leg] = (s.flow[leg] ?? 0) + (to - (s.flow[leg] ?? 0)) * smooth; }
+      s.amps += (mean(r => r.amps(id)) - s.amps) * smooth;
+      if (Math.abs(s.amps) < TRICKLE / 10) s.amps = 0;
+      if (part.kind === 'bulb') s.power = s.calm(Math.min(1.8, mean(r => r.amps(id) ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)), passed);
+      else if (part.kind === 'led') s.power = s.calm(Math.min(1.8, mean(r => Math.abs(r.amps(id))) / LED_FULL), passed);
+      else if (part.kind === 'gauge') s.hand.to = needle(mean(r => r.volts(a, b)), part.full);
+      else if (part.kind === 'motor') s.turning = mean(r => r.speed?.(id) ?? 0);
+    }
+    warmth = soft(mean(reading => game.gadget.warmth({ ...game, reading })), passed);
   }
 
   /** Wires bend aside when a straight line would cross other posts or lie on a part. */
@@ -176,8 +222,8 @@ export function createMatView(calm: boolean): MatView & View {
 
   let zoom = WHOLE, box: Rect | null = null, nudged = false; // nudged: the camera has moved, but nothing on the mat has
   function point(free: Rect) {
-    aim(camera, free, { at: CENTRE, yaw: 0, pitch: PITCH, halfWidth: WIDTH / 2 + 0.45, halfHeight: (DEPTH / 2 + 0.3) * Math.sin(PITCH) + 0.3 }, 1.2);
-    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => onScreen(v.set(x! * (WIDTH / 2 + 0.25), 0, z! * (DEPTH / 2 + 0.25)), camera)), xs = corners.map(c => c.x), ys = corners.map(c => c.y);
+    aim(camera, free, { at: CENTRE, yaw: 0, pitch, halfWidth: WIDTH / 2 + edge, halfHeight: (DEPTH / 2 + 0.3) * Math.sin(pitch) + (beside ? 0.3 : 0.12) }, 1.2);
+    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => onScreen(v.set(x! * (WIDTH / 2 + 0.25), 0, middle + z! * (DEPTH / 2 + 0.25)), camera)), xs = corners.map(c => c.x), ys = corners.map(c => c.y);
     box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
     if (zoom.by === 1) return;
     // a closer look at part of the same picture, so labels and taps, which ask this camera, follow by themselves
@@ -188,7 +234,7 @@ export function createMatView(calm: boolean): MatView & View {
   function where(spot: Spot) {
     if ('post' in spot) v.copy(at(spot.post)).setY(0.14);
     else if ('fuse' in spot) v.copy(FUSE).setY(0.2);
-    else if ('meter' in spot) v.copy(METER).setY(0.3);
+    else if ('meter' in spot) { if (!beside) return null; v.copy(METER).setY(0.3); }
     else {
       const s = shown.get(spot.part);
       if (!s) return null;
@@ -203,12 +249,12 @@ export function createMatView(calm: boolean): MatView & View {
   function pick(x: number, y: number): Spot | null {
     const near = (spot: Spot) => { const w = where(spot)!; return Math.hypot(w.x - x, w.y - y); };
     const reach = Math.min(22, Math.abs(where({ post: post(0, 1) })!.x - where({ post: post(0, 0) })!.x) * 0.38);
-    const closest = POSTS.map(p => ({ p, d: near({ post: p }) })).reduce((m, n) => (n.d < m.d ? n : m));
+    const closest = [...POSTS.map(p => ({ p, d: near({ post: p }) })), ...bars.map(({ post, at }) => { const w = onScreen(v.copy(at), camera); return { p: post, d: Math.hypot(w.x - x, w.y - y) }; })].reduce((m, n) => (n.d < m.d ? n : m));
     if (closest.d < reach) return { post: closest.p };
     if (near({ fuse: true }) < 30) return { fuse: true };
     pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
     ray.setFromCamera(pointer, camera);
-    if (ray.intersectObject(meter.group, true).length) return { meter: true };
+    if (beside && ray.intersectObject(meter.group, true).length) return { meter: true };
     let hit: Object3D | null = ray.intersectObject(parts, true)[0]?.object ?? null;
     while (hit && hit.parent !== parts) hit = hit.parent;
     for (const [id, s] of shown) if (s.model.group === hit) return { part: id };
@@ -217,15 +263,14 @@ export function createMatView(calm: boolean): MatView & View {
 
   function placeMarks() {
     let n = 0;
-    for (const s of shown.values()) {
-      if (Math.abs(s.amps) < TRICKLE || s.drop > 0) continue;
-      const trickle = Math.abs(s.amps) < FLOWING; // one small mark, creeping along
-      const { path, group } = s.model, length = path.getLength(), backwards = !crossesFromA(s.placed.part, s.amps);
+    const along = ({ model: { group } }: Shown, path: Model['path'], amps: number, backwards: boolean) => {
+      if (Math.abs(amps) < TRICKLE) return;
+      const trickle = Math.abs(amps) < FLOWING, length = path.getLength(); // a trickle is one small mark, creeping along
       const count = trickle ? 1 : Math.max(1, Math.round(length / (calm ? ARROW_GAP : DOT_GAP)));
       mark.scale.setScalar(trickle ? 0.7 : 1);
       group.updateMatrixWorld();
       for (let i = 0; i < count && n < MAX_DOTS; i++) {
-        const t = (i + (calm ? 0.5 : (flow * (trickle ? CREEP : Math.abs(s.amps))) % 1)) / count, u = backwards ? 1 - t : t;
+        const t = (i + (calm ? 0.5 : (flow * (trickle ? CREEP : Math.abs(amps))) % 1)) / count, u = backwards ? 1 - t : t;
         group.localToWorld(path.getPointAt(u, mark.position));
         if (calm) {
           mark.position.y += 0.1;
@@ -235,6 +280,11 @@ export function createMatView(calm: boolean): MatView & View {
         mark.updateMatrix();
         marks.setMatrixAt(n++, mark.matrix);
       }
+    };
+    for (const s of shown.values()) {
+      if (s.drop > 0) continue;
+      if (s.model.legs) for (const { path, leg } of s.model.legs) along(s, path, s.flow[leg] ?? 0, (s.flow[leg] ?? 0) < 0);
+      else along(s, s.model.path, s.amps, !crossesFromA(s.placed.part, s.amps));
     }
     marks.count = n;
     marks.instanceMatrix.needsUpdate = true;
@@ -243,12 +293,13 @@ export function createMatView(calm: boolean): MatView & View {
   const warm = new Color('#ffd9a0'), cool = new Color('#cfe6ea');
   function tick(dt: number): ReturnType<View['tick']> {
     const ease = (speed: number) => (calm ? 1 : 1 - Math.exp(-dt * speed)), wasSettled = settled;
-    const flowing = !calm && [...shown.values()].some(s => Math.abs(s.amps) >= TRICKLE);
+    const flowing = !calm && clock > 0 && [...shown.values()].some(s => Math.abs(s.amps) >= TRICKLE || s.model.legs?.some(({ leg }) => Math.abs(s.flow[leg] ?? 0) >= TRICKLE));
     if (settled && !flowing && !nudged) return 'still';
     nudged = false;
     settled = [red, black].every(l => l.tip.distanceTo(l.goal) < 0.002);
 
-    flow += dt * DOT_SPEED;
+    const pace = clock > 0 ? Math.max(0.2, Math.min(1, clock)) : 0; // on a slowed mat the marks go slower too, but never so slow that they look stopped
+    flow += dt * DOT_SPEED * pace;
     let shining = 0;
     const move = (hand: Hand, w: Swing) => {
       w.at += (w.to - w.at) * ease(12);
@@ -264,7 +315,8 @@ export function createMatView(calm: boolean): MatView & View {
       if (s.model.lever) s.model.lever.rotation.z += lean * ease(22);
       if (s.drop > 0 || Math.abs(lean) > 0.002 || Math.abs(s.power - s.glow) > 0.002) settled = false;
       if (s.model.hand) move(s.model.hand, s.hand);
-      if (s.model.wheel && !calm) s.model.wheel.rotation.y -= spin(s.amps) * SPIN * dt; // clockwise is forwards
+      if (s.model.wheel && !calm) s.model.wheel.rotation.y -= (lively ? (s.turning / GEARED) * pace : spin(s.amps) * SPIN) * dt; // clockwise is forwards
+      if (s.model.act?.(s.placed.part, clock > 0 ? s.amps : 0, calm ? 0 : flow, ease(18))) settled = false;
       if (!s.model.glow || s.drop > 0) continue; // nothing lights until it has landed
       s.glow += (s.power - s.glow) * ease(s.power > s.glow ? 5 : 10);
       s.model.glow(s.glow);
@@ -284,7 +336,7 @@ export function createMatView(calm: boolean): MatView & View {
     return wasSettled ? 'lively' : 'moving';
   }
 
-  /** Moves a probe towards its post, and hangs its wire between the probe and the meter. */
+  /** Moves a probe towards its post, and hangs its wire between the probe and the meter, or over the top edge. */
   function follow(l: Lead, k: number) {
     l.tip.lerp(l.goal, k);
     l.probe.group.position.copy(l.tip);
@@ -294,10 +346,11 @@ export function createMatView(calm: boolean): MatView & View {
     l.probe.group.updateMatrixWorld();
     const e = l.probe.tail.getWorldPosition(new Vector3()), x = METER.x + l.side * 0.2 - 0.35, z = METER.z + 0.55;
     l.wire.geometry.dispose();
-    l.wire.geometry = tube(through([x, 0.12, z], [x - 0.3, 0.08, z + 0.2], [(x - 0.3 + e.x) / 2, 0.45, (z + 0.35 + e.z) / 2], [e.x, e.y, e.z]), 0.028, 40);
+    l.wire.geometry = beside ? tube(through([x, 0.12, z], [x - 0.3, 0.08, z + 0.2], [(x - 0.3 + e.x) / 2, 0.45, (z + 0.35 + e.z) / 2], [e.x, e.y, e.z]), 0.028, 40)
+      : tube(through([l.rest.x, 0.3, l.rest.z], [l.rest.x * 0.7 + e.x * 0.3, 0.62, l.rest.z * 0.6 + e.z * 0.4], [e.x, e.y, e.z]), 0.024, 40);
   }
 
-  return { show, where, pick, scene, camera, point, tick, box: () => box, zoom(to) { zoom = to; nudged = true; } };
+  return { show, live, where, pick, scene, camera, point, tick, box: () => box, zoom(to) { zoom = to; nudged = true; } };
 }
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);

@@ -22,6 +22,14 @@ export interface Model {
   hand?: Hand;
   /** Goes round while the motor runs. */
   wheel?: Object3D;
+  /** For a part with more than two legs: the way from each leg into its middle, and which leg it is. */
+  legs?: { path: Curve<Vector3>; leg: number }[];
+  /** Where it stands, if that isn't half way between its two ends. */
+  whole?(from: Vector3, to: Vector3): Vector3;
+  /** Always the same way round, whichever way its ends go. */
+  upright?: true;
+  /** Moves whatever moves on it: a button, a door, a buzzer. Says whether it's still on its way. amps are what flow in it, and time goes on while it's sounding. */
+  act?(part: Part, amps: number, time: number, ease: number): boolean;
 }
 /** A needle or a dial, and how far it's turned at each end of its travel. */
 export interface Hand { on: Object3D; from: number; to: number }
@@ -39,7 +47,7 @@ const none: MoreModels = part => { throw new Error(`No model for a ${part.kind}`
 /** cracked: a resistor that nothing gets through, once the meter has shown it. */
 export function modelFor(part: Part, wire: WireShape, cracked: boolean, more: MoreModels = none): Model {
   switch (part.kind) {
-    case 'pack': return pack(part.volts, isSmallPack(part) ? 0.76 : 1);
+    case 'pack': if (more !== none) return more(part, wire); return pack(part.volts, isSmallPack(part) ? 0.76 : 1);
     case 'switch': return rocker();
     case 'bulb': return bulb(part.volts < 3, isBlown(part));
     case 'wire': return wireModel(wire);
