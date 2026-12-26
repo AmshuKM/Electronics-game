@@ -1,6 +1,6 @@
 # Hallway and kitchen (rooms 2 and 3): design
 
-Status: approved by the owner on 26 December 2026 ("Go for it. And merge it as well."). The lighthouse has been joined into `main`, at cbf488c. Step 1 is built and merged. Step 2 is being built.
+Status: approved by the owner on 26 December 2026 ("Go for it. And merge it as well."). The lighthouse has been joined into `main`, at cbf488c. Steps 1 and 2 are built and merged. Step 3, the kitchen, was built on 27 December 2026.
 
 Companions: the [course map](../../course-map.md), the [living room design](2026-12-25-living-room-design.md) for everything these rooms inherit, and three pictures from throwaway mockups: the [hallway](../../../mockups/hallway.jpg), the [kitchen](../../../mockups/kitchen.jpg) and the [new mat on a phone](../../../mockups/timer-mat.jpg).
 
@@ -360,7 +360,7 @@ Running, the motor takes 139 mA. Starting, it takes 450 mA for a moment.
 - **Fault:** the small capacitor has cracked and become a plain wire. Leg 2 sits at 0.0 V, so the chip is always being told to go.
 - **Finding it:** the paper on leg 3 is a flat line at 4.4 V, wherever the dial is. Leg 2 is flat at 0. Off the mat, the capacitor reads "0 ohms".
 - **Fix:** a new 0.22 µF capacitor. Now the paper shows pulses, and the dial changes how long the gaps are.
-- **What if** you slowed it with a resistor instead? At about 1150 turns a minute, pulses take 44 mA from the battery. A 47 ohm resistor takes 64 mA for the same speed, and turns the difference into heat.
+- **What if** you slowed it with a resistor instead? At 1150 turns a minute, pulses take 44 mA from the battery. With a 47 ohm resistor it goes nearly as fast, at 1180, and takes 68 mA. The difference turns into heat. (This said 64 mA for the same speed, which would take a resistor that the tray doesn't have.)
 - **In the room:** the whisk slows down, the batter behaves, and there's a cake.
 
 | Dial set to | On for | Pulses a second | Turns a minute | From the battery |
@@ -380,6 +380,7 @@ That makes three ways a capacitor can let you down: dried out, leaking, and shor
 - **Finding it:** put both pens on the paper. The sensor's line wobbles, as the air in a fridge does, and crosses the other line again and again. The line is at 2.99 V when quiet and 3.00 V when sounding, so it hardly moves. The door alarm taught that an output can hold itself on. This one is meant to hold itself on a little.
 - **Fix:** 220,000 ohms. The line now jumps by 0.07 V each time, and the wobble can't reach back over it.
 - **What if** that resistor were ten times smaller again? The alarm waits until 16 °C, which is no use to the milk.
+- **Where it gibbers:** as found, it keeps starting and stopping while the sensor is kept anywhere from about 8.1 to 8.6 °C. So the card asks for a little over 8 degrees, and the slider moves by a fifth of a degree.
 - **In the room:** one clean beep, the door gets shut, and the cat gives up.
 
 | Resistor back to the line | Starts at | Stops at | Switches while the fridge warms |
@@ -422,14 +423,14 @@ The mat starts with a chip already powered, and the learner picks which: the tim
 
 | Known designs | 20 °C | 50 °C | 80 °C | Hottest |
 |---|---|---|---|---|
-| The mixer, with the sensor in the dial's place and 2200 ohms | 30% | 48% | 72% | 0.03 W |
-| The same with 4700 ohms | 50% | 67% | 85% | 0.06 W |
-| Two comparators, one making a ramp and one comparing it | 0% | 62% | 100% | 0.13 W |
-| **Fails:** the mixer with 10,000 ohms | 69% | 81% | 92% | 0.09 W |
-| **Fails:** the mixer with 1000 ohms | 11% | 29% | 52% | 0.01 W |
+| The mixer, with the sensor in the dial's place and 2200 ohms | 31% | 48% | 71% | 0.03 W |
+| The same with 4700 ohms | 50% | 66% | 84% | 0.06 W |
+| Two comparators, one making a ramp and one comparing it | 0% | 61% | 100% | 0.13 W |
+| **Fails:** the mixer with 10,000 ohms | 68% | 80% | 92% | 0.09 W |
+| **Fails:** the mixer with 1000 ohms | 10% | 29% | 51% | 0.01 W |
 | **Fails:** sensor straight onto a transistor | 0% | 55% | 100% | **0.47 W** |
 
-The last one is what most people would try first. It nearly works, and it cooks the transistor whenever the fan is neither off nor flat out. That's why pulses exist. The two-comparator design was simulated but not yet laid out on the grid. Its values are 3300 ohms under the sensor, 22,000 ohms and 0.1 µF for the ramp, three 10,000 ohm resistors for the line, and 1000 ohms holding up each output.
+The last one is what most people would try first. It nearly works, and it cooks the transistor whenever the fan is neither off nor flat out. That's why pulses exist. These are the numbers as built. Five rows moved by a point or so, and nothing passes or fails differently. The two-comparator design has been laid out since. It fits the grid with 14 parts and 13 wires, and passes. Its exact circuit is below.
 
 **In the room:** the steam from the pan leans towards the hood, faster as the ring glows brighter. The sun is up, and there's a robin on the sill.
 
@@ -443,10 +444,11 @@ As in the living room, anything that works counts, however it's wired.
 | Doorbell | The chime carries on for at least 2 seconds after a short press, and is silent until then |
 | Stair light | A press lights it, and it goes out by itself after 5 to 60 seconds |
 | Door alarm | It still sounds after the door shuts, "quiet" stops it, and it's silent before the door opens |
-| Desk fan | It starts and stops three times, and the transistor is still alive |
+| Desk fan | It starts and stops three times, it has nearly stopped 3 seconds after each switching off, and the transistor is still alive |
 | Hand mixer | The dial's two ends differ by at least half of full speed |
 | Fridge alarm | One clean start as the fridge warms, by 11 °C |
-| Kitchen scale | 5 kg reads within 5%, and an empty pan reads nothing |
+| Kitchen scale | 5 kg reads within 5%, half that reads about half, and an empty pan reads nothing |
+| Cooker fan | All four of its bars pass. "Clearly in between" is at least a tenth of full speed from either end |
 | Reading lamp | As bright as it was when it was first mended |
 
 ## Something comes back broken
@@ -666,6 +668,8 @@ These are the circuits that every reading above came from, mended. `r0c0` is the
 **Kitchen scale.** 4.5 V. op-amp: leg 1 at r2c0; bridge 350 ohms: + r0c1; bridge 350 ohms: r3c1 -; bridge 350 ohms: + r0c2; bridge, on the beam 350 ohms, 351.4 at 5 kg: r3c2 -; feedback 1,000,000 ohms: r2c0 r2c1; the cracked one 1800 ohms: r2c1 r3c1; gauge: r3c0 r3c1. Wires: r1c0 +; r2c3 -; r0c1 r3c1; r0c2 r2c2; r2c2 r3c2; r2c0 r3c0.
 
 **Cooker fan.** 6 V. timer: leg 1 at r2c0; charging 2200 ohms: + r0c1; steering diode: r1c1 r1c2; warmth sensor: r0c1 r0c2; capacitor 0.22 µF: r3c1 -; base 470 ohms: r2c2 r3c2; transistor: middle r3c4, load side r2c4; motor: + r0c4; diode across the motor: r0c3 +. Wires: r1c0 +; r2c3 +; r2c0 -; r2c1 r1c2; r0c1 r1c1; r0c2 r1c2; r2c1 r3c1; r3c2 r3c4; r0c4 r2c4; r0c3 r0c4.
+
+**Cooker fan, with two comparators.** 6 V. comparator: leg 1 at r2c0; pull-up 1000 ohms: + r0c0; line, upper 10,000 ohms: + r0c1; back to the line 10,000 ohms: r0c0 r0c1; line, lower 10,000 ohms: r3c2 -; ramp 22,000 ohms: r2c0 r2c1; capacitor 0.1 µF: r3c1 -; warmth sensor: + r0c3; under the sensor 3300 ohms: r3c3 -; second pull-up 1000 ohms: + r0c2; transistor: middle r3c4, load side r2c4; motor: + r0c4; diode: r0c4 r1c4. Wires: r1c0 +; r2c3 -; r0c0 r2c0; r0c1 r2c2; r2c2 r3c2; r2c1 r3c1; r1c2 r3c1; r0c2 r1c1; r0c3 r1c3; r1c3 r3c3; r1c1 r3c4; r0c4 r2c4; r1c4 +.
 
 **As found, these differ:** the night light's transistor joins its two outer legs. The doorbell's capacitor is 1 µF. The stair light's has 100,000 ohms across it. The door alarm's wire from `r1c2` goes to `+` and not `r2c1`. The desk fan's diode is open, and so is the scale's 1800 ohm resistor. The mixer's capacitor is a plain wire. The fridge's resistor back to the line is 2,200,000 ohms.
 

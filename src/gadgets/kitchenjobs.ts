@@ -70,7 +70,7 @@ export const scaleJob: Trial = function* (mat) {
 
 export const FULL_SPEED = 190.3; // radians a second: the cooker fan's motor with its transistor fully on
 export const QUIET = 0.55, STRONG = 0.7, BETWEEN = 0.1, WATTS = 0.4; // shares of full speed, and what a transistor in warm air can shed
-const HOB = [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80]; // degrees
+const HOB = [20, 35, 45, 50, 55, 65, 75, 80]; // degrees. A little step before each of the three that are measured, so that the motor has got there. A transistor that's half on is hottest near 55
 export interface CookerJob extends Job { shares: [cold: number, warm: number, hot: number]; watts: number; at: number } // shares: of full speed, at 20, 50 and 80 degrees. watts: the most that any transistor took, and at: how warm the hob was then
 export const cookerJob: Trial = function* (mat) {
   const t = begin(mat), speed = speeds(mat), sensors = ids(kinds(mat, 'sensor')), transistors = kinds(mat, 'transistor'), shares: number[] = [];

@@ -44,7 +44,7 @@ const SHOTS = 4; // moments kept from each tick
 const WIDE = 16; // seconds the paper shows in real time
 const GRAINS = 400; // marks across it
 const RECENT = 0.4, TURNS = 6, SWING = 0.1, SWING_AMPS = 5e-4; // seconds on the wall, how often a voltage goes up and down in them, and by how much, before it's too fast to follow
-const MOST_TRIALS = 8, SHARE = 0.6; // and how much of the time the mat may have while one is waiting for its answer
+const MOST_TRIALS = 8, SHARE = 0.6, LONGER = 2; // and how much of the time the mat may have while one is waiting for its answer, and how much the two of them may
 const SLEPT = 1; // seconds on the wall. Any more, and nobody was watching
 const TOGETHER = 2; // seconds on the wall. When one thing breaks this soon after another, both are explained
 const OFF_THE_MAT = 1e-3; // seconds of the mat's time between one part coming off and another going in its place
@@ -231,7 +231,7 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
         pace = ratio > 0.999 && pace > 0.98 ? 1 : pace + (ratio - pace) * 0.1;
         main.end(wall); other.end(wall);
       }
-      think(enough);
+      think(enough && (() => enough(waiting ? LONGER : 1)));
       return game;
     },
     blue() {

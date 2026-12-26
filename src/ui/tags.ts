@@ -233,9 +233,9 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
         } else if (ar === br) at.y += (ar < ROWS / 2 ? -1 : 1) * tall * 0.42;
       }
       setPlace(root, at, side);
-      if (!tools.hidden) { // they hang below the label, kept inside the window
-        const half = tools.offsetWidth / 2 + 6, middle = at.x + (side * root.offsetWidth) / 2;
-        tools.style.left = `calc(50% + ${Math.max(half, Math.min(innerWidth - half, middle)) - middle}px)`;
+      if (!tools.hidden) { // they hang below the label, kept inside the window and clear of the buttons that zoom
+        const half = tools.offsetWidth / 2 + 6, middle = at.x + (side * root.offsetWidth) / 2, zoom = [...document.querySelectorAll('#zoom button:not([hidden])')].map(b => b.getBoundingClientRect()).filter(r => r.width && r.bottom > at.y && r.top < at.y + 20 + tools.offsetHeight);
+        tools.style.left = `calc(50% + ${Math.max(half, Math.min(Math.min(innerWidth, ...zoom.map(r => r.left)) - half, middle)) - middle}px)`;
       }
     }
     if (fresh) { placeLeads(); scale = wide; }
