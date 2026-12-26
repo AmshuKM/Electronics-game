@@ -24,7 +24,7 @@ const nightsOf = (nights: number) => (nights >= NIGHTS ? String(Math.min(9999, M
 /** Of both evenings, the one that isn't as it should be, or the first. */
 const worse = (e: Evenings, fits: (s: Spell) => boolean): Spell | undefined => evenings(e).find(s => s && !fits(s)) ?? evenings(e).find(s => s);
 /** These two are for a trial in which it came on in at least one evening. */
-const lux = (e: Evenings) => { const s = worse(e, s => s.lux <= DUSK.most && s.lux >= DUSK.least)!; return { early: s.lux > DUSK.most, late: s.lux < DUSK.least, all: s.from % DAY_LONG === 0, says: honest(s.lux, 0, DUSK.least, DUSK.most) }; };
+const lux = (e: Evenings) => { const s = worse(e, s => s.lux <= DUSK.most && s.lux >= DUSK.least)!; return { early: s.lux > DUSK.most, late: s.lux < DUSK.least, all: s.from % DAY_LONG === 0, says: honest(s.lux, s.lux < 9.95 ? 1 : 0, DUSK.least, DUSK.most) }; };
 const minutes = (e: Evenings) => { const m = minutesOf(worse(e, s => minutesOf(s) >= MINUTES.least && minutesOf(s) <= MINUTES.most)!); return { short: m < MINUTES.least, forever: m === Infinity, says: m > 60 ? 'more than 60' : honest(m, 1, MINUTES.least, MINUTES.most) }; }; // after that long, what puts it out is too fine to give a time to
 /** When it comes on besides its own time each evening. */
 function others(e: Evenings): 'dawn' | 'day' | 'evening' | null {
