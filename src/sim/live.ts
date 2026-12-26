@@ -513,7 +513,7 @@ export function createLive(first: LivePart[], { finer = 1, reuse = true }: { fin
       news = [];
       const end = seconds + length;
       for (let n = 1; !failed && end - seconds > 1e-12 * Math.max(1, end); n++) {
-        const h = !made.n ? ((seconds = end), length) : loop ? replay(end - seconds) : advance(end - seconds);
+        const h = !made.n && !made.limits.length ? ((seconds = end), length) : loop ? replay(end - seconds) : advance(end - seconds);
         tell?.(h);
         if (enough && n % 4 === 0 && enough()) break;
       }

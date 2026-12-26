@@ -294,7 +294,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
       if (id) pick(id);
     },
     over: (x, y) => !stage.moving && !flipped && !!(open ? stage.mat.pick(x, y) : stage.room.pick(x, y)),
-    escape: () => { if (guide.isOpen) guide.close(); else if (open) hold(null); },
+    escape: () => { if (guide.isOpen) guide.close(); else if (open) { panel.putAway(); hold(null); } },
     free: panel.free,
   };
 }

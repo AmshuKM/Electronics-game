@@ -69,6 +69,10 @@ describe('what each part does', () => {
     const filling = createLive([pack(6, '+', '-', { most: 2 }), cap('c', '+', '-', 1e-3)]); let most = 0;
     expect(filling.go(1, () => { most = Math.max(most, filling.now.amps('pack')); })).toEqual([]); expect(most).toBeGreaterThan(5);
   });
+  test('a wire straight across the battery pops the fuse even when there is nothing else on the mat', () => {
+    const live = createLive([pack(6, '+', '-', { most: 2 }), { id: 'w', kind: 'resistance', legs: ['+', '-'], ohms: 0.001 }]); expect(live.now.amps('w')).toBeGreaterThan(2);
+    expect(live.go(0.05)).toMatchObject([{ id: 'pack', what: 'blew' }]); expect(live.now.amps('w')).toBeCloseTo(0, 6); expect(live.failed).toBe(false);
+  });
   test('a bulb or an LED that gets too much for that long blows, and stops', () => {
     const live = createLive([pack(12), ohms('bulb', '+', '-', 60, { most: 0.15 })]), all = live.go(0.05);
     expect(all).toMatchObject([{ id: 'bulb', what: 'blew' }]); expect(live.now.amps('bulb')).toBe(0);

@@ -122,7 +122,10 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
     button.textContent = flipped ? 'Flip back' : 'Flip';
     if (g) $('announce').textContent = flipped ? "This is the back of the mat: the same circuit in symbols, just for looking at." : 'This is the front of the mat.';
   }
-  const tell = (text: string) => { if (message.textContent !== text) message.textContent = text; };
+  let put = ''; // a message that's been put away. On a mat with rails, one can lie over the tray
+  const tell = (text: string) => { if (text !== put) put = ''; const now = put ? '' : text; if (message.textContent !== now) message.textContent = now; };
+  const putAway = () => { if (document.body.classList.contains('railed') && message.textContent) { put = message.textContent; message.textContent = ''; } };
+  message.addEventListener('click', putAway);
 
   function showTray(g: Game) {
     const other = !g.gadget.oldMeter?.(g) ? '' : g.meter === 'old' ? 'Modern meter' : "Grandad's meter";
@@ -174,7 +177,7 @@ export function createPanel({ send, hold, test, leave, open, toggle, startOver, 
   }
 
   return {
-    showTurning,
+    showTurning, putAway,
     showRoom({ title: heading, body: words, note, buttons }: RoomCard, say: string) {
       document.body.classList.remove('railed');
       showPlace('room');

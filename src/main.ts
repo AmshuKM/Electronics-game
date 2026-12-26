@@ -29,7 +29,7 @@ function open(stage: HouseStage, room: Room) {
   for (const end of ['pointerup', 'pointercancel']) addEventListener(end, app.up);
   addEventListener('keydown', e => { if (e.key === 'Escape') app.escape(); });
   let last = performance.now();
-  requestAnimationFrame(function tick(now) { requestAnimationFrame(tick); app.tick((now - last) / 1000); last = now; });
+  requestAnimationFrame(function tick(now) { requestAnimationFrame(tick); app.tick(Math.max(0, now - last) / 1000); last = now; }); // the first frame can have begun before this line
   stage.onFrame(() => document.body.classList.toggle('moving', stage.moving));
 
   const fit = () => {

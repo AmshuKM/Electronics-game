@@ -1,6 +1,7 @@
 // The meter along the top of a mat with rails, with its strip of graph paper, and the two buttons that work the mat's clock.
 import './strip.css';
 import { paperShows, type Bench } from '../bench/bench';
+import type { Mark } from '../bench/paper';
 import { showVolts } from '../game/game';
 import { button } from './panel';
 
@@ -8,7 +9,7 @@ export type Strip = ReturnType<typeof createStrip>;
 export interface StripDoes { pause(is: boolean): void; speed(to: number): void }
 
 const INK = '#17302f', PEN = '#c93826', FAINT = '#17302f24', STEPS = 400;
-const SPEEDS = new Map([[1, 'real time'], [60, '60\u00d7 faster'], [0.1, '10\u00d7 slower'], [0.001, '1000\u00d7 slower']]);
+const SPEEDS = new Map([[1, 'real time'], [60, '60x faster'], [0.1, '10x slower'], [0.001, '1000x slower']]); // a plain x, since the lettering has no proper times sign
 const EVERY = 0.12; // seconds between changes to the number, so it can be read
 const STRUGGLES = 0.92, COPES = 0.98; // of the speed asked for
 
@@ -81,8 +82,12 @@ export function createStrip({ pause, speed }: StripDoes) {
       for (const l of lines) { g.beginPath(); g.moveTo(4, y(l.volts)); g.lineTo(w, y(l.volts)); g.stroke(); if (!folded) g.fillText(`${showVolts(l.volts)} V: ${l.says}`, 7, y(l.volts) - 5 > 11 ? y(l.volts) - 5 : y(l.volts) + 14); }
       g.setLineDash([]);
       g.strokeStyle = PEN; g.lineWidth = 2.6; g.lineJoin = 'round';
+      // a wide stretch with ups and downs was drawn while the clock went faster. How they went isn't known any more, so it's a band from the lowest to the highest
+      const band = (m: Mark) => x(m.to) - x(m.from) > 3 && y(m.low) - y(m.high) > 1;
+      g.fillStyle = '#c9382638';
+      for (const m of s.marks) if (band(m)) g.fillRect(x(m.from), y(m.high), x(m.to) - x(m.from), y(m.low) - y(m.high));
       g.beginPath();
-      s.marks.forEach((m, i) => { if (!i) g.moveTo(Math.max(0, x(m.from)), y(m.last)); if (y(m.low) - y(m.high) > 1) { g.lineTo(x(m.to), y(m.high)); g.lineTo(x(m.to), y(m.low)); } g.lineTo(x(m.to), y(m.last)); });
+      s.marks.forEach((m, i) => { if (!i) g.moveTo(Math.max(0, x(m.from)), y(m.last)); if (band(m)) { g.moveTo(x(m.to), y(m.last)); return; } if (y(m.low) - y(m.high) > 1) { g.lineTo(x(m.to), y(m.high)); g.lineTo(x(m.to), y(m.low)); } g.lineTo(x(m.to), y(m.last)); });
       g.stroke();
       const { red, black } = game.leads, live = bench.now?.volts(red, black) ?? 0, end = s.marks.at(-1);
       g.fillStyle = PEN;
@@ -102,9 +107,9 @@ export function createStrip({ pause, speed }: StripDoes) {
     if (all || since >= EVERY) { number(); since = 0; }
   }
   function says() {
-    const share = bench && struggling && !paused ? ` at ${Math.max(5, Math.round((bench.pace * 100) / 5) * 5)}% of that` : '', name = SPEEDS.get(now) ?? `${now}\u00d7`;
+    const share = bench && struggling && !paused ? ` at ${Math.max(5, Math.round((bench.pace * 100) / 5) * 5)}% of that` : '', name = SPEEDS.get(now) ?? `${now}x`;
     const words = `<b>${name}</b>${share && `<small>only managing${share.replace(' at', '').replace(' of that', '')}</small>`}`;
-    if (pace.innerHTML !== words) { pace.innerHTML = words; pace.setAttribute('aria-label', `Speed: ${name}${share && `, but only managing${share.replace(' at', '')}`}`); } // our own words only
+    if (pace.innerHTML !== words) { pace.innerHTML = words; pace.setAttribute('aria-label', `Speed: ${name.replace('x', ' times')}${share && `, but only managing${share.replace(' at', '')}`}`); } // our own words only
   }
 
   return {

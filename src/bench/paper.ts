@@ -34,6 +34,7 @@ export function createPaper() {
     at(seconds: number): { volts: number; average: boolean } | null {
       const i = marks.findIndex(m => m.to >= seconds), mark = marks[i];
       if (!mark || seconds < mark.from - 1e-9) return null;
+      if (mark.to - mark.from > 3 * paper.grain && mark.high - mark.low > FAST) return { volts: mark.average, average: true }; // drawn while the clock went faster, so all it knows is how high and how low
       const around = marks.slice(Math.max(0, i - 1), i + 2), turns = around.filter(m => m.high - m.low > FAST).length;
       return turns === around.length && turns > 1 && Math.abs(around[0]!.average - around.at(-1)!.average) < (mark.high - mark.low) / 2 ? { volts: mark.average, average: true } : { volts: mark.last, average: false };
     },

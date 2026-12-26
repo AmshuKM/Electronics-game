@@ -172,6 +172,7 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
         report(news);
         stopped = !!enough?.();
       }
+      if (!flow.length && !live.failed) flow.push(live.now); // paused: how things stand
       if (asked) {
         const ratio = Math.min(1, 1 - Math.max(0, left) / asked);
         pace = ratio > 0.999 && pace > 0.98 ? 1 : pace + (ratio - pace) * 0.1;

@@ -56,7 +56,7 @@ function railSpots(p: Placed, w: number, wide: number, tall: number): [x: number
   if (p.part.kind === 'pack') return [[0, -0.62 * tall]];
   if (!upright(p) && p.part.kind !== 'transistor') return p.part.kind === 'wire' ? spots(p, w, wide, tall) : [[0, -0.42 * tall], [0, 0.42 * tall], [0, 0]]; // up against it, since the next row may have one as well
   const out = wide * ({ bulb: 0.32, motor: 0.4, gauge: 0.4, sounder: 0.34, capacitor: 0.3, button: 0.32, door: 0.34, transistor: 0.28, sensor: 0.3 } as Partial<Record<Placed['part']['kind'], number>>)[p.part.kind]! + w / 2 || wide * 0.22 + w / 2;
-  return [0, 0.24, -0.24, 0.42, -0.42].flatMap((y): [number, number][] => [[out, y * tall], [-out, y * tall]]);
+  return [0, 0.24, -0.24, 0.42, -0.42, 0.56, -0.56].flatMap((y): [number, number][] => [[out, y * tall], [-out, y * tall]]);
 }
 
 export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: Spot) => void, send: (a: Action) => void, finger: Finger) {
@@ -228,13 +228,15 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
     const here = view.where({ post: p }), there = isRail(p) ? view.where({ post: other }) : null;
     return here && there ? { x: there.x, y: here.y } : here;
   }
-  /** What a label on a mat with rails mustn't cover: any part, or it would seem to name that one, and the edges of the window. */
+  /** What a label on a mat with rails mustn't cover: any part, or it would seem to name that one, any post, which count three times over, the rails, and the edges of the window. */
   function inTheWay(wide: number, tall: number): Box[] {
     const bodies = [...parts.values()].filter(t => t.placed.part.kind !== 'wire').flatMap(({ placed }) => {
       const at = middle(placed), { kind } = placed.part;
       return at ? [{ ...at, w: wide * (kind === 'chip' ? 3.4 : kind === 'pack' ? 1.3 : 0.4), h: tall * (kind === 'chip' ? 0.6 : kind === 'pack' ? 0.3 : 0.5) }] : [];
     });
-    return [...bodies, { x: -500, y: 0, w: 1006, h: 1e4 }, { x: innerWidth + 500, y: 0, w: 1006, h: 1e4 }];
+    const feet = posts.filter(({ p }) => !isRail(p)).flatMap(({ p }) => { const at = view.where({ post: p }); return at ? [{ ...at, w: 14, h: 14 }] : []; }); // the middle of each post, so that it can always be tapped
+    const bars = [PLUS, MINUS].flatMap(p => { const at = view.where({ post: p }); return at ? [{ x: at.x, y: at.y, w: 1e4, h: 10 }] : []; });
+    return [...bodies, ...feet, ...feet, ...feet, ...bars, { x: -500, y: 0, w: 1006, h: 1e4 }, { x: innerWidth + 500, y: 0, w: 1006, h: 1e4 }];
   }
   /** A rail's button is as long as the rail. Its lead's mark goes where the lead does. */
   function placeRail(p: PostId, main: HTMLElement, wide: number) {

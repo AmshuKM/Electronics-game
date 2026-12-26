@@ -19,5 +19,9 @@ test('changing speed keeps what was drawn, at the right times', () => {
   const p = drawn(5, 0.01, t => t); p.grain = 0.00004; for (let i = 0; i < 1000; i++) p.add(0.00001, 5); expect(p.at(3)!.volts).toBeCloseTo(3, 1); expect(p.seconds).toBeCloseTo(5.01, 3);
   const { marks, from } = p.sheet(0.016, false); expect(from).toBeCloseTo(4.994, 3); expect(marks.at(-1)!.to).toBeCloseTo(5.01, 3); expect(marks.every(m => m.to >= from)).toBe(true);
 });
+test('after slowing down, a coarse stretch of pulses is read as an average, right up to where the finer ones begin', () => {
+  const p = drawn(2, 0.0005, t => (Math.floor(t * 500) % 2 ? 4 : 0)); p.grain = 0.00004; for (let i = 0; i < 100; i++) p.add(0.00004, 4);
+  const edge = p.at(1.999)!; expect(edge.average).toBe(true); expect(edge.volts).toBeCloseTo(2, 0); expect(p.at(p.seconds - 0.001)).toEqual({ volts: 4, average: false });
+});
 test('it only keeps so much, however long it runs', () => { const p = drawn(4000, 0.05, () => 1); expect(p.sheet(1e9, false).marks.length).toBeLessThan(5000); expect(p.seconds).toBeCloseTo(4000, 0); });
 test('cleared, it starts again from the left', () => { const p = drawn(5, 0.1, () => 2); p.clear(); expect(p.seconds).toBe(0); expect(p.sheet(10, false).marks).toEqual([]); });

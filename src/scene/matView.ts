@@ -62,6 +62,12 @@ const FLASH = 1.8, LED_FULL = 0.02; // how bright an LED is as it dies, and the 
 /** A meter lead: the probe on its end, where that's going, and the wire back to the meter. */
 interface Lead { probe: ReturnType<typeof probeModel>; wire: Mesh; rest: Vector3; tip: Vector3; goal: Vector3; from: string; side: number }
 
+/** Follows a current a little late, so that the dots don't jitter. Once it stops they're gone within about half a second, or they'd show a current that isn't there. */
+export function keepUp(was: number, to: number, passed: number): number {
+  const is = was + (to - was) * (1 - Math.exp(-passed / (Math.abs(to) < TRICKLE ? 0.03 : 0.12)));
+  return Math.abs(is) < TRICKLE ? 0 : is;
+}
+
 export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middle, pitch, posts: POSTS, edge, at, fuse: FUSE, meter: beside, scenery, models, bars = [] }: Layout = PLAIN): MatView & View {
   const CENTRE = new Vector3(0, 0, middle), METER = beside ?? new Vector3(0.9, 0, middle - DEPTH / 2 - 0.5);
   const scene = new Scene(), camera = new PerspectiveCamera(26, 1, 0.5, 60);
@@ -197,13 +203,11 @@ export function createMatView(calm: boolean, { width: WIDTH, depth: DEPTH, middl
     lively = true;
     clock = rate;
     settled = false;
-    const smooth = calm ? 1 : 1 - Math.exp(-passed / 0.12), many = Math.max(1, moments.length), mean = (of: (r: Reading) => number) => moments.reduce((sum, r) => sum + of(r), 0) / many;
-    if (!moments.length) return;
+    const eased = (was: number, to: number) => (calm ? to : keepUp(was, to, passed)), many = Math.max(1, moments.length), mean = (of: (r: Reading) => number) => moments.reduce((sum, r) => sum + of(r), 0) / many; // no moments: the mat couldn't be worked out, so nothing flows
     for (const [id, s] of shown) {
       const { part, a, b } = s.placed;
-      if (s.model.legs) for (const { leg } of s.model.legs) { const to = mean(r => r.amps(id, leg)); s.flow[leg] = (s.flow[leg] ?? 0) + (to - (s.flow[leg] ?? 0)) * smooth; }
-      s.amps += (mean(r => r.amps(id)) - s.amps) * smooth;
-      if (Math.abs(s.amps) < TRICKLE / 10) s.amps = 0;
+      if (s.model.legs) for (const { leg } of s.model.legs) s.flow[leg] = eased(s.flow[leg] ?? 0, mean(r => r.amps(id, leg)));
+      s.amps = eased(s.amps, mean(r => r.amps(id)));
       if (part.kind === 'bulb') s.power = s.calm(Math.min(1.8, mean(r => r.amps(id) ** 2 * part.ohms) / (part.volts ** 2 / part.ohms)), passed);
       else if (part.kind === 'led') s.power = s.calm(Math.min(1.8, mean(r => Math.abs(r.amps(id))) / LED_FULL), passed);
       else if (part.kind === 'gauge') s.hand.to = needle(asOurs(mean(r => r.volts(a, b)), part.full));

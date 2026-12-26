@@ -90,6 +90,10 @@ describe('telling the story', () => {
     const b = createBench(rig(stairLight)); b.send({ type: 'place', part: { id: 'short', name: 'Wire', kind: 'wire' }, a: '+', b: '-' }); expect(b.game.board.fuse).toBe('ok'); run(b, 0.1); expect(b.game.board.fuse).toBe('popped'); expect(b.game.event).toBe('fuse'); expect(b.game.say).toMatch(/fuse popped/);
     b.send({ type: 'lift', id: 'short' }); b.send({ type: 'reset-fuse' }); run(b, 0.2); expect(b.game.board.fuse).toBe('ok'); expect(b.now!.volts('+', '-')).toBeCloseTo(6, 1);
   });
+  test('while the clock is paused, taking a part off still shows at once what that stops', () => {
+    const b = createBench(rig(deskFan)); b.send({ type: 'press', id: 'switch' }); run(b, 1); b.paused = true; b.tick(1 / 60); expect(b.flow).toHaveLength(1); expect(b.flow[0]!.amps('pack')).toBeGreaterThan(0.05);
+    const at = b.seconds; b.send({ type: 'lift', id: 'base' }); b.send({ type: 'lift', id: 'diode' }); b.send({ type: 'lift', id: 'motor' }); b.tick(1 / 60); expect(b.flow[0]!.amps('pack')).toBeCloseTo(0, 6); expect(b.seconds).toBe(at);
+  });
   test('a watched line is told, and a chip that flips is only told to a story that asked', () => {
     const watch = () => [{ id: 'three', post: LEG6, from: '-', volts: 3 }], b = createBench(rig(stairLight, { watch })); run(b, 0.2); b.tap('button'); run(b, 9); expect([...b.game.did].filter(d => d.startsWith('three'))).toEqual(['three:rose']); expect([...b.game.did].some(d => d.startsWith('chip'))).toBe(false);
     const c = createBench(rig(stairLight, { hears: h => h.id === 'chip' })); run(c, 0.2); c.tap('button'); run(c, 12); expect(c.game.did.has('chip:low')).toBe(true);

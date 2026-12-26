@@ -25,7 +25,7 @@ export function createZoom({ box, free, show }: { box(): Rect | null; free(): Re
 
   addEventListener('pointerdown', e => {
     if (!fingers.size) moved = false;
-    if (e.button || !onMat(e) || (e.target as Element).closest('.button')) return; // a finger holding a button down isn't moving the mat, so another can still tap
+    if (e.button || !onMat(e) || (e.target as Element).closest('.button')) return; // a finger holding a button down isn't moving the mat
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved ||= fingers.size > 1;
     grip();

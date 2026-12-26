@@ -25,7 +25,7 @@ const { smoothstep } = MathUtils;
 export type HouseStage = Stage<MatView, RoomView<string>, string> & { enter(room: Room): void };
 /** Throws if the browser has no WebGL. */
 export function createStage(canvas: HTMLCanvasElement, calm: boolean, room: Room): HouseStage {
-  const stage = stageFor<MatView & View, string, ReturnType<Room['view']>>(canvas, calm, room.mat(calm), room.view(calm));
+  const stage = stageFor<MatView & View, string, ReturnType<Room['view']>>(canvas, calm, room.mat(calm), room.view(calm), room.only ? 1 : 0);
   return Object.assign(stage, { enter: (to: Room) => stage.change({ mat: to.mat(calm), room: to.view(calm) }) });
 }
 
@@ -41,7 +41,7 @@ export function freeScene(scene: Object3D) {
 }
 
 /** The same stage for any two views, so the lighthouse can share it. */
-export function stageFor<Mat extends View, Thing, Room extends View & { towards(thing: Thing): void; approach(near: number): void }>(canvas: HTMLCanvasElement, calm: boolean, mat: Mat, room: Room): Stage<Mat, Room, Thing> & { change(to: { mat: Mat; room: Room }): void } {
+export function stageFor<Mat extends View, Thing, Room extends View & { towards(thing: Thing): void; approach(near: number): void }>(canvas: HTMLCanvasElement, calm: boolean, mat: Mat, room: Room, from: 0 | 1 = 0): Stage<Mat, Room, Thing> & { change(to: { mat: Mat; room: Room }): void } {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -49,7 +49,7 @@ export function stageFor<Mat extends View, Thing, Room extends View & { towards(
   renderer.toneMapping = ACESFilmicToneMapping;
 
   const listeners: (() => void)[] = [];
-  let trip = 0, goal = 0; // 0 is the room, 1 is the mat
+  let trip: number = from, goal = from; // 0 is the room, 1 is the mat
   const waiting: { mat?: Mat; room?: Room } = {}; // to take the place of one that's still on show
   function swap(which: 'mat' | 'room') {
     if (which === 'mat' && waiting.mat) { freeScene(mat.scene); mat = waiting.mat; delete waiting.mat; }
@@ -73,7 +73,7 @@ export function stageFor<Mat extends View, Thing, Room extends View & { towards(
 
   function draw(now: number) {
     requestAnimationFrame(draw);
-    const passed = (now - last) / 1000, dt = Math.min(0.05, passed), was = trip < CUT ? room : mat;
+    const passed = Math.max(0, now - last) / 1000, dt = Math.min(0.05, passed), was = trip < CUT ? room : mat;
     last = now;
     if (!free || !want) return;
 

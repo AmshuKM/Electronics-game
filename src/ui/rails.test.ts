@@ -72,7 +72,7 @@ test('pressing the painted button on the mat works too, and only once', () => {
 test('the strip reads the meter, says how fast the clock goes, and pauses it', () => {
   hit(/^Post, row 2, column 3/, 'Minus rail'); run(0.3); expect(reads()).toMatch(/^0\.0 V/); hit('Button'); run(6); const at6 = parseFloat(reads()); expect(at6).toBeGreaterThan(2); expect(at6).toBeLessThan(3.3);
   hit('Pause'); run(3); expect(parseFloat(reads())).toBe(at6); expect(find('Carry on')).toBeDefined(); hit('Carry on'); run(1); expect(parseFloat(reads())).toBeGreaterThan(at6);
-  const speeds = ['real time', '60\u00d7 faster', '10\u00d7 slower', '1000\u00d7 slower', 'real time']; speeds.forEach((s, i) => { expect($('speed').textContent).toContain(s); if (i < 4) hit('Speed'); });
+  const speeds = ['real time', '60x faster', '10x slower', '1000x slower', 'real time']; speeds.forEach((s, i) => { expect($('speed').textContent).toContain(s); if (i < 4) hit('Speed'); });
 });
 test('the paper reads back any moment, by dragging or by the arrow keys', () => {
   hit(/^Post, row 2, column 3/, 'Minus rail'); hit('Button'); run(9); const along = $('along') as HTMLInputElement; along.focus(); along.value = String(Math.round((7 / 16) * 400)); along.dispatchEvent(new Event('input', { bubbles: true }));
@@ -95,6 +95,15 @@ test('on every circuit, the part a label is up against is its own', () => {
     expect(labels.length).toBeGreaterThan(6);
     for (const e of labels) { const at = where(e), own = saved().gadgets['try-out']!.placed.filter(p => !['wire', 'chip', 'pack'].includes(p.part.kind)).map(p => { const m = middleOf(p); return { id: p.part.name, d: Math.hypot(Math.max(0, Math.abs(m.x - at[0]) - e.offsetWidth / 2), Math.max(0, Math.abs(m.y - at[1]) - e.offsetHeight / 2)) }; }).sort((x, y) => x.d - y.d)[0]!; expect(nameOf(e.querySelector('button')!), `${name} at ${wide}: nearest is ${own.id}`).toContain(own.id === 'Button' ? 'Button' : own.id); }
   }
+});
+test('on a phone, no label lies over the middle of a post', () => {
+  for (const name of ['Stair light', 'Hand mixer']) {
+    spread = [47, 42]; hit(name); run(0.1); const where = (e: HTMLElement) => /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(e.style.transform)!.slice(1, 3).map(Number) as [number, number];
+    for (const e of document.querySelectorAll<HTMLElement>('#tags .part:not(.wire):not(.eight-legs):not(.pack)')) for (const post of document.querySelectorAll<HTMLElement>('#tags .post:not(.rail)')) { const [x, y] = where(e), [px, py] = where(post); expect(Math.abs(px - x) < e.offsetWidth / 2 && Math.abs(py - y) < e.offsetHeight / 2, `${name}: ${nameOf(e.querySelector('button')!).slice(0, 30)} over ${nameOf(post)}`).toBe(false); }
+  }
+});
+test('a message can be put away, stays away, and the next one still shows', () => {
+  hit(/^Post, row 2, column 3/); expect(said()).toMatch(/Leg 6/); $('message').click(); expect(said()).toBe(''); run(1); hit('Pause', 'Carry on'); expect(said()).toBe(''); hit('Minus rail', /^Post, row 3, column 3/); expect(said()).toMatch(/Leg 3/); app.escape(); expect(said()).toBe('');
 });
 test('timing this device gives numbers, and says what they mean', () => { hit('Speed test'); expect(said()).toMatch(/Timing/); run(8); expect(said()).toMatch(/one second of it took \d\.\d+ seconds/); expect(said()).toMatch(/stair light/i); });
 test('a mat left half built is there after a reload, with nobody pressing anything', () => {
