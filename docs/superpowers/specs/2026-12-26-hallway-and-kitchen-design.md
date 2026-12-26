@@ -93,6 +93,8 @@ This was tried for this design. A throwaway simulator outside the repository mat
 
 A separate check then ran nine of the ten circuits through another program, and found two faults in the throwaway simulator. Its transistor turned on about 0.17 V too early, and it added a stray 2 mV to the scale. Both are corrected, every table here was run again, and the transistor now follows the standard law to within 0.002 V. The repairs all still work with transistor gains from 100 to 400.
 
+**The mixer and the cooker fan, the two circuits that check left out,** were worked out again on 26 December 2026 from hand-written equations, with no circuit engine at all. Speeds, pulse lengths and pass lines agree to within 2%. One column was wrong and is corrected below: the mixer's battery current had been 73, 46 and 18 mA. The throwaway simulator had counted each step's current at the step's end, and a motor's current is always rising while a pulse is on. Two separate sums, one of them without any steps, give 69, 44 and 17.
+
 **How it stays fast on a phone.** The throwaway version was timed in Chrome on this computer, then with the computer slowed 4 and 6 times to stand in for phones.
 
 | What | Here | Slowed 4 times | Slowed 6 times |
@@ -348,15 +350,15 @@ Running, the motor takes 139 mA. Starting, it takes 450 mA for a moment.
 - **Fault:** the small capacitor has cracked and become a plain wire. Leg 2 sits at 0.0 V, so the chip is always being told to go.
 - **Finding it:** the paper on leg 3 is a flat line at 4.4 V, wherever the dial is. Leg 2 is flat at 0. Off the mat, the capacitor reads "0 ohms".
 - **Fix:** a new 0.22 µF capacitor. Now the paper shows pulses, and the dial changes how long the gaps are.
-- **What if** you slowed it with a resistor instead? At about 1150 turns a minute, pulses take 46 mA from the battery. A 47 ohm resistor takes 64 mA for the same speed, and turns the difference into heat.
+- **What if** you slowed it with a resistor instead? At about 1150 turns a minute, pulses take 44 mA from the battery. A 47 ohm resistor takes 64 mA for the same speed, and turns the difference into heat.
 - **In the room:** the whisk slows down, the batter behaves, and there's a cake.
 
 | Dial set to | On for | Pulses a second | Turns a minute | From the battery |
 |---|---|---|---|---|
 | Anywhere, as found | Always | None | 1990 | 149 mA |
-| 2500 ohms | 69% | 800 | 1470 | 73 mA |
-| 10,000 ohms | 36% | 420 | 1150 | 46 mA |
-| 50,000 ohms | 10% | 120 | 600 | 18 mA |
+| 2500 ohms | 69% | 800 | 1470 | 69 mA |
+| 10,000 ohms | 36% | 420 | 1150 | 44 mA |
+| 50,000 ohms | 10% | 120 | 600 | 17 mA |
 
 That makes three ways a capacitor can let you down: dried out, leaking, and shorted. The card says so.
 
@@ -417,7 +419,7 @@ The mat starts with a chip already powered, and the learner picks which: the tim
 | **Fails:** the mixer with 1000 ohms | 0% | 28% | 52% | 0.01 W |
 | **Fails:** sensor straight onto a transistor | 0% | 55% | 100% | **0.47 W** |
 
-The last one is what most people would try first. It nearly works, and it cooks the transistor whenever the fan is neither off nor flat out. That's why pulses exist. The two-comparator design was simulated but not yet laid out on the grid.
+The last one is what most people would try first. It nearly works, and it cooks the transistor whenever the fan is neither off nor flat out. That's why pulses exist. The two-comparator design was simulated but not yet laid out on the grid. Its values are 3300 ohms under the sensor, 22,000 ohms and 0.1 µF for the ramp, three 10,000 ohm resistors for the line, and 1000 ohms holding up each output.
 
 **In the room:** the steam from the pan leans towards the hood, faster as the ring glows brighter. The sun is up, and there's a robin on the sill.
 
