@@ -39,6 +39,6 @@ A second course lives in [`embedded systems`](embedded%20systems/README.md): a l
 
 - [Course map](docs/course-map.md)
 - [Living room design](docs/superpowers/specs/2026-12-25-living-room-design.md)
-- [Hallway and kitchen design](docs/superpowers/specs/2026-12-26-hallway-and-kitchen-design.md), and the [plan for its first step](docs/superpowers/plans/2026-12-26-rooms-step-1-simulator-and-mat.md) and [its second](docs/superpowers/plans/2026-12-26-rooms-step-2-hallway.md)
+- [Hallway and kitchen design](docs/superpowers/specs/2026-12-26-hallway-and-kitchen-design.md), and the plans for its [first](docs/superpowers/plans/2026-12-26-rooms-step-1-simulator-and-mat.md), [second](docs/superpowers/plans/2026-12-26-rooms-step-2-hallway.md) and [third](docs/superpowers/plans/2026-12-27-rooms-step-3-kitchen.md) steps
 - [Stage 1 build plan](docs/superpowers/plans/2026-12-25-stage-1-reading-lamp.md)
 - [Stage 2 build plan](docs/superpowers/plans/2026-12-25-stage-2-living-room.md)

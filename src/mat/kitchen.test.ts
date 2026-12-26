@@ -1,10 +1,8 @@
 // Every number in the kitchen's tables in the design, from the layouts at the end of it. The mixer's battery column is the corrected one.
 import { describe, expect, test } from 'vitest';
 import { imagine } from '../bench/trial';
-import { createLive, type LivePart } from '../sim/live';
-import { post, type Placed } from './board';
-import { but, cookerFan, deskFan, found, fridgeAlarm, handMixer, kitchenScale } from './circuits';
-import { circuitOf, ohmsOf } from './rails';
+import { canPlace, post, type Board, type Placed } from './board';
+import { but, cookerFan, deskFan, found, fridgeAlarm, handMixer, kitchenScale, plainFan, rampFan } from './circuits';
 
 const p = post, mat = (placed: Placed[]) => imagine({ placed, fuse: 'ok' }), TURN = 60 / (2 * Math.PI);
 const near = (got: number | null, want: number, half: number, what = '') => { expect(got, what).not.toBeNull(); expect(Math.abs(got! - want), `${what} ${got} for ${want}`).toBeLessThanOrEqual(Math.max(0.04 * want, half)); };
@@ -14,7 +12,7 @@ describe('desk fan', () => {
   test('running and starting', () => { const { m, most } = run(deskFan); near(m.amps('motor') * 1000, 139, 0.5); near(most * 1000, 450, 5); });
   test('as found, it dies as it is switched off, and runs on', () => {
     const { m } = run(found.deskFan); m.press('switch'); let most = 0; const all = m.go(1, () => { most = Math.max(most, m.volts(p(2, 2))); });
-    expect(all).toMatchObject([{ id: 'transistor', what: 'overvolts' }]); expect(m.amps('motor') * 1000).toBeGreaterThan(130); expect(m.board.placed.find(q => q.part.id === 'transistor')!.part.fault).toBe('bridged');
+    expect(all).toMatchObject([{ id: 'transistor', what: 'overvolts' }]); expect(most).toBeGreaterThan(45); expect(m.amps('motor') * 1000).toBeGreaterThan(130); expect(m.board.placed.find(q => q.part.id === 'transistor')!.part.fault).toBe('bridged');
   });
   test('with a new diode the push only steps up a little, and the current dies away in a quarter of a thousandth of a second', () => {
     const { m } = run(deskFan); m.press('switch'); const from = m.seconds; let most = 0, gone: number | null = null;
@@ -81,14 +79,14 @@ describe('cooker fan', () => {
   for (const [ohms, shares, watts] of [[2200, [30, 48, 72], 0.03], [4700, [50, 67, 85], 0.06], [10_000, [69, 81, 92], 0.09], [1000, [11, 29, 52], 0.01]] as const) test(`the mixer with ${ohms} ohms`, () => {
     const got = [20, 50, 80].map(level => settled(mat(but(but(cookerFan, 'charging', { ohms }), 'sensor', { level })))); got.forEach(({ rpm }, i) => near(share(rpm), shares[i]!, 1.5, `at ${[20, 50, 80][i]}`)); near(Math.max(...got.map(g => g.watts)), watts, 0.01);
   });
-  const motor = circuitOf({ placed: cookerFan, fuse: 'ok' }).find(q => q.id === 'motor')!, R = (id: string, a: string, b: string, ohms: number): LivePart => ({ id, kind: 'resistance', legs: [a, b], ohms }), box: LivePart = { id: 'pack', kind: 'pack', legs: ['+', '-'], volts: 6, most: 2 };
-  const rest: LivePart[] = [{ ...motor, legs: ['+', 'c'] }, { id: 'd', kind: 'diode', legs: ['c', '+'] }, { id: 'q', kind: 'transistor', legs: ['c', 'b', '-'] }], ntc = (level: number) => ohmsOf({ of: 'warmth', level });
-  const spin = (parts: LivePart[]) => { const live = createLive(parts); live.go(1.4); let heat = 0; live.go(0.05, h => { heat += h * Math.abs(live.now.volts('c', '-') * live.now.amps('q')); }); return { share: share(live.now.speed('motor') * TURN), watts: heat / 0.05 }; };
+  const warmed = (placed: Placed[], level: number) => settled(mat(but(placed, 'sensor', { level })), 1.2, 0.05);
   test('two comparators: off, somewhere between, and flat out', () => {
-    const got = [20, 50, 80].map(t => spin([box, { id: 'u', kind: 'comparator', legs: ['o', 'ramp', 'line', '-', 'warm', 'ramp', 'b', '+'] }, R('1', '+', 'line', 1e4), R('2', 'line', '-', 1e4), R('3', 'o', 'line', 1e4), R('4', '+', 'o', 1000), R('5', 'o', 'ramp', 22_000), { id: 'c', kind: 'capacitor', legs: ['ramp', '-'], farads: 1e-7 }, R('6', '+', 'warm', ntc(t)), R('7', 'warm', '-', 3300), R('8', '+', 'b', 1000), ...rest]));
-    near(got[0]!.share, 0, 0.5); near(got[1]!.share, 62, 1.5); near(got[2]!.share, 100, 1); near(Math.max(...got.map(g => g.watts)), 0.13, 0.01);
+    const got = [20, 50, 80].map(t => warmed(rampFan, t)); near(share(got[0]!.rpm), 0, 0.5); near(share(got[1]!.rpm), 62, 1.5); near(share(got[2]!.rpm), 100, 1); near(Math.max(...got.map(g => g.watts)), 0.13, 0.01);
   });
   test('the sensor straight onto a transistor cooks it part way', () => {
-    const at = (t: number) => spin([box, R('1', '+', 'b', ntc(t)), R('2', 'b', '-', 1000), ...rest]); near(at(20).share, 0, 0.5); near(at(50).share, 55, 1.5); near(at(80).share, 100, 1); near(Math.max(...[50, 54, 58].map(t => at(t).watts)), 0.47, 0.01);
+    near(share(warmed(plainFan, 20).rpm), 0, 0.5); near(share(warmed(plainFan, 50).rpm), 55, 1.5); near(share(warmed(plainFan, 80).rpm), 100, 1); near(Math.max(...[50, 54, 58].map(t => warmed(plainFan, t).watts)), 0.47, 0.01);
+  });
+  test('both of those fit the grid, part by part', () => {
+    for (const placed of [rampFan, plainFan]) { let board: Board = { placed: [], fuse: 'ok' }; for (const q of placed) { expect(canPlace(board, q.part, q.a, q.b), q.part.id).toBe('ok'); board = { ...board, placed: [...board.placed, q] }; } expect(new Set(placed.map(q => q.part.id)).size).toBe(placed.length); }
   });
 });
