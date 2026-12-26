@@ -23,7 +23,7 @@ function card(g: Game): Card {
     });
     return { title, body, nudge: g.did.has('found') ? "A closed switch shouldn't take any of the push for itself." : `Something is different from how you found it.${g.aside.length ? ' The tray has what came off.' : ''}`, hint };
   }
-  return { title, body, nudge: "The bulb isn't getting the whole push of the battery. So where does the rest of it go?", hint: 'Turn the switch on, and measure from A to B, right across it. What should there be across a closed switch?' };
+  return { title, body, nudge: "The bulb isn't getting the whole push of the battery. So where does the rest of it go?", hint: `Turn the switch on, and measure ${between(old(g)!, A, B) ? 'from A to B, right across it' : 'right across it, from one side to the other'}. What should there be across a closed switch?` };
 }
 
 export const dimLamp: Gadget = {
@@ -36,12 +36,12 @@ export const dimLamp: Gadget = {
   spares: [spare('switch', 'New switch', { name: 'Switch', kind: 'switch', on: false }), spare('bulb', 'New bulb', { name: 'Bulb', kind: 'bulb', ohms: 60, volts: 6 }), spare('wire', 'New wire', { name: 'Wire', kind: 'wire' }), spare('pack6', '6 V pack', { name: '6 V pack', kind: 'pack', volts: 6 })],
   lit, fixed,
   warmth: g => Math.min(1, bulbWatts(g) / 0.6),
-  notice: g => { const s = old(g); return g.tested?.id === 'switch' || (s?.part.kind === 'switch' && s.part.on && (g.across[s.part.id] ?? 0) ** 2 > 1) ? ['found'] : []; },
+  notice: g => { const s = old(g); return (g.tested?.id === 'switch' && /ohm/.test(g.tested.text)) || (s?.part.kind === 'switch' && s.part.on && (g.across[s.part.id] ?? 0) ** 2 > 1) ? ['found'] : []; },
   steps: [
     { id: 'dim', title: g => card(g).title, body: g => card(g).body, hints: [g => card(g).nudge, g => card(g).hint], done: g => isFixed(g) && lit(g.board) },
-    { id: 'works', title: 'Bright again', body: 'With the old switch on there were 2.4 V across it, so the bulb only got the other 3.6. The metal inside had corroded, and it held the current back like a resistor of 40 ohms. A good switch takes none of the push for itself.', hints: ['Turn it off and on, and measure across the switch.', "Pick an answer below when you're ready."], choices: [{ label: 'Back to the room', leave: true }, { label: 'Break it again', again: true }], done: () => false },
+    { id: 'works', title: 'Bright again', body: g => old(g) ? 'It\'s as bright as it was, with the old switch still in. The metal inside that one has corroded, and it holds the current back like a resistor of 40 ohms. A good switch wouldn\'t take any of the push for itself.' : 'With the old switch on there were 2.4 V across it, so the bulb only got the other 3.6. The metal inside had corroded, and it held the current back like a resistor of 40 ohms. A good switch takes none of the push for itself.', hints: ['Turn it off and on, and measure across the switch.', "Pick an answer below when you're ready."], choices: [{ label: 'Back to the room', leave: true }, { label: 'Break it again', again: true }], done: () => false },
   ],
-  early: { ...lamp.early!, body: 'It works, and it counts. To see how you could have been sure, put the old switch back, turn it on, and measure from A to B.' },
+  early: { ...lamp.early!, body: g => (old(g) ? 'It works, and it counts, with the old switch still in. To see what that one does, measure across it while it\'s on.' : 'It works, and it counts. To see how you could have been sure, put the old switch back, turn it on, and measure from A to B.') },
   remark(g: Game, action: Action) {
     if (action.type === 'test') return g.tested && aboutTest(action.part, g.tested.text);
     if (action.type === 'current') return aboutCurrent(g);

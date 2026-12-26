@@ -32,3 +32,11 @@ test('a press after the button was held until the capacitor was full does start 
   const g = open(stairLight).swap('capacitor', 'c100').wait(); g.do({ type: 'hold', id: 'button', down: true }); g.bench.speed = 60; g.wait(0.3); g.bench.speed = 1; expect(g.amps('bulb')).toBeGreaterThan(0.09); g.do({ type: 'hold', id: 'button', down: false }, { type: 'hold', id: 'button', down: true }); expect(g.say).not.toMatch(/doesn't start it over/);
   const h = open(stairLight).swap('capacitor', 'c100').wait().tap('button').wait(3).do({ type: 'hold', id: 'button', down: true }); expect(h.say).toMatch(/doesn't start it over/);
 });
+test('what is said of the chip is so with the battery off as well', () => {
+  const g = upTo.blame(); expect(g.body).toMatch(/The chip was waiting for 4, so it went on waiting\./); g.press('pack').wait().choose('The chip is broken'); expect(g.say).toBe('Not the chip. It lets go when leg 6 gets to 4 V, and leg 6 never got there.');
+});
+test('the tired pack is only timed with a capacitor like the one it is compared with', () => {
+  const g = upTo.works().choose('What if the battery is tired?').choose('Just as long').swap('pack', 'tired'), old = g.g.board.placed.find(q => q.part.kind === 'capacitor')!.part.id; g.swap(old, 'c10').tap('button').wait(3); expect(g.step).toBe('tired'); expect(g.card).toMatch(/^Something has changed \| There's a 10 \u00b5F capacitor on the mat, and this needs a 100/); expect(g.hints[1]).toMatch(/^Tap 100 \u00b5F, then tap the capacitor/);
+  g.swap(g.g.board.placed.find(q => q.part.kind === 'capacitor')!.part.id, 'c100').tap('button').wait(13); expect(g.step).toBe('answer');
+});
+test('a chip goes back with one tap, and the hint says so', () => expect(open(stairLight).lift('chip').hints[1]).toMatch(/Then tap row 3, column 1 for its leg 1\./));

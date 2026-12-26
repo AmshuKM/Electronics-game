@@ -27,7 +27,7 @@ export const shut = (p: Part) => !(p.fault === 'open' || (p.kind === 'switch' &&
 export const plainWire = (p: Part) => p.kind === 'wire' && !p.fault;
 const micro = (words: string) => Number(words.replace(/,/g, '')) * 1e-6;
 
-export interface Seen { board: Board; before: Board; live: Live; peak: number; swing: number; mean: number; action: Action | null; g: ReturnType<typeof createBench>['game']; charge: number; held: Part | null; died: string[] }
+export interface Seen { board: Board; before: Board; live: Live; peak: number; swing: number; mean: number; action: Action | null; g: ReturnType<typeof createBench>['game']; charge: number; held: Part | null; died: string[]; notes: Map<string, number> } // notes: what this judge has seen for itself, and when, for whatever is said about the past
 const packDied = (s: Seen) => s.board.placed.some(p => p.part.kind === 'pack' && s.died.includes(p.part.id));
 /** Each sentence that can be said, and what has to be so for it to be true. Anything not here is a sentence nobody checks, and that fails too. */
 /** What a sentence looks like, and whether it's so. Words instead of false say what's wrong. */
@@ -94,9 +94,9 @@ const TICK = 1 / 60, LINES = Number((globalThis as unknown as { process: { env: 
 /** The mat as it is with a real meter on it, which is a very large resistance between its leads. So this meter needs no rule about what's joined to what. */
 const metered = ({ board, leads: { red, black } }: Seen['g']) => [...circuitOf(board), ...(red && black ? [{ id: 'the meter', kind: 'resistance' as const, legs: [red, black], ohms: 1e7 }] : [])];
 /** What's being hunted on. card: what's wrong with the card, if anything is. sentences: what can be said on this one besides. next: what someone following the card might do now. choices: which of a card's choices may be picked. */
-export interface Ground { gadget: Gadget; card(s: Seen): string | null; sentences?: Sentence[]; next?(b: Bench, d: Dice): Action | null; choices?: number[] }
-export function walk({ gadget, card, sentences = [], next, choices = [0, 1, 2] }: Ground, seed: number, actions: number): { wrong: string | null; unsure: boolean; said: number } {
-  const d = dice(seed), log: string[] = [], all = [...sentences, ...SENTENCES];
+export interface Ground { gadget: Gadget; card(s: Seen): string | null; sentences?: Sentence[]; next?(b: Bench, d: Dice): Action | null; choices?: number[]; note?(s: Seen, clock: number): void }
+export function walk({ gadget, card, sentences = [], next, choices = [0, 1, 2], note }: Ground, seed: number, actions: number): { wrong: string | null; unsure: boolean; said: number } {
+  const d = dice(seed), log: string[] = [], all = [...sentences, ...SENTENCES], notes = new Map<string, number>();
   let b = createBench(gadget), live = createLive(metered(b.game), { finer: 5, reuse: false }), offset = 0, held: Part | null = null, said = 0, off = false;
   const up = new Map<string, number>(); // buttons with no finger on them that come up at this time
   let busy = false, pulses = 0, lost: string[] = []; // lost: what has broken so far, since two things that break close together are explained together. busy: a chip is flipping so fast that two engines are never at the same point. pulses: how many there have been, since even slow ones drift apart
@@ -119,7 +119,8 @@ export function walk({ gadget, card, sentences = [], next, choices = [0, 1, 2] }
     }
     const picked = typeof action !== 'string' && action.type === 'choose' ? stepOf(was).choices?.[action.index] : undefined, idle = typeof action !== 'string' && action.type === 'choose' && (!picked || picked.leave || picked.guide || picked.times || picked.remind || picked.evening); // nothing was done, so the words on show are still about what was done before
     if (typeof action !== 'string' && !idle && b.game !== was && (b.game.say !== was.say || !about || !((action.type === 'hold' && !action.down) || (action.type === 'undo' && !was.before)))) about = { action, charge, held: action.type === 'test' ? action.part : held };
-    const seen = (died: string[]): Seen => ({ board: b.game.board, before, live, peak: 0, swing: 0, mean: 0, action: about?.action ?? null, g: b.game, charge: about?.charge ?? 0, held: about?.held ?? null, died });
+    const seen = (died: string[]): Seen => ({ board: b.game.board, before, live, peak: 0, swing: 0, mean: 0, action: about?.action ?? null, g: b.game, charge: about?.charge ?? 0, held: about?.held ?? null, died, notes });
+    note?.(seen(lost), clock());
     const check = (died: string[]): string | null => {
       const s = seen(died), words = b.game.say;
       if (words) said++;
@@ -145,6 +146,7 @@ export function walk({ gadget, card, sentences = [], next, choices = [0, 1, 2] }
       if (broke.sort().join() !== gone.sort().join()) return { wrong: null, unsure: true, said }; // on the very edge of a frame
       if (broke.length) live.change(metered(b.game));
       lost.push(...gone);
+      note?.(seen(lost), clock());
       if (b.game !== game) wrong = check(lost);
       if (live.steps > 150_000) return { wrong: null, unsure: false, said };
     }

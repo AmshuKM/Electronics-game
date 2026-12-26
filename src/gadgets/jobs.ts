@@ -100,7 +100,7 @@ const DAYS = 2, FIRST = 1200; // days that count, and seconds of daylight before
 /** Seconds between looks at the sky while it changes: often while a light might be deciding, since a real dusk doesn't go in steps. */
 const every = (lux: number) => (lux < 400 && lux > 3 ? 4 : 15);
 const RESTARTS = 5, SPELLS = 12, FLIPS = 500; // more of any of these in two days, and there's no need to see the rest
-const HOLDS = 2000; // mAh in a set of AA cells
+export const HOLDS = 2000; // mAh in a set of AA cells
 const SEEN = 0.02; // seconds: no eye can see a light that's on for less, as one can be for a few millionths of a second when the power comes on
 
 /** Two whole days and nights. */
@@ -136,9 +136,11 @@ export const eveningJob: Trial = function* (mat) {
 export const DUSK = { most: 100, least: 10 }, MINUTES = { least: 4, most: 6 }, NIGHTS = 150; // lux, minutes, and nights
 /** Each evening's own light: the first to come on before the next dawn. */
 export const evenings = ({ spells }: Pick<Evenings, 'spells'>): (Spell | undefined)[] => Array.from({ length: DAYS }, (_, day) => spells.find(s => s.from >= day * DAY_LONG && s.from < day * DAY_LONG + DAY[4]![0]));
+/** Whether one of those was still on when the dawn after it began. */
+export const intoDawn = (s: Spell): boolean => s.to === null || s.to > Math.floor(s.from / DAY_LONG) * DAY_LONG + DAY[4]![0];
 export const minutesOf = (s: Spell): number => (s.to === null ? Infinity : (s.to - s.from) / 60);
 /** Each of the four things that the note asks for. */
 export function verdict(e: Pick<Evenings, 'spells' | 'nights'>): { dusk: boolean; minutes: boolean; dark: boolean; winter: boolean } {
   const each = evenings(e), both = (fits: (s: Spell) => boolean) => each.every(s => s && fits(s));
-  return { dusk: both(s => s.lux <= DUSK.most && s.lux >= DUSK.least), minutes: both(s => minutesOf(s) >= MINUTES.least && minutesOf(s) <= MINUTES.most), dark: both(() => true) && e.spells.length === DAYS, winter: e.nights >= NIGHTS };
+  return { dusk: both(s => s.lux <= DUSK.most && s.lux >= DUSK.least), minutes: both(s => minutesOf(s) >= MINUTES.least && minutesOf(s) <= MINUTES.most), dark: both(s => !intoDawn(s)) && e.spells.length === DAYS, winter: e.nights >= NIGHTS };
 }

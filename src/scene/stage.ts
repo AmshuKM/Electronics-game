@@ -136,7 +136,7 @@ export function stageFor<Mat extends View, Thing, Room extends View & { towards(
     get moving() { return trip !== goal || !!leaving; },
     /** Out of this room and into another, by way of a door if there is one. It's built meanwhile, and nothing of this one goes until it's there. */
     pass(make, by) {
-      if (leaving) return Promise.reject(new Error('already on the way'));
+      if (leaving && leaving.made?.room !== room) return Promise.reject(new Error('already on the way')); // while the next room is only fading in, it can be left again
       return new Promise((done, failed) => { leaving = { at: 0, door: by !== undefined && trip < CUT, make, done, failed }; if (by !== undefined) room.towards(by); wake(); });
     },
     go(to, by) {

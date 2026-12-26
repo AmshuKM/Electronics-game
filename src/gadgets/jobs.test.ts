@@ -81,6 +81,7 @@ describe('porch light', () => {
     const e = go([...but(porchLight, 'base', { ohms: 270_000 }).filter(q => q.part.id !== 'wire-5'), { part: { id: 'more', name: '270,000 ohm resistor', kind: 'resistor', ohms: 270_000 }, a: p(2, 3), b: p(2, 4) }, { part: { id: 'store', name: '470 \u00b5F capacitor', kind: 'capacitor', farads: 470e-6 }, a: p(1, 3), b: p(0, 3) }]);
     expect(e.most).toBeGreaterThan(0.5); expect(e.most).toBeLessThan(1); expect(e.spells).toEqual([]);
   });
+  test('a light that is still on when dawn begins was not dark the rest of the time', () => { const on = (to: number | null) => verdict({ nights: 200, spells: [{ from: 2000, to: 40_700, lux: 40 }, { from: 88_400, to, lux: 40 }] }).dark; expect(on(127_100)).toBe(true); expect(on(127_300)).toBe(false); expect(on(null)).toBe(false); });
   test('a flicker as the power first comes on is not two evenings of blinking', () => {
     const e = go([...porchLight, { part: { id: 'second', name: 'Light sensor', kind: 'sensor', of: 'light', level: 720 }, a: '+', b: p(0, 2) }, { part: { id: 'extra', name: 'Transistor', kind: 'transistor' }, a: p(1, 1), b: p(1, 0) }]);
     expect(e.trouble).toBeUndefined(); expect(e.spells).toHaveLength(2); expect(e.nights).toBeLessThan(20);

@@ -297,7 +297,7 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
 
 /** Labels on the things in the room. */
 /** What's so of a thing in the room, for whoever can't see it. */
-const stateOf = (save: Save, thing: { id: string; brief?: true; back?: object }) => { const g = save.gadgets[thing.id], [not, is] = thing.brief ? ['not made yet', 'made'] : ['broken', 'mended']; return !g?.fixed ? not : thing.back && cameBack(save) ? `${g.on ? 'on' : 'off'}, but dim` : `${is} and ${g.on ? 'on' : 'off'}`; };
+const stateOf = (save: Save, thing: { id: string; brief?: true; back?: object; plays?: object }) => { const g = save.gadgets[thing.id], [not, is] = thing.brief ? ['not made yet', 'made'] : ['broken', 'mended']; return !g?.fixed ? not : thing.plays ? is! : thing.back && cameBack(save) ? `${g.on ? 'on' : 'off'}, but dim` : `${is} and ${g.on ? 'on' : 'off'}`; };
 export function createThings(stage: Stage<unknown, RoomView<string>, string>, pick: (thing: string) => void) {
   const layer = document.getElementById('things')!;
   const make = ({ things, doors }: Place) => [...things, ...doors.map(d => ({ id: d.id, name: HOUSE.find(r => r.id === d.to)!.name, door: true as const }))].map(thing => {

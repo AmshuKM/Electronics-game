@@ -97,3 +97,7 @@ test('an evening says of a light that was on from the start that it was on alrea
   expect(says(always, 6)).toMatch(/The light was on already\.$/); expect(says(always, 20)).toBe('The light is still on.'); expect(says(noon, 1)).toMatch(/was on already\.$/); expect(says(noon, 14)).toMatch(/The light was on already, and it has gone out by itself\.$/); expect(says(noon, 20)).toBe('The light was on already, and it went out by itself.');
   expect(says(day, 19)).toMatch(/The light has come on again\.$/); expect(says([...day.slice(0, 1), { from: 43_000, to: 43_100 }], 20)).toBe('The light was on already, and it went out by itself. Then it came on again once, and went out.');
 });
+test('what has happened in one room is not said of the whole house', async () => {
+  load(living, fixed('night-light')); expect(body()).toMatch(/^Everything in this room has stopped working\./); stored = null; load(); expect(body()).toMatch(/^Everything in this house has stopped working\./);
+  const { hallwayRoom } = await import('../rooms/hallway'); load(hallwayRoom, fixed('stair-light', 'night-light')); expect(nameOf(find('Stair light')!)).toBe('Stair light, mended'); expect(nameOf(find('Night light')!)).toBe('Night light, mended and on');
+});

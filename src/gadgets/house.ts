@@ -81,12 +81,13 @@ export function roomCard(save: Save, picked: string | null, place = LIVING, play
   const thing = named(picked);
   if (!thing) {
     const mended = things.filter(t => !t.brief && isFixed(save, t)).length, made = things.find(t => t.brief && isFixed(save, t));
+    const elsewhere = HOUSE.some(r => r.id !== place.id && r.things.some(t => isFixed(save, t)));
     const works = ['', 'One thing works again', 'Two things work again', 'Three things work again', 'Four things work again', 'Five things work again'][mended] || (made && `The ${made.name} works`), way = place.doors.find(d => roomOf(d.to)?.built);
     const through = way ? [{ label: 'Go through', does: 'go', thing: way.to } as const] : [], back = cameBack(save);
     if (!next) return back ? { ...place.done, body: `${place.done.body} And somebody has left a new note in the living room.`, buttons: [...through, { label: 'Go to the living room', does: 'go', thing: 'living' }] } : { ...place.done, buttons: through };
     if (next.back && isFixed(save, next)) return { title: `The ${next.name} has gone dim`, body: "Everything else still works, and there's a new note by the armchair.", note: next.back.gadget.note, buttons: [{ label: `Open the ${next.name}`, does: 'open', thing: next.back.id }, ...through] };
     return {
-      ...(works ? { title: works, body: next.brief ? place.last : `Next, the ${next.name}.` } : place.first),
+      ...(works ? { title: works, body: next.brief ? place.last : `Next, the ${next.name}.` } : elsewhere ? { ...place.first, body: place.first.body.replace('this house', 'this room') } : place.first),
       buttons: [{ label: `Open the ${next.name}`, does: 'open', thing: next.id }],
     };
   }

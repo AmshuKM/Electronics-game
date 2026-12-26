@@ -35,7 +35,7 @@ export const doorbell: Gadget = {
   watch: g => [{ id: 'held', post: A, from: MINUS, volts: 1 }, ...g.board.placed.flatMap(p => (p.part.kind === 'sounder' ? [{ id: 'rings', post: p.a, from: p.b, volts: HEARD * p.part.ohms }] : []))],
   notice: g => {
     const fell = (id: string) => g.happened.some(h => h.id === id && h.what === 'fell');
-    return [...(g.tested?.id === OLD ? ['found'] : []), ...(fell('held') && untouched(g) && on(g, A, MINUS) ? ['seen-fall'] : []), ...(fell('rings') && isBig(g) ? ['rang-long'] : [])];
+    return [...(g.tested?.id === OLD ? ['found'] : []), ...(fell('held') && untouched(g) && on(g, A, MINUS) ? ['seen-fall'] : []), ...(fell('rings') && isBig(g) && g.did.has('carry-on') ? ['rang-long'] : [])];
   },
   steps: [
     { id: 'try', ...story(or([], () => ({

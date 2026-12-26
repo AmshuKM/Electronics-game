@@ -55,10 +55,11 @@ export const doorAlarm: Gadget = {
   trials: () => ({ mended: alarmJob }),
   watch: g => g.board.placed.flatMap(p => (p.part.kind === 'sounder' ? [{ id: 'sounds', post: p.a, from: p.b, volts: HEARD * p.part.ohms }] : [])),
   notice: g => {
-    const facts: string[] = [], door = isOpen(g), { did } = g;
+    const facts: string[] = [], door = isOpen(g), { did } = g, again = did.has('interrupted') ? 'set-off-again' : 'set-off';
+    if (isOff(g) && did.has('set-off') && !did.has('gave-up')) facts.push('interrupted'); // then it's the battery that made it quiet, and it has to be set off again
     if (!changed(g) && !isOff(g) && g.board.fuse === 'ok') {
-      if (door && sounds(g)) facts.push('set-off');
-      if (!door && silent(g) && did.has('set-off')) facts.push('gave-up');
+      if (door && sounds(g)) facts.push(again);
+      if (!door && silent(g) && did.has(again)) facts.push('gave-up');
       if (on(g, A, MINUS) && sounds(g) && push(g) > 5.5) facts.push('found');
     }
     // for the what-if: it was sounding with the door shut, then the battery went off, and then it came back
@@ -70,8 +71,8 @@ export const doorAlarm: Gadget = {
     return facts;
   },
   steps: [
-    { id: 'try', ...story(or([], () => ({
-      title: 'It gives up too easily', nudge: 'The door switch has a label that says what the door is doing.', hint: 'Tap Door: shut. Then tap it again.',
+    { id: 'try', ...story(or([], g => ({
+      title: 'It gives up too easily', nudge: 'The door switch has a label that says what the door is doing.', hint: isOpen(g) ? 'Tap Door: open.' : 'Tap Door: shut. Then tap it again.',
       body: 'This one guards the biscuits. While the cupboard door is shut, a magnet on it holds the door switch closed. Open the door to set the alarm off, then shut it again.',
     }))), done: g => g.did.has('gave-up') || g.did.has('found') },
     { id: 'measure', ...story(or([], g => ({
@@ -98,7 +99,7 @@ export const doorAlarm: Gadget = {
   ],
   early: early(() => 'To see what was wrong, take a look at where that one wire went, and what it reads while the alarm sounds.'),
   remark(g: Game, action: Action) {
-    if (action.type === 'hold' && action.down && isOpen(g) && mended(g) && (g.board.placed.find(p => p.part.id === action.id)?.part as Part | undefined)?.kind === 'button') return "It's quiet for as long as you hold that. With the door open, it will sound again when you let go.";
+    if (action.type === 'hold' && action.down && isOpen(g) && mended(g) && !blocked(g) && (g.board.placed.find(p => p.part.id === action.id)?.part as Part | undefined)?.kind === 'button') return "It's quiet for as long as you hold that. With the door open, it will sound again when you let go.";
     return remarks(g, action, known);
   },
 };

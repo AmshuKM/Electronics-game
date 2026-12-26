@@ -9,7 +9,7 @@ const upTo = { middle: () => open(nightLight).sense(DARK), blame: () => upTo.mid
 test('every card, in order, from the note to the end', () => {
   const g = open(nightLight), seen: string[] = [], look = () => { if (seen.at(-1) !== g.step) seen.push(g.step); return g; };
   look().sense(DARK); expect(g.amps('led')).toBeGreaterThan(0.015); look().measure(A, '-').sense(DAY); look().choose("The transistor isn't opening"); look().measure(B, '-'); look().swap('transistor', 'transistor'); look();
-  expect(g.amps('led')).toBeLessThan(5e-4); g.choose('What if the sensor and the resistor swap places?'); look().choose('It comes on by day, and goes off at night'); look().choose('Swap them for me'); look(); expect(g.title).toMatch(/You called it/); g.wait(); expect(g.amps('led')).toBeGreaterThan(0.015);
+  expect(g.amps('led')).toBeLessThan(5e-4); g.choose('What if the sensor and the resistor swap places?'); look().choose('It comes on by day, and goes off at night'); look().choose('Swap them for me'); look().sense(DARK).sense(DAY); look(); expect(g.title).toMatch(/You called it/); g.wait(); expect(g.amps('led')).toBeGreaterThan(0.015);
   g.choose('Put them back'); look(); expect(seen).toEqual(['try', 'middle', 'blame', 'across', 'mend', 'works', 'guess', 'swap', 'answer', 'end']); expect(g.title).toBe('The night light works again');
 });
 test('what it reads is explained only when it is so, and as something that has happened', () => {
@@ -32,8 +32,11 @@ test('wired in another way, the card does not speak of posts that have nothing t
 });
 test('the what-if by hand, and a reload in the middle of it', () => {
   const g = upTo.guess().choose('It works just the same').lift('top', 'sensor'), [top, sensor] = ['top', 'sensor'].map(id => g.g.aside.find(q => q.id === id)!); g.do({ type: 'place', part: sensor!, a: '+', b: p(0, 1) }).reload(); expect(g.step).toBe('swap');
-  g.do({ type: 'place', part: top!, a: A, b: '-' }); expect(g.step).toBe('answer'); expect(g.title).not.toMatch(/You called it/); g.reload(); expect(g.step).toBe('answer'); g.choose('Put them back'); expect(g.step).toBe('end'); expect(g.g.wiped).toBe(true); g.do({ type: 'undo' }); expect(g.step).toBe('changed');
+  g.do({ type: 'place', part: top!, a: A, b: '-' }).sense(DARK).sense(DAY); expect(g.step).toBe('answer'); expect(g.title).not.toMatch(/You called it/); g.reload(); expect(g.step).toBe('answer'); g.choose('Put them back'); expect(g.step).toBe('end'); expect(g.g.wiped).toBe(true); g.do({ type: 'undo' }); expect(g.step).toBe('changed');
 });
 test('a transistor put back with its middle leg on the wrong post has moved, and turning it round is no help', () => {
   const g = open(nightLight).lift('transistor'); g.do({ type: 'place', part: g.g.aside[0]!, a: 'r2c2', b: 'r3c2' }); expect(g.card).toMatch(/^Something has changed \| The transistor isn't where it was\./); expect(g.hints[1]).toMatch(/^Lift it off\. Then tap row 4, column 3 for its middle leg, then B\./);
+});
+test('having them swapped is not the answer. Seeing it in the light and in the dark is', () => {
+  const g = open(nightLight).swap('transistor', 'transistor').choose('Carry on').choose('What if the sensor and the resistor swap places?').choose('It comes on by day, and goes off at night').choose('Swap them for me'); expect(g.step).toBe('swap'); expect(g.body).toMatch(/^Slide the light up and down, and watch what the LED does\./); g.sense(700); expect(g.step).toBe('swap'); g.sense(0.1); expect(g.step).toBe('answer');
 });

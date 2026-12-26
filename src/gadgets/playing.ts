@@ -25,7 +25,8 @@ export function open(gadget: Gadget, from = createBench(gadget)) {
     test(id: string) { const part = b.game.aside.find(p => p.id === id) ?? b.game.before!.board.placed.find(p => p.part.id === id)!.part; return player.do({ type: 'test', part }); },
     press(id: string) { return player.do({ type: 'press', id }); },
     tap(id: string) { b.tap(id); return player; },
-    sense(level: number) { return player.do({ type: 'sense', id: 'sensor', level }); },
+    /** A slide of the light, and the moment that it takes a transistor to follow. */
+    sense(level: number) { b.send({ type: 'sense', id: 'sensor', level }); return player.wait(1 / 60).think(); },
     amps: (id: string) => Math.abs(b.now!.amps(id)),
     /** Closes the page and opens it again. */
     reload() { b = createBench(gadget, JSON.parse(JSON.stringify(pack(b.game, 1)))); return player.think(); },

@@ -47,7 +47,12 @@ export const nightLight: Gadget = {
   trials: () => ({ mended: nightJob }),
   notice: g => {
     const facts = g.tested?.id === OLD ? ['found'] : [];
-    if (isBackwards(g)) facts.push('backwards');
+    if (isBackwards(g) && !blocked(g) && g.reading) { // it has to be seen both ways, and not only worked out
+      const most = Math.max(0, ...g.board.placed.map(p => (p.part.kind === 'led' ? Math.abs(g.reading!.amps(p.part.id)) : 0)));
+      if (bright(g) && most > LIT.led) facts.push('on-by-day');
+      if (dark(g) && most < LIT.led / 2) facts.push('off-at-night');
+      if (['on-by-day', 'off-at-night'].every(f => facts.includes(f) || g.did.has(f))) facts.push('backwards');
+    }
     if (!untouched(g) || blocked(g) || !g.reading) return facts;
     if (dark(g) && Math.abs(g.reading.amps('led')) > LIT.led) facts.push('shaded');
     if (on(g, A, MINUS) && bright(g) && push(g, A) < 0.5) facts.push('read-light');
@@ -79,7 +84,7 @@ export const nightLight: Gadget = {
         : 'Light and dark change how much push gets to the middle leg of a transistor, and the transistor does the switching. A little current into its middle leg lets a lot more through the LED.'),
     },
     guess('Guess before you look', 'As you found it, the sensor sat between A and minus, and the resistor between plus and A. What if they swapped places?', ['It works just the same', 'It never comes on'], 'It comes on by day, and goes off at night', 'When the sensor lets current through, which way does A go now?', [0, 2, 1], g => g.did.has('backwards')),
-    { id: 'swap', ...story(g => blocked(g) ?? { title: 'Now find out', nudge: 'The sensor goes at the top, and the resistor at the bottom.', hint: 'Put the light sensor from the plus rail to the post below it, where the resistor was, and the resistor from A to the minus rail. Or tap Swap them for me.', body: 'Lift off the light sensor and the 10,000 ohm resistor, and put each where the other was. Or have it done for you. Then slide the light up and down.' }),
+    { id: 'swap', ...story(g => blocked(g) ?? (isBackwards(g) ? { title: 'Now find out', nudge: 'Take it all the way to both ends.', hint: `${SENSOR}, and slide it from one end to the other.`, body: 'Slide the light up and down, and watch what the LED does.' } : { title: 'Now find out', nudge: 'The sensor goes at the top, and the resistor at the bottom.', hint: 'Put the light sensor from the plus rail to the post below it, where the resistor was, and the resistor from A to the minus rail. Or tap Swap them for me.', body: 'Lift off the light sensor and the 10,000 ohm resistor, and put each where the other was. Or have it done for you. Then slide the light up and down.' })),
       choices: [{ label: 'Swap them for me', lays: SWAPPED }], done: g => g.did.has('backwards') },
     { id: 'answer', title: g => (g.did.has('guess:right') ? 'On by day, off at night. You called it.' : 'On by day, off at night'), body: 'With the sensor at the top, light raises A in place of lowering it. The same parts did the opposite job, and all that changed was which of two came first.',
       hints: ['Slide the light up and down, and watch.', PICK], choices: [{ label: 'Put them back', lays: MENDED, did: 'finish' }], done: g => g.did.has('finish') },

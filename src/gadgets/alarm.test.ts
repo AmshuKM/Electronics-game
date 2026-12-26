@@ -30,3 +30,10 @@ describe('out of the usual order, the card says what is different and no more', 
   test('the wire put somewhere else', () => { const g = upTo.mend().lift('wire-4').put('wire', A, p(3, 0)); expect(g.step).toBe('mend'); expect(g.body).toMatch(/A to B/); });
 });
 test('the what-if waits until it is sounding with the door shut, whatever was done first', () => { const g = upTo.power(); expect(g.body).toMatch(/^The door is open/); g.press('pack').wait().press('door').press('pack').wait(); expect(g.step).toBe('power'); expect(g.body).toMatch(/^Open the door/); g.press('door').wait(); expect(g.body).toMatch(/^The door is open/); g.press('door').wait().press('pack').reload(); expect(g.step).toBe('power'); });
+test('with the battery off nothing will sound again, so holding the button promises nothing', () => {
+  const quiet = (g: ReturnType<typeof open>) => g.do({ type: 'hold', id: 'quiet', down: true }).say; expect(quiet(upTo.works().wait())).toMatch(/it will sound again when you let go/); expect(quiet(upTo.works().press('pack').wait())).toBe('');
+});
+test('it only went quiet by itself if that is what happened', () => {
+  const g = open(doorAlarm).press('door').wait(); g.press('pack').wait().press('door').wait().press('pack').wait(0.5); expect(g.step).toBe('try'); g.press('door').wait().press('door').wait(); expect(g.title).toBe('It went quiet by itself');
+  expect(open(doorAlarm).press('door').hints[1]).toBe('Tap Door: open.');
+});

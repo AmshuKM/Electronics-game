@@ -37,3 +37,34 @@ test('what it says can be tried again, and it offers what it can', () => { expec
 test('a light that is on for more than an hour is not given to a tenth of a minute, since what puts it out then is too fine to say', () => {
   const g = bench(good, night({ spells: [{ from: 2172, to: 6000, lux: 26 }, { from: 88572, to: 92400, lux: 26 }] })); expect(g.title).toBe('It stays on too long'); expect(g.body).toMatch(/it was on for more than 60 minutes\./);
 });
+
+const moved = (placed: Placed[], id: string, a: string, b: string) => placed.map(q => (q.part.id === id ? { ...q, a, b } : q)), less = (placed: Placed[], ...ids: string[]) => placed.filter(q => !ids.includes(q.part.id)), said = (g: ReturnType<typeof open>) => bars(g).map(b => `${b.is} | ${b.says} | ${b.full}`), START = porchLight.start;
+const more = (id: string, kind: 'led' | 'wire' | 'bulb', a: string, b: string): Placed => ({ part: kind === 'bulb' ? { id, name: 'Bulb', kind, ohms: 60, volts: 6 } : { id, name: kind === 'led' ? 'LED' : 'Wire', kind }, a, b }), ohms = (id: string, n: number, a: string, b: string): Placed => ({ part: { id, name: `${n} ohm resistor`, kind: 'resistor', ohms: n }, a, b });
+describe('lights that come on at the wrong time', () => {
+  test('the sensor and its resistor the wrong way round: only at dawn, and it says so', () => {
+    for (const n of [1000, 10_000]) {
+      const g = bench(moved(moved(but(good, 'top', { ohms: n }), 'top', 'r3c3', '-'), 'sensor', 'r2c3', 'r3c3')); expect(g.card).toMatch(/^It comes on at the wrong time \| On an imagined copy, it came on at dawn, and not in the evening\./); expect(g.hints[1]).toMatch(/the sensor is on the minus side and its resistor on the plus side/);
+      const [dusk, minutes, dark] = said(g); expect(dusk).toMatch(/^fail \| never \| On at dusk: it came on in neither evening\./); expect(minutes).toMatch(/^waiting \| \u2013 \| .*nothing to judge until it comes on in the evening\./); expect(dark).toMatch(/^fail \| dawn \| .*it came on at dawn\./);
+    }
+  });
+  test('on by day and off at night: it did go out, and a bigger resistor is not the way', () => {
+    const g = bench(good, night({ spells: [{ from: 0, to: 3504, lux: 1000 }, { from: 42_600, to: 89_904, lux: 3 }, { from: 129_000, to: null, lux: 3 }] })); expect(g.title).toBe('It comes on too early'); expect(said(g)[2]).toMatch(/^fail \| dawn too \| .*it also came on at dawn\./); expect(said(g).join()).not.toMatch(/never went out/); expect(g.hints[1]).toMatch(/goes up as it gets dark/);
+  });
+  test('always on, with nothing that can tell day from night', () => {
+    const g = bench([...START, ohms('r', 150, '+', 'r0c4'), more('l', 'led', 'r0c4', 'r1c4'), more('w', 'wire', 'r1c4', '-')]); expect(g.title).toBe('It comes on too early'); expect(said(g)[2]).toMatch(/^fail \| always on \| .*it was never off\./); expect(g.hints.join()).not.toMatch(/shares its push|shares the push/); expect(g.hints[1]).toMatch(/^A light sensor and a resistor/);
+  });
+  test('on all night is not dark the rest of the time', () => {
+    const g = bench(good, night({ spells: [{ from: 2000, to: 45_900, lux: 40 }, { from: 88_400, to: 132_300, lux: 40 }] })); expect(said(g)[2]).toMatch(/^fail \| stays on \| .*it was still on at dawn\./);
+  });
+  test('it only never went out after the first evening if that is the light still on', () => { const g = bench(good, night({ spells: [{ from: 2400, to: 2682, lux: 26 }, { from: 50_000, to: null, lux: 1000 }] })); expect(g.body).not.toMatch(/never went out/); expect(g.body).toMatch(/one evening, but not the second/); });
+});
+describe('advice that could mend it', () => {
+  test('a bulb costs too much to light, whatever the resistors are', () => {
+    const g = bench([...less(good, 'led', 'for-led'), more('bulb', 'bulb', '+', 'r0c4'), more('wx', 'wire', 'r0c4', 'r1c4')]); expect(g.title).toBe("The batteries won't last the winter"); expect(g.hints.join(' ')).toMatch(/An LED, with a resistor to hold its current back, takes much less than a bulb/); expect(g.hints.join(' ')).not.toMatch(/while nothing is lit/);
+    expect(bench(change({ 'pull-up': { ohms: 10_000 } })).hints[0]).toMatch(/while nothing is lit/); expect(bench(good, night({ nights: 100, waits: 5, lights: 15 })).hints[1]).toMatch(/while it's lit/);
+  });
+  test('an LED the wrong way round in a finished design is not a matter of joining it', () => { const g = bench(good.map(q => (q.part.id === 'led' ? { ...q, a: q.b, b: q.a } : q))); expect(g.title).toBe("It doesn't come on yet"); expect(g.hints[1]).toMatch(/An LED only works one way round/); expect(bench([...START, ohms('r', 150, 'r2c2', 'r3c2'), more('l', 'led', 'r3c2', 'r3c3')]).hints[1]).toMatch(/^Join the two/); });
+  test('no timing capacitor, nothing to time it', () => { const g = bench(less(good, 'capacitor'), night({ spells: [{ from: 2000, to: 45_900, lux: 40 }, { from: 88_400, to: 132_300, lux: 40 }] })); expect(g.title).toBe('It stays on too long'); expect(g.hints[0]).toBe('Does anything on the mat count the minutes yet?'); expect(bench(good, night({ spells: [{ from: 2400, to: 2928, lux: 26 }, { from: 88_800, to: 89_328, lux: 26 }] })).hints[1]).not.toMatch(/Join the two/); });
+  test('when the timer restarts, it says when', () => { for (const [at, when] of [[-500, 'in the afternoon'], [300, 'in the afternoon'], [2500, 'at dusk'], [20_000, 'in the night'], [42_000, 'at dawn'], [60_000, 'by day'], [88_900, 'at dusk']] as const) { const g = bench(good, night({ trouble: { what: 'restarts', at }, nights: 0 })); expect(g.body).toMatch(new RegExp(`^The timer keeps restarting ${when}: `)); expect(bars(g)[0]!.full).toBe(`On at dusk: The timer keeps restarting ${when}.`); } });
+  test('a burst capacitor may burst the other way round as well', () => expect(bench(good, night({ ends: 'the capacitor has burst', spells: [], nights: 0 })).hints[1]).toMatch(/If it bursts that way as well, the push changes sides/));
+});

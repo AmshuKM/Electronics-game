@@ -15,7 +15,7 @@ export function story(card: (g: Game) => Card): Pick<Step, 'title' | 'body' | 'h
 
 /** "A", "the plus rail", or "row 2, column 3". */
 export const spot = (g: Game, p: PostId): string => { const [row, col] = rowCol(p); return isRail(p) ? `the ${p === PLUS ? 'plus' : 'minus'} rail` : g.gadget.labels[p] ?? `row ${row + 1}, column ${col + 1}`; };
-const ends = (g: Game, { a, b, part }: Placed) => (part.kind === 'transistor' ? `${spot(g, a)} for its middle leg, then ${spot(g, b)}` : `${spot(g, a)}, then ${spot(g, b)}`);
+const ends = (g: Game, { a, b, part }: Placed) => (part.kind === 'transistor' ? `${spot(g, a)} for its middle leg, then ${spot(g, b)}` : part.kind === 'chip' ? `${spot(g, a)} for its leg 1` : `${spot(g, a)}, then ${spot(g, b)}`);
 const ROWS_COUNT = ' Rows count down from the top.';
 const counted = (words: string) => (/row \d/.test(words) ? words + ROWS_COUNT : words);
 /** Whether the red lead is on one of these and the black on the other, going by wires. */

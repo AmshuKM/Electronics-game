@@ -26,3 +26,6 @@ describe('out of the usual order, the card says what is different and no more', 
   ] as [string, (g: ReturnType<typeof open>) => unknown, RegExp][]) test(`${what}, at "${from}"`, () => { const g = from === 'try' ? open(doorbell) : upTo[from](); act(g); expect(g.card).toMatch(says); });
 });
 test('the what-if asks for the big one again if it comes out', () => { const g = upTo.swap(); expect(g.body).toMatch(/^Swap the 470/); const id = g.g.board.placed.find(q => q.part.kind === 'capacitor')!.part.id; g.swap(id, 'c470').lift('c' in g ? '' : g.g.board.placed.find(q => q.part.kind === 'capacitor')!.part.id); expect(g.body).toMatch(/^Swap the 470|^Put the 470/); });
+test('mended with the big one first, it still has to be heard again before anything is compared', () => {
+  const g = open(doorbell).swap('capacitor', 'c470').tap('button').wait(8); g.choose('Carry on').choose('What if the capacitor is twice as big?'); expect(g.step).toBe('guess'); g.choose('It rings for about twice as long'); expect(g.step).toBe('swap'); g.tap('button').wait(12); expect(g.step).toBe('answer');
+});
