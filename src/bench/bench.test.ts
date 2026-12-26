@@ -6,7 +6,7 @@ import * as circuits from '../mat/circuits';
 import { but, deskFan, found, handMixer, stairLight } from '../mat/circuits';
 import { pack } from '../save/record';
 import { createBench, type Bench } from './bench';
-import type { Trial } from './trial';
+import { imagine, type Trial } from './trial';
 
 const LEG6 = post(1, 2), LEG3 = post(2, 2);
 /** Presses, and waits for the bulb to go out. */
@@ -85,6 +85,11 @@ describe('changing the mat while it runs', () => {
       run(b, 0.05); b.send(left === 'hold' ? { type: 'hold', id: button.part.id, down: true } : { type: 'press', id: button.part.id }); run(b, 0.05);
       const back = createBench(gadget, JSON.parse(JSON.stringify(pack(b.game, 1)))); run(back, 0.02); for (const id of legs(back.game)) { expect(back.now!.amps(id)).not.toBeNaN(); for (const r of back.flow) expect(r.amps(id)).not.toBeNaN(); }
     }
+  });
+  test('a saved mat opens as if its battery had just been switched on, and remembers nothing of the mat it was laid over', () => {
+    const loose = stairLight.filter(p => !(p.part.kind === 'wire' && (p.a === post(2, 0) || p.a === post(3, 4)))).concat({ part: { id: 'door', name: 'Door switch', kind: 'door', open: true }, a: post(3, 4), b: '-' }); // the chip's minus leg is joined to nothing, so how it started matters
+    const gadget = rig(stairLight), b = createBench(gadget, { ...pack(createBench(rig(loose)).game, 1), step: 'try' }), alone = imagine({ placed: loose, fuse: 'ok' }); run(b, 0.2); alone.go(0.2);
+    for (const q of [post(2, 0), post(1, 2), LEG3]) expect(b.now!.volts(q, '-'), q).toBeCloseTo(alone.volts(q), 2);
   });
   test('Reset lays it out again with everything empty', () => { const b = createBench(rig(stairLight, { early: undefined })); run(b, 0.2); b.tap('button'); run(b, 5); b.send({ type: 'again' }); expect(b.now!.volts(LEG6, '-')).toBeLessThan(0.05); expect(b.game.board.placed).toEqual(stairLight); });
 });

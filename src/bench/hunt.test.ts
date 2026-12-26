@@ -96,7 +96,8 @@ function onePress(board: Board): string {
   const button = board.placed.find(p => p.part.kind === 'button')!.part.id, put = (down: boolean) => circuitOf({ ...board, placed: board.placed.map(p => (p.part.id === button ? { ...p, part: { ...p.part, down } as Part } : p)) }), live = createLive(put(false), { finer: 3 });
   const lights = board.placed.filter(p => p.part.kind === 'bulb' || p.part.kind === 'led'), seen = new Map(lights.map(p => [p.part.id, 0])), look = (h: number) => { for (const [id, was] of seen) seen.set(id, was + (Math.abs(live.now.amps(id)) - was) * -Math.expm1(-h / 0.02)); }, on = (p: Placed) => seen.get(p.part.id)! > (p.part.kind === 'led' ? 0.005 : 0.05);
   const flap = 'the chip flips on and off thousands of times a second.', many = (all: { what: string }[]) => all.filter(h => h.what === 'high').length;
-  if (many(live.go(0.02)) > 90) { tries.set(key, flap); return flap; }
+  const early = many(live.go(0.02)); if (early > 80 && early <= 125) return ''; // the card draws the line at 100, and this near it either sentence is true
+  if (early > 80) { tries.set(key, flap); return flap; }
   live.go(0.48, look); const dark = lights.filter(p => !on(p)), broken = new Set<string>(), go = (t: number, each: (h: number) => void) => { const all = live.go(t, each); if (many(all) / t > 4500) flaps = true; for (const h of all) if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) broken.add(h.id); };
   let flaps = false;
   live.change(put(true)); go(0.02, look); if (!flaps) go(0.08, look); const lit = dark.find(on);

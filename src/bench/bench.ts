@@ -56,7 +56,8 @@ export function createBench(gadget: Gadget, saved?: SavedGadget): Bench {
     else live.change(circuitOf(board));
     return { board, reading: live.failed ? null : live.now, popped: false, blown: [] };
   };
-  let game = saved ? resume(gadget, { ...saved, placed: atRest({ placed: saved.placed, fuse: 'ok' }).placed }, settle) : start(gadget, settle);
+  const anew: Settle = board => { fresh = true; return settle(board); }; // resuming lays out the starting mat first, and the saved one mustn't remember it
+  let game = saved ? { ...resume(gadget, { ...saved, placed: atRest({ placed: saved.placed, fuse: 'ok' }).placed }, anew), settle } : start(gadget, settle);
   live.watch(gadget.watch?.(game) ?? []);
 
   const now = () => (live.failed ? null : live.now), clock = () => before + live.seconds;
