@@ -7,7 +7,7 @@ import { meterShows, read, readouts, showOhms, stepOf, tooMany, type Action, typ
 import { cellsIn, isSmallPack, mostOf, SENSES, TRIMMER_STEP, type Part, type Placed } from '../mat/board';
 import type { Rect } from '../scene/camera';
 import { MOST, type Zoom } from '../scene/zoom';
-import type { Hands } from './hands';
+import { swaps, type Hands } from './hands';
 import { schematic, type Symbols } from './schematic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -265,7 +265,7 @@ function placing(g: Game, part: Part): string {
   if (tooMany(g, part)) return `tap the ${g.gadget.rails ? 'battery' : 'pack'} on the mat to swap them`;
   const plus = ['pack', 'led', 'gauge', 'diode'].includes(kind) || (kind === 'capacitor' && part.farads > 1e-6);
   const posts = kind === 'wire' ? 'tap any two posts' : kind === 'chip' ? 'tap a lit post for leg 1' : kind === 'transistor' ? 'tap a post for its middle leg' : `tap two posts next to each other${g.gadget.rails ? ', or a rail and a post' : ''}${plus ? ', plus side first' : ''}`;
-  return posts + (g.board.placed.some(p => p.part.kind === kind) ? ', or tap a part to swap' : '');
+  return posts + (g.board.placed.some(p => swaps(g, part, p.part.kind)) ? ', or tap a part to swap' : '');
 }
 
 const ink = 'stroke="#17302f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';

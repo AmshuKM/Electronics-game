@@ -61,15 +61,15 @@ function designing(g: Game): Card {
   const first = blocked(g), e = answer(g), usual = { nudge: SLOW, hint: JOIN };
   if (first) return first;
   if (g.board.placed.length === START.length && START.every(s => g.board.placed.some(p => p.part.id === s.part.id))) {
-    return { ...usual, title: 'A light for coming home', body: 'It should come on by itself at dusk, stay on for about five minutes, and then go dark until the next evening. And one set of batteries should last all winter. The bars keep count. The timer is on the mat already, with its power joined up. **Remind me** shows one light that knows when it\'s dark, and one that goes out by itself.' };
+    return { ...usual, title: 'A light for coming home', body: 'On by itself at dusk, off after five minutes, dark until the next evening, and a set of batteries that lasts the winter. The bars keep count.' };
   }
   if (!has(g, 'pack')) return { title: 'It needs a battery', body: 'The battery box is off the mat. Put a pack back, from the plus rail to the minus rail.', nudge: 'The tray has two kinds.', hint: 'Tap 6 V pack, then tap the plus rail, then the minus rail.' };
-  if (!has(g, 'led', 'bulb')) return { ...usual, title: 'Nothing here gives light yet', body: 'Somewhere it needs an LED, with a resistor to hold its current back, and a transistor to work it.', nudge: 'What works the light in the two circuits under Remind me?' };
+  if (!has(g, 'led', 'bulb')) return { ...usual, title: 'Nothing here gives light yet', body: 'It needs an LED, with a resistor to hold its current back.', nudge: 'What works the light in the two circuits under Remind me?' };
   if (e === undefined) return { ...usual, title: 'Trying out two evenings', body: 'An imagined copy is going through two whole days and nights, dusk and dawn and all.' };
   const copy = 'On an imagined copy,', settle = { title: "The timer won't settle", nudge: 'What tells it to start again?', hint: JOIN };
   if (e === FLAPS) return { ...settle, body: `${copy} the timer switched on and off thousands of times a second.` };
   if (e.trouble?.what === 'flips') return { ...settle, body: `${copy} the timer switched on and off hundreds of times in one day.` };
-  if (e.trouble?.what === 'restarts') return { title: 'The timer keeps restarting', body: `The timer keeps restarting at ${e.trouble.at % DAY_LONG < DAY[4]![0] ? 'dusk' : 'dawn'}. Its power comes and goes, so it starts, gives up, and starts again. A real chip might do anything there. Give it the whole push of the battery all the time, and tell it when to begin some other way.`, nudge: 'Legs 1 and 8 are its power. What are they joined to?', hint: JOIN };
+  if (e.trouble?.what === 'restarts') return { title: 'The timer keeps restarting', body: `The timer keeps restarting at ${e.trouble.at % DAY_LONG < DAY[4]![0] ? 'dusk' : 'dawn'}: its power comes and goes. A real chip might do anything there. Give it the whole push of the battery all the time, and tell it when to begin some other way.`, nudge: 'Legs 1 and 8 are its power. What are they joined to?', hint: JOIN };
   if (e.trouble) return { title: 'It keeps coming on and going off', body: `${copy} it came on and went off more than a dozen times. The note asks for once an evening.`, nudge: 'What tells it to start again?', hint: JOIN };
   if (e.ends) return { title: 'Something gives out', body: `${copy} ${e.ends}. Whatever holds the current back there isn't holding back enough.`, nudge: 'An LED can take 30 mA.', hint: 'An LED on the 6 V pack needs 150 ohms. On the 4.5 V one, 68 will do.' };
   if (!e.spells.length) return { ...usual, title: "It doesn't come on yet", body: `Two evenings went by on an imagined copy, and ${e.most > 0.1 ? 'something glowed, but too faintly to count' : 'nothing lit up'}.` };
@@ -91,7 +91,7 @@ function designing(g: Game): Card {
 const amount = (mAh: number) => (mAh < 5 ? mAh.toFixed(1) : String(Math.round(mAh))), costs = (e: Evenings) => `${amount(e.waits)} mAh a day to wait, and ${amount(e.lights)} to light`;
 function passing(g: Game): Card {
   const e = answer(g) as Evenings, first = evenings(e)[0]!;
-  return { title: "There's a light on the porch", nudge: 'Try it and compare.', hint: "Change anything you like. It's already counted, and nothing here can undo that.", body: `On an imagined copy, it came on at ${honest(first.lux, 0, DUSK.least, DUSK.most)} lux and went out after ${honest(minutesOf(first), 1, MINUTES.least, MINUTES.most)} minutes, and one set of batteries lasts **${nightsOf(e.nights)}** nights. ${e.waits > e.lights ? `Waiting costs more than lighting: about ${costs(e)}. That's how it goes with things that are always listening.` : `It takes about ${costs(e)}.`}` };
+  return { title: "There's a light on the porch", nudge: 'Try it and compare.', hint: "Change anything you like. It's already counted, and nothing here can undo that.", body: `On an imagined copy, it came on at ${honest(first.lux, 0, DUSK.least, DUSK.most)} lux and went out after ${honest(minutesOf(first), 1, MINUTES.least, MINUTES.most)} minutes. A set of batteries lasts **${nightsOf(e.nights)}** nights. ${e.waits > e.lights ? `Waiting costs more than lighting: about ${costs(e)}.` : `It takes about ${costs(e)}.`}` };
 }
 
 const REMIND: Choice = { label: 'Remind me', remind: true }, RUN: Choice = { label: 'Run an evening', evening: true };

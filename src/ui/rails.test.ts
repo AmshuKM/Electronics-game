@@ -119,3 +119,4 @@ test('the way back leads to the living room, which works as it always has', asyn
   hit('Back to the room'); await vi.waitFor(() => expect(entered.at(-1)).toBe('living')); expect(at).toBe('room'); expect($('title').textContent).toBe("The reading lamp won't turn on"); expect($('strip').hidden).toBe(true); expect(find('Reading lamp')).toBeDefined(); expect(find(/^Plus rail/)).toBeUndefined();
   hit('Open the reading lamp', 'Switch: off'); expect(find('Plus rail')).toBeUndefined(); expect(saved().gadgets.lamp!.step).toBe('measure');
 });
+test('with a wire in hand, no other wire gets between a finger and a post', () => { tile('wire'); expect(document.querySelectorAll('#tags .part.match')).toHaveLength(0); expect($('held').textContent).not.toMatch(/swap/); hit('Put in the tray'); tile('r1000'); expect(document.querySelectorAll('#tags .part.match').length).toBeGreaterThan(0); });

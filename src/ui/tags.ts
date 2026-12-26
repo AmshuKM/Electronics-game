@@ -8,8 +8,8 @@ import type { MatView, Spot } from '../scene/matView';
 import type { RoomView } from '../scene/roomView';
 import type { Stage } from '../scene/stage';
 import type { Save } from '../save/record';
-import { arrange, type Box } from './arrange';
-import type { Hands } from './hands';
+import { arrange, overlap, type Box } from './arrange';
+import { swaps, type Hands } from './hands';
 import { button } from './panel';
 
 const nameOf = (g: Game, p: PostId) => { const [r, c] = rowCol(p); return isRail(p) ? `${p === PLUS ? 'Plus' : 'Minus'} rail` : g.gadget.labels[p] ? `Post ${g.gadget.labels[p]}` : `Post, row ${r + 1}, column ${c + 1}`; };
@@ -26,7 +26,9 @@ const says = (g: Game, { a, b, part }: Placed) => gaugeSays(asOurs(g.reading?.vo
 /** What a part's label says: "6", "68 ohm", "6800" and "4.5 V" on small screens, and what the gauge is showing. On a design brief there may be many side by side, so they're shorter still: "68", "2" and "Bigger". */
 function wording(g: Game, placed: Placed, name: string): (string | Node)[] {
   if (placed.part.kind === 'gauge') { const now = says(g, placed), brief = FRACTION[now]; return [sized('long', 'Gauge: '), ...(brief ? [sized('long', now), sized('short', brief)] : [now])]; }
-  if (g.gadget.rails) return [name.replace(/ capacitor| chip| sensor$/, '').replace(' ohm resistor', ''), ...(/ ohm resistor$/.test(name) ? [sized('long', ' \u03a9')] : [])]; // short on any screen, or it would reach over the part beside it
+  const [, numbered] = /^Transistor (\d)$/.exec(name) ?? [];
+  if (numbered) return ['Trans', sized('long', 'istor'), sized('short', '.'), ` ${numbered}`];
+  if (g.gadget.rails) { const ohm = document.createElement('span'); ohm.className = 'ohm'; ohm.textContent = ' \u03a9'; return [name.replace(/ capacitor| chip| sensor$/, '').replace(' ohm resistor', ''), ...(/ ohm resistor$/.test(name) ? [ohm] : [])]; } // short on any screen, or it would reach over the part beside it. The ohm sign goes where there's no room for it
   if (!g.gadget.early) return name.split(/( ohm resistor| pack|Lamp |LED (?=\d))/).map((piece, i) => (i % 2 ? sized('long', piece.replace(' resistor', '')) : piece));
   return name.split(/\d{4}|\d,/.test(name) ? /( ohm resistor)/ : /(bulb | resistor| pack)/i).map((piece, i) => (i % 2 ? sized('long', piece) : piece));
 }
@@ -51,10 +53,12 @@ function spots({ part, a, b }: Placed, w: number, wide: number, tall: number): [
 
 /** finger: what to do as a button on the mat goes down, comes up, or gets a short press from a key. */
 export interface Finger { down(id: string): void; up(id: string): void; tap(id: string): void }
+const TIGHT = 36; // pixels between two rows. Any less, and labels have to be smaller to lie between them
 /** The same on a mat with rails, which is busier: the battery's goes over the edge above its box, and an upright part's can sit a little higher or lower as well. */
 function railSpots(p: Placed, w: number, wide: number, tall: number): [x: number, y: number][] {
   if (p.part.kind === 'pack') return [[0, -0.62 * tall]];
-  if (!upright(p) && p.part.kind !== 'transistor') return p.part.kind === 'wire' ? spots(p, w, wide, tall) : [[0, -0.42 * tall], [0, 0.42 * tall], [0, 0]]; // up against it, since the next row may have one as well
+  const off = tall < TIGHT ? 0.5 : 0.42; // up against it, since the next row may have one as well. On a very small mat, half way between the rows
+  if (!upright(p) && p.part.kind !== 'transistor') return p.part.kind === 'wire' ? spots(p, w, wide, tall) : [[0, -off * tall], [0, off * tall], ...(tall < TIGHT ? [-1, 1].flatMap((y): [number, number][] => [[-0.5 * wide, y * off * tall], [0.5 * wide, y * off * tall]]) : []), [0, 0]];
   const out = wide * ({ bulb: 0.32, motor: 0.4, gauge: 0.4, sounder: 0.34, capacitor: 0.3, button: 0.32, door: 0.34, transistor: 0.28, sensor: 0.3 } as Partial<Record<Placed['part']['kind'], number>>)[p.part.kind]! + w / 2 || wide * 0.22 + w / 2;
   return [0, 0.24, -0.24, 0.42, -0.42, 0.56, -0.56].flatMap((y): [number, number][] => [[out, y * tall], [-out, y * tall]]);
 }
@@ -158,7 +162,7 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
       tag.root.classList.toggle('boxed', boxed);
       tag.root.classList.toggle('down', part.kind === 'button' && part.down);
       tag.root.classList.toggle('spanned', !!reading);
-      tag.root.classList.toggle('match', h.holding?.kind === part.kind);
+      tag.root.classList.toggle('match', !!h.holding && swaps(g, h.holding, part.kind));
       tag.root.classList.toggle('told', told);
       if (part.kind === 'trimmer' || part.kind === 'sensor' || boxed) tag.tools.hidden = true; // it opens a slider instead, or it's the battery box, which stays where it is
       else if (tag.move.hidden) tag.tools.hidden = h.selected !== part.id;
@@ -183,6 +187,7 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
     const first = view.where({ post: post(1, 0) }), across = view.where({ post: post(1, 1) }), down = view.where({ post: post(2, 0) });
     if (layer.hidden || !first || !across || !down) return;
     const wide = across.x - first.x, tall = down.y - first.y;
+    layer.classList.toggle('tight', rails && tall < TIGHT);
     layer.style.setProperty('--post', `${Math.max(32, Math.min(44, wide * 0.8, tall * 0.9))}px`);
     for (const { p, main } of posts) if (isRail(p)) { if (rails) placeRail(p, main, wide); } else setPlace(main, view.where({ post: p }));
     const fresh = Math.abs(wide - scale) > 0.5;
@@ -235,8 +240,9 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
       return at ? [{ ...at, w: wide * (kind === 'chip' ? 3.4 : kind === 'pack' ? 1.3 : 0.4), h: tall * (kind === 'chip' ? 0.6 : kind === 'pack' ? 0.3 : 0.5) }] : [];
     });
     const feet = posts.filter(({ p }) => !isRail(p)).flatMap(({ p }) => { const at = view.where({ post: p }); return at ? [{ ...at, w: 14, h: 14 }] : []; }); // the middle of each post, so that it can always be tapped
+    const letters = posts.filter(({ main, pill }) => main.classList.contains('labelled') && !pill.hidden).map(({ pill }) => boxOf(pill));
     const bars = [PLUS, MINUS].flatMap(p => { const at = view.where({ post: p }); return at ? [{ x: at.x, y: at.y, w: 1e4, h: 10 }] : []; });
-    return [...bodies, ...feet, ...feet, ...feet, ...bars, { x: -500, y: 0, w: 1006, h: 1e4 }, { x: innerWidth + 500, y: 0, w: 1006, h: 1e4 }];
+    return [...bodies, ...feet, ...feet, ...feet, ...letters, ...letters, ...bars, { x: -500, y: 0, w: 1006, h: 1e4 }, { x: innerWidth + 500, y: 0, w: 1006, h: 1e4 }];
   }
   /** A rail's button is as long as the rail. Its lead's mark goes where the lead does. */
   function placeRail(p: PostId, main: HTMLElement, wide: number) {
@@ -262,9 +268,19 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
   function choose(wide: number, tall: number) {
     const seen = [...parts.values()].filter(t => t.placed.part.kind !== 'wire' || t.root.classList.contains('spanned')).filter(t => t.placed.part.kind !== 'chip'), order = (t: PartTag) => (['switch', 'button', 'door'].includes(t.placed.part.kind) ? 0 : t.placed.part.kind === 'wire' ? 3 : upright(t.placed) ? 1 : 2);
     seen.sort((a, b) => order(a) - order(b));
-    const could = seen.map(({ root, placed }) => { const at = middle(placed) ?? { x: 0, y: 0 }, w = root.offsetWidth, h = root.offsetHeight; return (rails ? railSpots(placed, w, wide, tall) : spots(placed, w, wide, tall)).map(([x, y]) => ({ x: at.x + x, y: at.y + y, w, h, step: [x, y] as [number, number] })); });
-    const picked = arrange(could, rails ? inTheWay(wide, tall) : [], rails ? 3 : 0);
-    chosen = new Map(seen.map((t, i) => [t.placed.part.id, could[i]![picked[i]!]!.step]));
+    const taken = rails ? inTheWay(wide, tall) : [], lay = () => {
+      const could = seen.map(({ root, placed }) => { const at = middle(placed) ?? { x: 0, y: 0 }, w = root.offsetWidth, h = root.offsetHeight; return (rails ? railSpots(placed, w, wide, tall) : spots(placed, w, wide, tall)).map(([x, y]) => ({ x: at.x + x, y: at.y + y, w, h, step: [x, y] as [number, number] })); });
+      return arrange(could, taken, rails ? 3 : 0).map((best, i) => could[i]![best]!);
+    };
+    for (const { root } of seen) root.classList.remove('bare');
+    let picked = lay();
+    if (rails) for (let again = 0; again < 2; again++) { // where a resistor's label covers something, it goes without its ohm sign, and then there may be room for all of them
+      const bare = seen.filter((t, i) => t.root.querySelector('.ohm') && !t.root.classList.contains('bare') && [...taken, ...picked.filter((_, j) => j !== i)].some(box => overlap(box, picked[i]!) > 0));
+      if (!bare.length) break;
+      for (const { root } of bare) root.classList.add('bare');
+      picked = lay();
+    }
+    chosen = new Map(seen.map((t, i) => [t.placed.part.id, picked[i]!.step]));
   }
   stage.onFrame(follow);
 
