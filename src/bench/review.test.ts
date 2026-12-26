@@ -37,6 +37,7 @@ describe('what the meter and the cards say', () => {
   });
   test('a light that takes its time to come on still counts, and one that never does says how long it was given', () => {
     const slow = open([...stairLight, at({ id: 'slow', name: '1,000 \u00b5F capacitor', kind: 'capacitor', farads: 1e-3 }, post(3, 4), '-')]); run(slow, 0.5); expect(body(slow)).toMatch(/one press lights the bulb for about 1\d seconds/);
+    const dim = open([...stairLight, at({ id: 'other', name: 'Bulb', kind: 'bulb', ohms: 60, volts: 6 }, post(1, 1), post(1, 0)), at({ id: 'beam', name: 'Beam', kind: 'sensor', of: 'weight', level: 2.36 }, post(3, 1), post(3, 2))]); run(dim, 0.5); expect(body(dim)).toMatch(/doesn't light anything/); // both bulbs flicker here, press or no press, and one of them right at the level that counts as lit
     const none = open(stairLight.filter(p => p.part.id !== 'base')); run(none, 0.5); expect(body(none)).toMatch(/one press doesn't light anything in the first 3 seconds\./);
   });
   test('every failure says that a real one can do the same', () => {

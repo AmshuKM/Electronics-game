@@ -103,7 +103,7 @@ function press(board: Board, finer = 3): string {
   const button = board.placed.find(p => p.part.kind === 'button')!.part.id, lights = board.placed.filter(p => p.part.kind === 'bulb' || p.part.kind === 'led'), the = (p: Placed) => (/^LED/.test(p.part.name) ? p.part.name : `the ${p.part.name[0]!.toLowerCase()}${p.part.name.slice(1)}`);
   let now = board, most = 0; // most: how often a chip has flipped on in any fiftieth of a second
   const put = (down: boolean) => circuitOf({ ...now, placed: now.placed.map(p => (p.part.id === button ? { ...p, part: { ...p.part, down } as Part } : p)) }), live = createLive(put(false), { finer }), gone: Placed[] = [], ons: number[] = [];
-  const seen = new Map(lights.map(p => [p.part.id, 0])), look = (h: number) => { for (const [id, was] of seen) seen.set(id, was + (Math.abs(live.now.amps(id)) - was) * -Math.expm1(-h / 0.02)); }, on = (p: Placed) => seen.get(p.part.id)! > (p.part.kind === 'led' ? 0.005 : 0.05);
+  const seen = new Map(lights.map(p => [p.part.id, 0])), look = (h: number) => { for (const [id, was] of seen) seen.set(id, was + (Math.abs(live.now.amps(id)) - was) * -Math.expm1(-h / 0.02)); }, on = (p: Placed) => seen.get(p.part.id)! > (p.part.kind === 'led' ? 0.005 : 0.05), off = (p: Placed) => seen.get(p.part.id)! < (p.part.kind === 'led' ? 0.0025 : 0.025);
   const go = (t: number, each: (h: number) => void) => {
     for (const h of live.go(t, each)) {
       if (h.what === 'high') { ons.push(h.at); while (ons[0]! < h.at - 0.02) ons.shift(); most = Math.max(most, ons.length); }
@@ -114,9 +114,9 @@ function press(board: Board, finer = 3): string {
   go(0.02, () => {}); go(0.48, look);
   if (flaps() !== null) return flaps()!;
   if (gone.length) return '';
-  const dark = lights.filter(p => !on(p)), pressed = live.seconds;
+  const dark = lights.filter(off), pressed = live.seconds;
   let lit: Placed | undefined, came = 0, went: number | null = null;
-  const see = (h: number) => { look(h); lit ??= dark.find(p => { if (!on(p)) return false; came = live.seconds; return true; }); if (lit && went === null && !on(lit)) went = live.seconds; };
+  const see = (h: number) => { look(h); lit ??= dark.find(p => { if (!on(p)) return false; came = live.seconds; return true; }); if (lit && went === null && off(lit)) went = live.seconds; };
   live.change(put(true)); go(0.1, see);
   live.change(put(false)); go(0.02, see);
   if (flaps() !== null) return flaps()!;

@@ -14,12 +14,12 @@ const the = (name: string) => (/^LED/.test(name) ? name : `the ${lower(name)}`);
 const press: Trial = function* (mat) {
   const button = mat.board.placed.find(p => p.part.kind === 'button')!.part.id, lights = mat.board.placed.filter(p => p.part.kind === 'bulb' || p.part.kind === 'led');
   const bright = new Map(lights.map(p => [p.part.id, 0])), watch = (passed: number) => { for (const [id, was] of bright) bright.set(id, was + (Math.abs(mat.amps(id)) - was) * (1 - Math.exp(-passed / 0.02))); };
-  const shines = ({ part }: Placed) => bright.get(part.id)! > (part.kind === 'led' ? 0.005 : 0.05);
+  const level = ({ part }: Placed) => bright.get(part.id)! / (part.kind === 'led' ? 0.005 : 0.05), shines = (p: Placed) => level(p) > 1, isDark = (p: Placed) => level(p) < 0.5; // in between, it's neither, or one that flickers there would seem to come on
   const whole = mat.board.placed;
   if ([...(yield* mat.wait(0.02)), ...(yield* mat.wait(0.48, watch))].some(broke)) return undefined; // that isn't the press's doing
-  const dark = lights.filter(p => !shines(p));
+  const dark = lights.filter(isDark);
   let lit: Placed | undefined, past = 0, from = 0, until: number | null = null; // seconds since the press: now, when it came on, and when it went out
-  const look = (passed: number) => { watch(passed); past += passed; if (!lit) { lit = dark.find(shines); from = past; } else if (until === null && !shines(lit)) until = past; };
+  const look = (passed: number) => { watch(passed); past += passed; if (!lit) { lit = dark.find(shines); from = past; } else if (until === null && isDark(lit)) until = past; };
   mat.hold(button, true);
   const news = yield* mat.wait(0.1, look);
   mat.hold(button, false);
