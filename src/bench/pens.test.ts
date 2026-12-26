@@ -16,7 +16,7 @@ const A = post(2, 1), B = post(2, 2);
 describe('a finer meter', () => {
   test('two decimal places, and thousandths of a volt below a tenth of one', () => {
     const fine = (v: number) => { const { text, unit } = inVolts(v, true); return `${text} ${unit}`; };
-    expect([2.99321, 0.1, 0.0999, 0.09996, 0.0044889, -0.0044889, -2.5, 0.00004, -0.00004, 0, 45.31].map(fine)).toEqual(['2.99 V', '0.10 V', '99.9 mV', '0.10 V', '4.5 mV', '-4.5 mV', '-2.50 V', '0.00 V', '0.00 V', '0.00 V', '45.31 V']);
+    expect([2.99321, 0.1, 0.0999, 0.09996, 0.0044889, -0.0044889, -2.5, 0.00012, -0.00019, 0, 45.31].map(fine)).toEqual(['2.99 V', '0.10 V', '99.9 mV', '0.10 V', '4.5 mV', '-4.5 mV', '-2.50 V', '0.00 V', '0.00 V', '0.00 V', '45.31 V']);
     const plain = (v: number) => { const { text, unit } = inVolts(v); return `${text} ${unit}`; }; expect([2.99321, 0.0044889, -0.04].map(plain)).toEqual(['3.0 V', '0.0 V', '0.0 V']);
   });
   test("the scale's bridge and the fridge's line can be told apart, and the hallway's meter is as it was", () => {

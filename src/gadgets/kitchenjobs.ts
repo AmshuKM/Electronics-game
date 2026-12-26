@@ -38,7 +38,7 @@ export interface Takes { turns: number; mA: number } // turns a minute, and from
 /** What it takes as it's set now, once it has got going. */
 export const takesJob: Trial = function* (mat) {
   const t = begin(mat), speed = speeds(mat), packs = ids(kinds(mat, 'pack'));
-  yield* t.wait(1.2);
+  yield* t.wait(3.5); // with a resistor in its way it takes a good while to get going
   let turns = 0;
   const amps = yield* average(t, 0.25, () => { turns = speed(); return packs.reduce((sum, id) => sum + Math.abs(mat.amps(id)), 0); });
   return { turns: (turns * 60) / (2 * Math.PI), mA: amps * 1000 } satisfies Takes;

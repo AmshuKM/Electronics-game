@@ -33,7 +33,7 @@ function hints(g: Game): Hints {
   if (!old && g.board.placed.some(p => p.part.kind === 'capacitor')) return asHints(fit(g));
   if (knows(g)) return ['What joins leg 2 to the minus rail?', 'The small capacitor does. It should fill and empty, over and over, and let nothing straight through.', fit(g).hint];
   return ['Is it the motor, or is it what the motor is being told? Look at what comes out of the chip.', 'Leg 3, at A, is what works the motor. Leg 2, at B, is what tells the chip to go. Read them both against the minus rail, and turn the dial.',
-    `Leg 2 never gets a push, so the chip is always being told to go. ${old ? 'Lift off the small capacitor that joins it to the minus rail, and test it.' : "Test the old capacitor. It's in your hand, or in the tray."}`];
+    old ? 'Leg 2 never gets a push, so the chip is always being told to go. Lift off the small capacitor that joins it to the minus rail, and test it.' : "With the old capacitor in, leg 2 never got a push. Test it. It's in your hand, or in the tray."];
 }
 const DIAL = 'Tap Dial, and slide it from one end to the other.';
 
@@ -66,15 +66,15 @@ export const handMixer: Gadget = {
     return facts;
   },
   steps: [
-    open('It only goes flat out', { besides: [OLD], hints }),
+    open({ besides: [OLD], hints }),
     ...guided(
       { id: 'try', ...story(or([OLD], () => ({ title: 'The dial does nothing', nudge: "It's the blue square with a round knob on it.", body: 'Turning the dial should slow the motor down. Take it all the way to one end, and then to the other, and watch the wheel.', hint: DIAL }), OLD)), done: g => noted(g, 'dial') || noted(g, 'out') || knows(g) },
       { id: 'out', ...story(or([OLD], () => ({ title: 'What is the motor being told?', nudge: 'Leg 3 is what comes out of the chip.', body: "The chip's leg 3 works the transistor, and the transistor works the motor. Leg 3 is at A. Put the red lead there and the black lead on the minus rail, and turn the dial again.", hint: `Tap A, then the minus rail. ${DIAL}` }), OLD)), done: g => noted(g, 'out') || knows(g) },
       { id: 'low', ...story(or([OLD], () => ({ title: 'It was on, with no gaps', nudge: 'Something has to tell the chip when to go.', body: 'Leg 3 had all its push, so the motor got everything there was. The chip goes whenever leg 2 is low, and leg 2 is at B. Measure from B to the minus rail.', hint: 'Tap B, then the minus rail. Or take the blue lead from the tray, and put it on B.' }), OLD)), done: knows },
       {
         id: 'blame', title: 'Always being told to go', body: 'Leg 2 had no push at all. It should rise and fall as something small fills and empties, and each time it falls the chip goes again. What could be holding it down?',
-        hints: ['What joins leg 2 to the minus rail?', 'Only the small capacitor does.'],
-        choices: [{ label: 'The dial', reply: 'Not the dial. While leg 3 is on, all it can do is help to pull leg 2 up.' }, { label: 'The small capacitor', did: 'blamed' }, { label: 'The transistor', reply: 'Not the transistor. It does what leg 3 tells it, and leg 3 was on.' }],
+        hints: ['What joined leg 2 to the minus rail?', 'Only the small capacitor did, as you found it.'],
+        choices: [{ label: 'The dial', reply: 'Not the dial. As you found it, all it can do while leg 3 is on is help to pull leg 2 up.' }, { label: 'The small capacitor', did: 'blamed' }, { label: 'The transistor', reply: 'Not the transistor. It does what leg 3 tells it, and leg 3 was on.' }],
         done: g => g.did.has('blamed') || noted(g, 'cap') || !onMat(g, OLD),
       },
       { id: 'test', ...story(or([OLD], g => testing(g, OLD, 'Is that what it is?', 'capacitor', 'A good one holds a charge, and lets nothing straight through.'))), done: g => noted(g, 'cap') || g.board.placed.some(p => p.part.kind === 'capacitor' && p.part.id !== OLD) },

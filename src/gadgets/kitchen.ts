@@ -28,11 +28,11 @@ export const notebook = (notes: Note[]) => (g: Game): string[] => [...g.did].fla
 export type Hints = [half: string, measure: string, what: string];
 /** A card's words as three hints. */
 export const asHints = ({ nudge, body, hint }: Card): Hints => [nudge, body, hint];
-/** The first step: only the note, the notebook, and three hints that fit the mat as it is. besides: the parts that may be off or new. stops: what comes before anything else, if it isn't the usual. */
-export function open(title: string, { besides, hints, stops = blocked }: { besides: string[]; hints(g: Game): Hints; stops?(g: Game): Card | null }): Step {
+/** The first step, under the gadget's own name, since a heading has to be true of whatever is on the mat: only the note, the notebook, and three hints that fit the mat as it is. besides: the parts that may be off or new. stops: what comes before anything else, if it isn't the usual. */
+export function open({ besides, hints, stops = blocked }: { besides: string[]; hints(g: Game): Hints; stops?(g: Game): Card | null }): Step {
   const first = once(g => ({ card: stops(g) })), all = once((g): { three: Hints } => { const card = first(g).card ?? changed(g, besides); return { three: card ? asHints(card) : hints(g) }; });
   return {
-    id: 'open', title: g => first(g).card?.title ?? title, body: g => first(g).card?.body ?? (g.gadget.notebook!(g).length ? '' : "That's all the note says. Measure what you like. What you find out gets written down here."),
+    id: 'open', title: g => first(g).card?.title ?? `The ${g.gadget.name}`, body: g => first(g).card?.body ?? (g.gadget.notebook!(g).length ? '' : "That's all the note says. Measure what you like. What you find out gets written down here."),
     hints: [g => all(g).three[0], g => all(g).three[1], g => all(g).three[2]], open: g => !first(g).card, done: g => walking(g) || isFixed(g),
   };
 }

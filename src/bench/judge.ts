@@ -59,6 +59,7 @@ export const SENTENCES: Sentence[] = [
   [/^([\d.,]+) \u00b5F, but it says ([\d.,]+) \u00b5F\. It has dried out inside, so it can't hold what it used to\./, ([, holds, said], { held }) => held?.kind === 'capacitor' && Math.abs(held.holds! / micro(holds!) - 1) < 0.01 && Math.abs(held.farads / micro(said!) - 1) < 0.01],
   [/^([\d.,]+) \u00b5F, as it says, but it leaks\. It loses charge all the time it's holding any\./, ([, said], { held }) => held?.kind === 'capacitor' && !!held.leak && Math.abs(held.farads / micro(said!) - 1) < 0.01],
   [/^([\d.,]+) \u00b5F, just as it says\./, ([, said], { held }) => held?.kind === 'capacitor' && !held.leak && !held.fault && held.holds === undefined && Math.abs(held.farads / micro(said!) - 1) < 0.01],
+  [/^0 ohms\. Current goes straight through, so it can't hold anything\. It has shorted inside\./, (_, { held }) => held?.kind === 'capacitor' && held.fault === 'bridged'], [/^No path, either way round\. It's broken inside\./, (_, { held }) => held?.kind === 'diode' && held.fault === 'open'],
   [/^No path\. It has burst, so it can't hold anything now\./, (_, { held }) => held?.kind === 'capacitor' && held.fault === 'open' && held.name.startsWith('Burst')],
   [/^Stuck on\. Current goes straight through, whatever its middle leg is told\./, (_, { held }) => held?.kind === 'transistor' && held.fault === 'bridged'],
   [/^It passes current when its middle leg is pushed, and not when it isn't\. That's just what a transistor should do\./, (_, { held }) => held?.kind === 'transistor' && !held.fault],
@@ -91,29 +92,32 @@ export function untrue(words: string, s: Seen, sentences: Sentence[] = SENTENCES
 // ---- one walk
 export type Move = Action | 'pause' | 'reload' | '1' | '60' | '0.1' | '0.001';
 const TICK = 1 / 60, LINES = Number((globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env.HUNT_LINES ?? 8); // how much of a walk to show when something's wrong
-/** The mat as it is with a real meter on it, which is a very large resistance between its leads. So this meter needs no rule about what's joined to what. */
-const metered = ({ board, leads: { red, black } }: Seen['g']) => [...circuitOf(board), ...(red && black ? [{ id: 'the meter', kind: 'resistance' as const, legs: [red, black], ohms: 1e7 }] : [])];
+/** The mat as it is with a real meter on it, which is a very large resistance between its leads. So this meter needs no rule about what's joined to what. A second pen is one more. stir: how far the air is from what a sensor's slider says. */
+const metered = ({ board, leads: { red, black, blue } }: Seen['g'], stir = 0) => [...circuitOf(stir ? { ...board, placed: board.placed.map(p => (p.part.kind === 'sensor' ? { ...p, part: { ...p.part, level: p.part.level + stir } } : p)) } : board), ...[red, blue].flatMap((lead, i) => (lead && black ? [{ id: `meter ${i}`, kind: 'resistance' as const, legs: [lead, black], ohms: 1e7 }] : []))];
+const GUST = 0.05; // seconds between changes to the air
 /** What's being hunted on. card: what's wrong with the card, if anything is. sentences: what can be said on this one besides. next: what someone following the card might do now. first: what every walk begins with. choices: which of a card's choices may be picked. */
-export interface Ground { gadget: Gadget; card(s: Seen): string | null; sentences?: Sentence[]; next?(b: Bench, d: Dice): Move | null; first?: ((b: Bench) => Move | null)[]; choices?: number[]; note?(s: Seen, clock: number): void }
-export function walk({ gadget, card, sentences = [], next, first = [], choices = [0, 1, 2], note }: Ground, seed: number, actions: number): { wrong: string | null; unsure: boolean; said: number } {
+export interface Ground { gadget: Gadget; card(s: Seen): string | null; sentences?: Sentence[]; next?(b: Bench, d: Dice): Move | null; first?: ((b: Bench) => Move | null)[]; choices?: number[]; note?(s: Seen, clock: number): void; air?(clock: number): number; levels?: [least: number, most: number] } // air: how far it is from what the slider says. levels: what a sensor can be set to
+export function walk({ gadget, card, sentences = [], next, first = [], choices = [0, 1, 2], note, air = () => 0, levels }: Ground, seed: number, actions: number): { wrong: string | null; unsure: boolean; said: number } {
   const d = dice(seed), log: string[] = [], all = [...sentences, ...SENTENCES], notes = new Map<string, number>();
-  let b = createBench(gadget), live = createLive(metered(b.game), { finer: 5, reuse: false }), offset = 0, held: Part | null = null, said = 0, off = false;
+  let stir = air(0), gusts = 0; // gusts: how often the air has changed
+  let b = createBench(gadget), live = createLive(metered(b.game, stir), { finer: 5, reuse: false }), offset = 0, held: Part | null = null, said = 0, off = false;
   const up = new Map<string, number>(); // buttons with no finger on them that come up at this time
   let busy = false, pulses = 0, lost: string[] = []; // lost: what has broken so far, since two things that break close together are explained together. busy: a chip is flipping so fast that two engines are never at the same point. pulses: how many there have been, since even slow ones drift apart
-  const clock = () => offset + live.seconds, fresh = () => { offset = clock(); pulses = 0; live = createLive(metered(b.game), { finer: 5, reuse: false }); };
+  const clock = () => offset + live.seconds, fresh = () => { offset = clock(); pulses = 0; live = createLive(metered(b.game, stir), { finer: 5, reuse: false }); };
   let amps: { t: number; mA: number; h: number }[] = [], window: { t: number; v: number }[] = [], about: { action: Action; charge: number; held: Part | null } | null = null; // about: what the words still on show were said about
   for (let i = 0; i < actions; i++) {
-    const action: Move = first[i]?.(b) || (next && d.chance(0.55) && next(b, d)) || anyAction(d, b, held, gadget, choices), was = b.game, before = b.game.board, charge = action && typeof action !== 'string' && action.type === 'lift' ? before.placed.filter(p => p.part.id === action.id && p.part.kind === 'capacitor').map(p => Math.abs(live.now.volts(p.a, p.b)))[0] ?? 0 : 0;
+    const action: Move = first[i]?.(b) || (next && d.chance(0.55) && next(b, d)) || anyAction(d, b, held, gadget, choices, levels), was = b.game, before = b.game.board, charge = action && typeof action !== 'string' && action.type === 'lift' ? before.placed.filter(p => p.part.id === action.id && p.part.kind === 'capacitor').map(p => Math.abs(live.now.volts(p.a, p.b)))[0] ?? 0 : 0;
     log.push(typeof action === 'string' ? action : JSON.stringify(action));
     // ---- do it, to both
     if (action === 'pause') b.paused = !b.paused;
-    else if (action === 'reload') { b = createBench(gadget, JSON.parse(JSON.stringify(pack(b.game, 1)))); offset = pulses = 0; live = createLive(metered(b.game), { finer: 5, reuse: false }); off = b.game.board.placed.some(p => p.part.kind === 'pack' && p.part.off); window = []; about = held = null; up.clear(); }
+    else if (action === 'reload') { b = createBench(gadget, JSON.parse(JSON.stringify(pack(b.game, 1)))); offset = pulses = gusts = 0; stir = air(0); live = createLive(metered(b.game, stir), { finer: 5, reuse: false }); off = b.game.board.placed.some(p => p.part.kind === 'pack' && p.part.off); window = []; about = held = null; up.clear(); }
     else if (typeof action === 'string') b.speed = Number(action);
     else {
+      if (action.type === 'swap' && before.placed.some(p => p.part.kind === 'motor')) { live.change(metered({ ...was, board: { ...before, placed: before.placed.filter(p => p.part.id !== action.id) } }, stir)); for (const h of live.go(1e-3)) if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) lost.push(h.id); } // the old one comes off first, and a motor's current stops
       b.send(action);
       if (action.type === 'hold' && !action.down) up.set(action.id, 0);
       const isOff = b.game.board.placed.some(p => p.part.kind === 'pack' && p.part.off), choice = action.type === 'choose' && (stepOf(was).choices?.[action.index]?.lays || stepOf(was).choices?.[action.index]?.again);
-      if (isOff !== off || action.type === 'again' || choice) { off = isOff; fresh(); window = []; } else live.change(metered(b.game));
+      if (isOff !== off || action.type === 'again' || choice) { off = isOff; fresh(); window = []; } else live.change(metered(b.game, stir));
       if (b.game.leads !== was.leads) window = [];
       if (action.type === 'lift') held = b.game.before!.board.placed.find(p => p.part.id === action.id)!.part; else if (['place', 'swap', 'undo', 'again', 'choose'].includes(action.type)) held = null;
     }
@@ -138,13 +142,13 @@ export function walk({ gadget, card, sentences = [], next, first = [], choices =
       let flips = 0;
       const gone: string[] = [], passed = b.seconds - from, let_ = [...down].filter(id => !b.game.board.placed.some(p => p.part.id === id && p.part.kind === 'button' && p.part.down));
       const carried = wire && live.through(wire);
-      const go = (t: number) => { for (const h of live.go(t, h => { if (carried) amps.push({ t: clock(), mA: 1000 * carried(), h }); if (red && black) window.push({ t: clock(), v: live.probe(red, black)() }); })) if (h.what === 'high') flips++; else if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) gone.push(h.id); };
-      go(passed);
+      const run = (t: number) => { for (const h of live.go(t, h => { if (carried) amps.push({ t: clock(), mA: 1000 * carried(), h }); if (red && black) window.push({ t: clock(), v: live.probe(red, black)() }); })) if (h.what === 'high') flips++; else if (['blew', 'burst', 'overvolts', 'overheated'].includes(h.what)) gone.push(h.id); };
+      for (let left_ = passed; left_ > 1e-12;) { const calm = gadget.air ? (gusts + 1) * GUST - clock() : Infinity; if (calm <= 1e-9) { gusts = Math.floor(clock() / GUST + 1e-6); stir = air(gusts * GUST); live.change(metered(b.game, stir)); continue; } const t = Math.min(left_, calm); run(t); left_ -= t; }
       busy = flips > 2000 * passed + 1; pulses += flips;
       if (let_.length) return { wrong: null, unsure: true, said }; // a press ended somewhere inside this frame, so the two are no longer in step
       const broken = ({ board }: Seen['g']) => [...board.placed.filter(p => p.part.fault).map(p => p.part.id), ...(board.fuse === 'popped' ? [board.placed.find(p => p.part.kind === 'pack')!.part.id] : [])], before = broken(game), broke = broken(b.game).filter(id => !before.includes(id)); // from the mat itself: the news of it is gone again if a trial ends in the same frame
       if (broke.sort().join() !== gone.sort().join()) return { wrong: null, unsure: true, said }; // on the very edge of a frame
-      if (broke.length) live.change(metered(b.game));
+      if (broke.length) live.change(metered(b.game, stir));
       lost.push(...gone);
       note?.(seen(lost), clock());
       if (b.game !== game) wrong = check(lost);
@@ -158,29 +162,35 @@ export function walk({ gadget, card, sentences = [], next, first = [], choices =
       if (average ? swing < 0.4 || Math.abs(n - mean) > 2 + 0.15 * swing : n < Math.min(...all.map(Math.abs), real) - 1 || n > Math.max(...all.map(Math.abs), real) + 1) wrong = `the meter says ${text} mA${average ? ' on average' : ''} for ${real.toFixed(2)}, ${mean.toFixed(2)} on average, swinging by ${swing.toFixed(2)}`;
     }
     if (!wrong && !busy && red && black && b.game.leads.red && b.game.leads.black && !b.game.tested && !b.game.through) {
-      const { text, average } = b.meter(), real = live.probe(red, black)(), wall = window.filter(w => w.t > clock() - 0.4 * b.speed), low = wall.reduce((m, w) => Math.min(m, w.v), real), high = wall.reduce((m, w) => Math.max(m, w.v), real), n = Number(text);
+      const swing_ = () => { const all = window.filter(w => w.t > clock() - 0.4 * b.speed).map(w => w.v); return all.length ? (Math.max(...all) - Math.min(...all)) * 0.1 : 0; };
+      const { text, average, unit } = b.meter(), small = unit === 'mV', blue = b.game.leads.blue, near = !gadget.fine ? 0.1 : small ? Math.max(4e-4, swing_()) : 0.05, real = live.probe(red, black)(), wall = window.filter(w => w.t > clock() - 0.4 * b.speed), low = wall.reduce((m, w) => Math.min(m, w.v), real), high = wall.reduce((m, w) => Math.max(m, w.v), real), n = Number(text) / (small ? 1000 : 1);
       const lately = window.filter(w => w.t > clock() - 0.005).map(w => w.v), jumps = Math.max(...lately, real) - Math.min(...lately, real) > 0.3; // something flipped only just now, and two engines agree on when to about a thousandth of a second
       const chip = b.game.board.placed.find(p => p.part.kind === 'chip'), pins = chip && legs(chip), loose = !!pins && (!path(b.game.board, pins[7]!, '+', plainWire) || !path(b.game.board, pins[chip.part.kind === 'chip' && chip.part.type === 'timer' ? 0 : 3]!, '-', plainWire)); // a chip with no power of its own can flicker, and then two engines don't stay in step
-      if (!path(b.game.board, red, black, shut) && n !== 0) wrong = `it reads ${text} with nothing joining ${red} and ${black}`;
+      if (!path(b.game.board, red, black, shut) && !(blue && path(b.game.board, blue, red, shut)) && n !== 0 && (b.seconds > started || !b.game.board.placed.some(p => p.part.kind === 'motor'))) wrong = `it reads ${text} ${unit} with nothing joining ${red} and ${black}`;
       else if (average ? (pulses < 1 && high - low < 0.1) || // a chip that keeps losing its power pulses without a flip
-         n < low - 0.1 || n > high + 0.1 : (loose || jumps ? n < low - 0.1 || n > high + 0.1 : Math.abs(n - real) > 0.1 + (high - low) * 0.25) && pulses < 20) wrong = `the meter says ${text}${average ? ' on average' : ''} for ${real.toFixed(3)}, between ${low.toFixed(2)} and ${high.toFixed(2)}`;
+         n < low - near || n > high + near : (loose || jumps ? n < low - near || n > high + near : Math.abs(n - real) > near + (high - low) * 0.25) && pulses < 20) wrong = `the meter says ${text}${average ? ' on average' : ''} for ${real.toFixed(3)}, between ${low.toFixed(2)} and ${high.toFixed(2)}`;
+      const second = b.blue(); // the other pen, whose own line hasn't been kept, so it's only held to what's there now
+      if (!wrong && blue && !second) wrong = 'the blue lead shows nothing';
+      if (!wrong && blue && second && !second.average && !pulses && !loose && !jumps) { const its = live.probe(blue, black)(), says = Number(second.text) / (second.unit === 'mV' ? 1000 : 1); if (Math.abs(says - its) > 0.03 + (high - low) * 0.3 + (gadget.air ? 0.02 : 0)) wrong = `the blue lead says ${second.text} ${second.unit} for ${its}`; }
       const paper = b.paper.at(b.paper.seconds);
       if (!wrong && paper && !paper.average && b.seconds > started && pulses < 20 && !loose && !jumps && Math.abs(paper.volts - real) > 0.12 + (high - low) * 0.25) wrong = `the paper says ${paper.volts} for ${real}`;
       for (const line of gadget.dotted?.({ ...b.game, reading: b.speed < 1 ? b.now : b.steady }) ?? []) { const chip = b.game.board.placed.find(p => p.part.kind === 'chip')!, l = legs(chip), top = live.now.volts(l[4]!, l[0]!), same = (leg: number) => path(b.game.board, l[leg - 1]!, red, plainWire); const six = Math.abs(line.volts - top) < 0.06 && same(6), two = Math.abs(line.volts - top / 2) < 0.06 && same(2); if (!wrong && !(six && /leg 6/.test(line.says)) && !(two && /leg 2/.test(line.says))) wrong = `a dotted line at ${line.volts}, where the chip waits for ${top}`; }
     }
     // two transistors that hold each other off, or a timer as its power dips, can settle either way, and then the two engines are two different mats. Told by a part that's on in one and off in the other
+    if (wrong && gadget.fine && b.now && b.game.board.placed.some(p => p.part.kind === 'chip' && legs(p).some(l => Math.abs(b.now!.volts(l, '-') - live.now.volts(l, '-')) > 1))) return { wrong: null, unsure: true, said }; // a chip that's right on its line has flipped in one and not yet in the other
     if (wrong && b.now && b.game.board.placed.some(({ part }) => { if (!['sounder', 'bulb', 'led'].includes(part.kind)) return false; const [mine, its] = [b.now!, live.now].map(r => Math.abs(r.amps(part.id))); return Math.max(mine!, its!) > 0.004 && Math.min(mine!, its!) < Math.max(mine!, its!) / 20; })) return { wrong: null, unsure: true, said };
     if (wrong) return { wrong: `walk ${seed}, after ${i + 1}: ${wrong}\n  ${log.slice(-LINES).join('\n  ')}`, unsure: false, said };
   }
   return { wrong: null, unsure: false, said };
 }
-function anyAction(d: Dice, b: Bench, held: Part | null, gadget: Gadget, choices: number[]): Move {
+function anyAction(d: Dice, b: Bench, held: Part | null, gadget: Gadget, choices: number[], levels?: [number, number]): Move {
+  if (gadget.fine && d.chance(0.16)) return d.pick<Move>([{ type: 'stuck' }, { type: 'stuck' }, { type: 'stuck' }, { type: 'walk', on: d.chance(0.6) }, { type: 'blue', post: d.pick([...POSTS, 'r2c1', 'r2c2', 'r3c0', null]) }, { type: 'blue', post: d.pick(['r2c1', 'r2c2', 'r3c0']) }]);
   const { board } = b.game, p = d.pick(board.placed), roll = d.next(), id = p.part.id;
   if (board.fuse === 'popped' && d.chance(0.4)) return { type: 'reset-fuse' };
   if (roll < 0.22) return { type: 'measure', post: d.pick([...POSTS, '-', '-', 'r1c1', 'r1c2', 'r2c2']) };
   if (roll < 0.4) { const button = board.placed.find(q => q.part.kind === 'button'); if (button) return { type: 'hold', id: button.part.id, down: !(button.part.kind === 'button' && button.part.down) }; }
   if (roll < 0.47) { const s = board.placed.filter(q => ['switch', 'door', 'pack'].includes(q.part.kind)); return { type: 'press', id: d.pick(s).part.id }; }
-  if (roll < 0.53) { const s = board.placed.find(q => q.part.kind === 'sensor' || q.part.kind === 'trimmer'); if (s?.part.kind === 'sensor') return { type: 'sense', id: s.part.id, level: s.part.of === 'light' ? 10 ** (d.next() * 4 - 1.2) : d.next() * 5 }; if (s) return { type: 'set', id: s.part.id, ohms: Math.round(d.next() * 500) * 100 }; }
+  if (roll < 0.53) { const s = board.placed.find(q => q.part.kind === 'sensor' || q.part.kind === 'trimmer'); if (s?.part.kind === 'sensor') return { type: 'sense', id: s.part.id, level: s.part.of === 'light' ? 10 ** (d.next() * 4 - 1.2) : levels ? levels[0] + Math.round(d.next() * 20) / 20 * (levels[1] - levels[0]) : d.next() * 5 }; if (s) return { type: 'set', id: s.part.id, ohms: Math.round(d.next() * 500) * 100 }; }
   if (roll < 0.6 && p.part.kind !== 'pack') return { type: 'lift', id };
   if (roll < 0.63 && p.part.kind !== 'pack') return { type: 'turn', id };
   if (roll < 0.66) return { type: 'undo' };
@@ -190,7 +200,7 @@ function anyAction(d: Dice, b: Bench, held: Part | null, gadget: Gadget, choices
   if (roll < 0.75) return { type: 'again' };
   if (roll < 0.77) return 'reload';
   if (roll < 0.8) return 'pause';
-  if (roll < 0.86) return d.pick(['1', '1', '60', '0.1', '0.001'] as const);
+  if (roll < 0.86) return gadget.fine ? d.pick(['1', ...(gadget.speeds ?? []).map(String)]) as Move : d.pick(['1', '1', '60', '0.1', '0.001'] as const);
   const part = held && d.chance(0.6) ? held : d.pick(gadget.spares).make(), alike = board.placed.filter(q => q.part.kind === part.kind);
   if (alike.length && d.chance(0.4)) return { type: 'swap', id: d.pick(alike).part.id, part };
   const place = part.kind === 'pack' ? null : anyPlace(board, part, d);

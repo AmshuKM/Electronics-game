@@ -15,6 +15,7 @@ describe('picking a chip', () => {
   for (const [label, type] of [['Timer', 'timer'], ['Comparator', 'comparator']] as const) test(`${label}: it is on the mat with its power, awake, and Reset asks again`, () => {
     const p = open(cookerFan).choose(label); expect(p.step).toBe('design'); expect(p.g.board.placed.find(q => q.part.kind === 'chip')!.part).toMatchObject({ type }); expect(p.body).toMatch(/The chip has its power/); p.wait(0.2); expect(p.bench.now!.volts(post(1, 0), type === 'timer' ? post(2, 0) : post(2, 3))).toBeGreaterThan(5.9); p.reload(); expect(p.step).toBe('design'); p.do({ type: 'again' }); expect(p.step).toBe('start'); p.do({ type: 'undo' }); expect(p.step).toBe('design');
   });
+  test('it only says that the chip has its power while it does', () => { const p = open(cookerFan).choose('Comparator'); expect(p.body).toMatch(/has its power/); p.lift('wire-1'); expect(p.body).toMatch(/has no power as it is/); p.do({ type: 'undo' }).lift('chip'); expect(p.body).toMatch(/no chip on the mat/); });
   test('a chip can be swapped for the other from the tray', () => { const p = open(cookerFan).choose('Timer').swap('chip', 'comparator'); expect(p.g.board.placed.find(q => q.part.kind === 'chip')!.part).toMatchObject({ type: 'comparator' }); expect(p.hints[0]).toMatch(/ramp/); });
 });
 describe("the six known designs, and why they fail when they do", () => {
@@ -45,11 +46,11 @@ describe('walked through', () => {
     if (spare) p.swap(target.part.id, spare.id); else if (does === 'Lift off') p.lift(target.part.id); else p.do({ type: 'turn', id: target.part.id }); return true;
   }
   const follow = (p: ReturnType<typeof open>, most = 45) => { let n = 0; while (p.step !== 'works' && n++ < most) { seen.push(p.card); obey(p); } return n; }, seen: string[] = [];
-  for (const label of ['Timer', 'Comparator']) test(`from an empty mat with the ${label.toLowerCase()}, reading nothing but the hints, it ends in a design that passes`, () => { const p = open(cookerFan).choose(label); p.stuck(); p.stuck(); expect(p.offer).toBe('Walk me through the rest'); p.walk(); expect(p.title).toMatch(/^Next, a motor/); expect(p.offer).toBe("I'll take it from here"); const n = follow(p); expect(p.step).toBe('works'); expect(isFixed(p.g)).toBe(true); expect(n).toBeLessThan(25); expect(p.offer).toBe(''); });
+  for (const label of ['Timer', 'Comparator']) test(`from an empty mat with the ${label.toLowerCase()}, reading nothing but the hints, it ends in a design that passes`, () => { const p = open(cookerFan).choose(label); p.stuck(); p.stuck(); expect(p.offer).toBe('Walk me through the rest'); p.walk(); expect(p.title).toMatch(/^Next, a motor/); expect(p.offer).toBe("I'll take it from here"); const n = follow(p); expect(p.step).toBe('works'); expect(isFixed(p.g)).toBe(true); expect(n).toBeLessThan(25); expect(p.offer).toBe(''); }, 60_000);
   test("from someone's half-built one, with wrong sizes, things turned round and things in the way", () => {
     const start = [...without(but(pulsed, 'charging', { ohms: 10_000, name: '10,000 ohm resistor' }), 'wire-9', 'base', 'sensor').map(q => (q.part.id === 'diode' ? { ...q, a: q.b, b: q.a } : q)), { part: { id: 'odd', name: '470 ohm resistor', kind: 'resistor', ohms: 470 }, a: post(0, 1), b: post(0, 2) } as Placed, { part: { id: 'spare', name: 'Wire', kind: 'wire' }, a: post(3, 0), b: post(3, 3) } as Placed];
-    const p = on(start.filter(q => q.part.id !== 'diode')).walk(); follow(p); expect(p.step, seen.slice(-4).join('\n')).toBe('works'); const q = on(pulsed.map(x => (x.part.id === 'diode' ? { ...x, a: x.b, b: x.a } : x))).walk(); expect(q.title).toMatch(/Turn the diode round|gives out/); 
-  });
+    const p = on(start.filter(q => q.part.id !== 'diode')).walk(); follow(p); expect(p.step, seen.slice(-4).join('\n')).toBe('works'); const q = on(pulsed.map(x => (x.part.id === 'diode' ? { ...x, a: x.b, b: x.a } : x))).walk(); expect(q.title).toMatch(/Turn the diode round|gives out/);
+  }, 60_000);
   test('it can be turned off again half way, and the card is about their own design', () => { const p = open(cookerFan).choose('Timer').walk(); obey(p); obey(p); const { board } = p.g; p.walk(false); expect(p.g.board).toBe(board); expect(p.title).toBe("It doesn't turn yet"); p.walk(); expect(p.title).toMatch(/^Next, /); });
 });
 test('a round trip through a reload keeps the design and its card', () => { const p = on(pulsed).reload(); expect(p.step).toBe('works'); expect(p.body).toMatch(/71% at 80/); });

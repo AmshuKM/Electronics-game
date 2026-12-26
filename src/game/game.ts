@@ -411,7 +411,7 @@ export const showVolts = (volts: number): string => (Math.abs(volts) < 0.05 ? 0 
 /** As this gadget's meter shows it. The finer one has two decimal places, and goes over to thousandths of a volt below a tenth of one. */
 export function inVolts(volts: number, fine?: true): { text: string; unit: 'V' | 'mV' } {
   if (!fine) return { text: showVolts(volts), unit: 'V' };
-  const small = (volts * 1000).toFixed(1), none = Math.abs(volts) < 5e-5;
+  const small = (volts * 1000).toFixed(1), none = Math.abs(volts) < 2e-4; // about what the simulator's own leaks come to
   return none || Math.abs(Number(small)) >= 100 ? { text: (none ? 0 : volts).toFixed(2), unit: 'V' } : { text: small, unit: 'mV' };
 }
 /** "6800", then "10,000". */

@@ -86,15 +86,15 @@ export const deskFan: Gadget = {
   // the usual words would say at once what killed it, and that's what there is to find out
   failed: (g, what) => (!knows(g) && what.every(h => h.what === 'overvolts') ? "The transistor died just as the motor was cut off, and now it's stuck on." : null),
   steps: [
-    open("It won't stay off", { besides: [OLD, DIODE], hints, stops }),
+    open({ besides: [OLD, DIODE], hints, stops }),
     ...guided(
       { id: 'try', ...telling(g => ({ title: 'The switch makes no difference', nudge: 'Watch the wheel.', body: 'The switch should start this fan, and stop it. Press it on and off again, and see what it does.', hint: `Tap Switch: ${switchOn(g) ? 'on' : 'off. Then tap it again'}.` })), done: g => g.did.has('ignored') || transistor(g)?.part.id !== OLD || knows(g) },
       { id: 'stuck', ...telling(g => testing(g, OLD, 'Something never lets go', 'transistor', "It's what works the motor: when its middle leg gets no push, it should open.")), done: g => noted(g, 'stuck') || (transistor(g)?.part.id ?? OLD) !== OLD || knows(g) },
       { id: 'again', ...telling(watching), done: knows },
       {
         id: 'blame', title: '45 V, from a 6 V battery', body: "A motor is a coil of wire, and a coil's current won't stop dead. Cut it off, and it shoves until something gives. Here that was the transistor. What should have let the current go round instead?",
-        hints: ['What else is there, right beside the motor?', "It lets current through one way only: round and round the motor, and never straight from the battery."],
-        choices: [{ label: 'The switch', reply: "Not the switch. It only works the transistor, and the motor's current never goes through it." }, { label: 'The diode beside the motor', did: 'blamed' }, { label: 'The 1000 ohm resistor', reply: "Not the resistor. It only feeds the transistor's middle leg." }],
+        hints: ['What else was there, right beside the motor?', 'Something that lets current through one way only: round the motor, and never straight from the battery.'],
+        choices: [{ label: 'The switch', reply: "Not the switch. As you found it, the motor's current never goes that way." }, { label: 'The diode beside the motor', did: 'blamed' }, { label: 'The 1000 ohm resistor', reply: "Not the resistor. As you found it, all it does is feed the transistor's middle leg." }],
         done: g => g.did.has('blamed') || noted(g, 'diode') || (diode(g)?.part.id ?? DIODE) !== DIODE,
       },
       { id: 'test', ...telling(g => testing(g, DIODE, 'Put it to the test', 'diode', 'A good one lets current through one way only.')), done: g => noted(g, 'diode') || (diode(g)?.part.id ?? DIODE) !== DIODE },
@@ -106,7 +106,7 @@ export const deskFan: Gadget = {
     },
     guess('Guess before you look', "Say there was a bulb where the motor is, and no diode at all. You switch it off. How far does the push across the transistor go?", ['Past 45 V again', 'To 12 V'], 'To 6 V, and no further', 'What was it about the motor that shoved?', [0, 2, 1], g => g.did.has('no-kick')),
     {
-      id: 'swap', ...story(g => blocked(g) ?? (onBulb(g) ? { title: 'Now find out', nudge: 'The paper draws the push from A to the minus rail.', body: 'The bulb is in, and there\'s no diode. Put the leads across the transistor if you like, from A to the minus rail. Then switch on, and off again.', hint: `Tap Switch: ${switchOn(g) ? 'on' : 'off. Then tap it again'}.` }
+      id: 'swap', ...story(g => blocked(g) ?? (onBulb(g) ? { title: 'Now find out', nudge: 'The paper shows it best with the clock slowed right down.', body: 'The bulb is in, and there\'s no diode. Put the leads across the transistor if you like, from A to the minus rail. Then switch on, and off again.', hint: `Tap Switch: ${switchOn(g) ? 'on' : 'off. Then tap it again'}.` }
         : { title: 'Now find out', nudge: 'The bulb goes from the plus rail to the post below it.', body: 'Lift off the motor, and put a bulb where it was. Lift off the diode as well, and the wire that joins it. Or have it done for you.', hint: 'Tap Do it for me.' })),
       choices: [{ label: 'Do it for me', lays: BULB }], done: g => g.did.has('no-kick'),
     },

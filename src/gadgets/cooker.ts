@@ -1,7 +1,7 @@
 // The cooker fan: nothing is broken. The learner picks a chip to begin with, and whatever does what the note asks counts, however it's wired. Anyone who's lost can be walked to a design that passes, one part at a time.
 import type { Trial } from '../bench/trial';
 import { FLAPS, isFixed, type Bar, type Choice, type Gadget, type Game } from '../game/game';
-import { canPlace, isBlown, type Part, type Placed } from '../mat/board';
+import { canPlace, isBlown, legsOf, MINUS, PLUS, type Part, type Placed } from '../mat/board';
 import { cookerFan as pulsed, fridgeAlarm, handMixer, rampFan } from '../mat/circuits';
 import { blocked, counted, ends, honest, isHome, isTurned, railed, sizeOf, spot, story } from './hall';
 import { BETWEEN, cookerJob, QUIET, STRONG, verdict, WATTS, type CookerJob } from './kitchenjobs';
@@ -9,10 +9,20 @@ import { walking } from './kitchen';
 import { remarks, waitingFor, wired } from './parts';
 import { aName, lower, spare, type Card } from './shared';
 
-const POWER: Record<'timer' | 'comparator', string[]> = { timer: ['pack', 'chip', 'wire-1', 'wire-2', 'wire-3'], comparator: ['pack', 'chip', 'wire-1', 'wire-2'] };
-const powered = (design: Placed[], type: 'timer' | 'comparator') => design.filter(p => POWER[type].includes(p.part.id));
+type Whys = [id: string, why: string][];
+/** What the mat starts with, once a chip has been picked: the chip and what it needs to be awake. */
+const POWER: Record<'timer' | 'comparator', Whys> = {
+  timer: [['chip', "It's what tells the transistor when to be on."], ['wire-1', 'It takes leg 8 to the plus rail, for its power.'], ['wire-3', 'It takes leg 1 to the minus rail, for its power.'], ['wire-2', 'Leg 4 keeps the chip off unless it gets a push, so this gives it one.']],
+  comparator: [['chip', "It's what tells the transistor when to be on."], ['wire-1', 'It takes leg 8 to the plus rail, for its power.'], ['wire-2', 'It takes leg 4 to the minus rail, for its power.']],
+};
+const powered = (design: Placed[], type: 'timer' | 'comparator') => design.filter(p => p.part.kind === 'pack' || POWER[type].some(([id]) => id === p.part.id));
 const TIMER = powered(pulsed, 'timer'), COMPARATOR = powered(rampFan, 'comparator');
 const has = (g: Game, ...kinds: Part['kind'][]) => g.board.placed.some(p => kinds.includes(p.part.kind)), chipOf = (g: Game) => g.board.placed.flatMap(p => (p.part.kind === 'chip' ? [p.part.type] : []))[0];
+/** Whether the chip's power legs reach the rails by plain wires. */
+function hasPower(g: Game): boolean {
+  const chip = g.board.placed.find(p => p.part.kind === 'chip'), same = wired(g.board), legs = chip ? legsOf(chip) : [];
+  return !!chip && same(legs[7]!) === same(PLUS) && same(legs[chipOf(g) === 'timer' ? 0 : 3]!) === same(MINUS);
+}
 const answer = (g: Game) => g.found.mended as CookerJob | typeof FLAPS | undefined;
 
 // ---- the bars
@@ -68,7 +78,7 @@ function designing(g: Game): Card {
   if (first) return first;
   if (!has(g, 'pack')) return { title: 'It needs a battery', body: 'The battery box is off the mat. Put the pack back, from the plus rail to the minus rail.', nudge: 'The tray has one.', hint: 'Tap 6 V pack, then tap the plus rail, then the minus rail.' };
   if (walking(g) && !isFixed(g)) return towards(g);
-  if (!has(g, 'motor')) return { title: 'A fan that minds itself', body: `Barely there at 20 degrees, going for it at 80, and somewhere in between on the way. ${chipOf(g) ? "The chip has its power. What it's told, and what it works, are up to you." : 'There\'s no chip on the mat now, and the tray has both kinds.'}`, ...usual(g) };
+  if (!has(g, 'motor')) return { title: 'A fan that minds itself', body: `Barely there at 20 degrees, going for it at 80, and somewhere in between on the way. ${chipOf(g) ? (hasPower(g) ? "The chip has its power. What it's told, and what it works, are up to you." : "The chip has no power as it is: one of its legs has to be on the plus side, and one on the minus side.") : 'There\'s no chip on the mat now, and the tray has both kinds.'}`, ...usual(g) };
   if (e === undefined) return { title: 'Warming the hob', body: 'An imagined copy is going from 20 degrees to 80, to see what the fan does.', ...usual(g) };
   if (e === FLAPS) return { title: "The chip won't settle", body: `${copy} it switched on and off thousands of times a second.`, nudge: 'What sets how long each pulse is?', hint: 'A capacitor that fills and empties does, and the resistors it does that through. More of either makes it slower.' };
   if (e.ends) return { title: 'Something gives out', ...givesOut(g, e.ends) };
@@ -91,7 +101,7 @@ function passing(g: Game): Card {
 const FAN = {
   motor: 'This is what has to turn.', transistor: "The chip can't give a motor what it needs, so a transistor works it.", diode: "It gives the motor's current a way round each time it's cut off.",
 };
-const WHY: Record<'timer' | 'comparator', [id: string, why: string][]> = {
+const WHY: Record<'timer' | 'comparator', Whys> = {
   timer: [
     ['motor', FAN.motor], ['transistor', FAN.transistor], ['wire-9', 'It joins the motor to the transistor.'], ['diode', FAN.diode], ['wire-10', 'It joins the diode to the motor.'], ['base', 'Leg 3 works the transistor through this, or it would take too much.'], ['wire-8', "It goes on to the transistor's middle leg."],
     ['capacitor', "It fills and empties, and that's what times the pulses."], ['wire-7', 'It joins the capacitor to leg 2, which starts each pulse.'], ['wire-4', 'It joins leg 2 to leg 6, so that the same capacitor ends each pulse as well.'], ['charging', 'The capacitor fills through this, and that\'s how long each pulse lasts.'], ['wire-5', 'It joins that to leg 7, which lets the capacitor empty.'],
@@ -111,7 +121,7 @@ const goes = (g: Game, { part, a, b }: Placed) => (part.kind === 'transistor' ? 
 const which = (g: Game, { part, a, b }: Placed) => `the ${lower(part.name)}${part.kind === 'transistor' || part.kind === 'chip' ? ` on ${spot(g, a)}` : ` from ${spot(g, a)} to ${spot(g, b)}`}`;
 /** The next thing to do on the way to a design that passes, whatever has been built so far. */
 function towards(g: Game): Card {
-  const type = chipOf(g) === 'comparator' ? 'comparator' : 'timer', design = type === 'timer' ? pulsed : rampFan, order = [...POWER[type].map((id): [string, string] => [id, id === 'chip' ? "It's what makes the pulses." : 'The chip needs this for its power.']), ...WHY[type]];
+  const type = chipOf(g) === 'comparator' ? 'comparator' : 'timer', design = type === 'timer' ? pulsed : rampFan, order = [...POWER[type], ...WHY[type]];
   const { placed } = g.board, at = (s: Placed) => placed.find(p => isHome(p, s)), title = (what: string) => `Next, ${what}`;
   for (const [id, why] of order) {
     const s = design.find(p => p.part.id === id)!, now = at(s), name = s.part.kind === 'resistor' ? `the ${lower(s.part.name)}` : aName(s.part), tile = tileFor(g, s.part);
