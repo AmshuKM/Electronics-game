@@ -1,6 +1,6 @@
 // Joins the house, the game, the hands and what's on screen. Every tap and button comes through here.
 import type { Bench } from '../bench/bench';
-import { finished, HOUSE, isFixed, roomCard, suggested } from '../gadgets/house';
+import { cameBack, finished, HOUSE, isFixed, roomCard, suggested } from '../gadgets/house';
 import { play, resume, start, stepOf, type Action, type Game } from '../game/game';
 import type { Part, Placed } from '../mat/board';
 import { living } from '../rooms/living';
@@ -144,7 +144,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
   };
 
   function begin(id: string) {
-    const { gadget } = room.things.find(t => t.id === id)!, was = save.gadgets[id];
+    const gadget = room.things.flatMap(t => [t, ...(t.back ? [t.back] : [])]).find(t => t.id === id)!.gadget, was = save.gadgets[id];
     if (!gadget.rails) return { id, game: was ? resume(gadget, was) : start(gadget), bench: null };
     const bench = room.kit!.bench(gadget, was);
     strip ??= room.kit!.strip({ pause(is) { if (open?.bench) { open.bench.paused = is; show(); } }, speed(to) { if (open?.bench) { open.bench.speed = to; show(); } } });
@@ -207,13 +207,14 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     if (id && fresh && plays && save.gadgets[id]?.fixed) playing.set(id, plays.seconds ?? 4); // it shows that it works now, once
     move('room', id);
   }
+  /** by: what was opened, or put away. Something that has come back is where it always was. */
   function move(to: 'room' | 'mat', by?: string) {
     flipped = false;
     zooming.reset();
     hands = emptyHands; // an original part that was in hand is also in the tray, so nothing is lost
     said = null;
     warning = '';
-    stage.go(to, by);
+    stage.go(to, room.things.find(t => t.back?.id === by)?.id ?? by);
     document.body.classList.toggle('moving', stage.moving); // labels wait until they have something to sit on
     sound.play('place');
     show();
@@ -287,7 +288,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     show(zoom) { stage.mat.zoom(zoom); panel.showZoom(zoom); },
   });
   const plan = createPlan(goTo);
-  document.getElementById('ask-rooms')!.addEventListener('click', () => { refresh(); plan.show(save, room.id); });
+  document.getElementById('ask-rooms')!.addEventListener('click', () => { refresh(); plan.show(save, room.id, cameBack(save) ? { living: 'The reading lamp needs another look.' } : {}); });
   const isOn = (id: string) => !!save.gadgets[id]?.on;
   /** The game with what the mat reads now, for anything that's written down. */
   const asItIs = (game: Game): Game => (open?.bench ? { ...game, reading: open.bench.steady } : game);
@@ -309,14 +310,14 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     if (!open && !playing.size) hum?.play(new Map());
     strip?.show(open?.bench ?? null);
     bars.show(open?.game ?? null);
-    const next = suggested(save, room), ids = room.things.map(t => t.id), ready = finished(save, room.id);
-    stage.room.show({ on: ids.filter(isOn), next, ...(room.things.some(t => t.brief && isFixed(save, t)) && { made: true as const }), ...(ready && { ready }), ...(playing.size && { playing: [...playing.keys()] }) });
+    const next = suggested(save, room), ids = room.things.map(t => t.id), ready = finished(save, room.id), dim = cameBack(save) && room.things.some(t => t.back);
+    stage.room.show({ on: ids.filter(isOn), next, ...(room.things.some(t => t.brief && isFixed(save, t)) && { made: true as const }), ...(ready && { ready }), ...(dim && { dim }), ...(playing.size && { playing: [...playing.keys()] }) });
     if (ready) for (const { to } of room.doors) if (HOUSE.some(r => r.id === to && r.built) && !ahead.has(to)) { ahead.add(to); void fetchRoom(to).catch(() => ahead.delete(to)); } // its door has just begun to glow
     document.getElementById('ask-rooms')!.hidden = !!room.only;
     document.body.dataset.room = room.id;
     if (!room.only) things.show(save, next, picked, room);
     panel.showSound(sound.on);
-    if (!open?.bench) warm(open ? open.game.gadget.warmth(open.game) : room.warmth(isOn)); // where there's a clock, tick() sees to it
+    if (!open?.bench) warm(open ? open.game.gadget.warmth(open.game) : room.warmth(isOn, dim)); // where there's a clock, tick() sees to it
   }
   const warm = (warmth: number) => document.documentElement.style.setProperty('--warmth', warmth.toFixed(3));
 

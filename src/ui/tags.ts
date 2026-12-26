@@ -1,6 +1,6 @@
 // Real buttons that sit on the posts and parts, and on the things in the room, so everything works by keyboard, touch and screen reader.
 import { asOurs, gaugeSays, type Says } from '../gadgets/gauge';
-import { HOUSE, LIVING, type Place } from '../gadgets/house';
+import { cameBack, HOUSE, LIVING, type Place } from '../gadgets/house';
 import { lower } from '../gadgets/shared';
 import { meterShows, showMilliamps, showVolts, type Action, type Game } from '../game/game';
 import { between, chipAt, COLS, isRail, legsOf, MINUS, PLUS, post, rowCol, ROWS, type Placed, type PostId } from '../mat/board';
@@ -272,12 +272,15 @@ export function createTags(stage: Stage<MatView, unknown, string>, tap: (spot: S
 }
 
 /** Labels on the things in the room. */
+/** What's so of a thing in the room, for whoever can't see it. */
+const stateOf = (save: Save, thing: { id: string; brief?: true; back?: object }) => { const g = save.gadgets[thing.id], [not, is] = thing.brief ? ['not made yet', 'made'] : ['broken', 'mended']; return !g?.fixed ? not : thing.back && cameBack(save) ? `${g.on ? 'on' : 'off'}, but dim` : `${is} and ${g.on ? 'on' : 'off'}`; };
 export function createThings(stage: Stage<unknown, RoomView<string>, string>, pick: (thing: string) => void) {
   const layer = document.getElementById('things')!;
-  const make = ({ things, doors }: Place) => [...things, ...doors.map(d => ({ id: d.id, name: HOUSE.find(r => r.id === d.to)!.name, brief: undefined, door: true }))].map(({ id, name, brief, ...rest }) => {
+  const make = ({ things, doors }: Place) => [...things, ...doors.map(d => ({ id: d.id, name: HOUSE.find(r => r.id === d.to)!.name, door: true as const }))].map(thing => {
+    const { id, name } = thing;
     const main = button(name[0]!.toUpperCase() + name.slice(1), 'pill', () => pick(id));
     layer.append(main);
-    return { id, brief, door: 'door' in rest, main };
+    return { ...thing, main };
   });
   let place = LIVING, tags = make(place);
   const follow = () => { if (!layer.hidden) for (const { id, main } of tags) setPlace(main, stage.room.where(id)); };
@@ -285,11 +288,11 @@ export function createThings(stage: Stage<unknown, RoomView<string>, string>, pi
   return {
     show(save: Save, next: string | null, picked: string | null, now: Place = LIVING) {
       if (now !== place) { layer.replaceChildren(); layer.setAttribute('aria-label', `The ${now.name}`); tags = make((place = now)); }
-      for (const { id, brief, door, main } of tags) {
+      for (const thing of tags) {
+        const { id, main } = thing;
         main.setAttribute('aria-pressed', String(id === picked));
-        if (door) { main.setAttribute('aria-label', `${main.textContent} door`); continue; }
-        const [not, is] = brief ? ['not made yet', 'made'] : ['broken', 'mended'], g = save.gadgets[id];
-        main.setAttribute('aria-label', `${main.textContent}, ${!g?.fixed ? not : `${is} and ${g.on ? 'on' : 'off'}`}${id === next ? `, best to ${brief ? 'make' : 'mend'} next` : ''}`);
+        if ('door' in thing) { main.setAttribute('aria-label', `${main.textContent} door`); continue; }
+        main.setAttribute('aria-label', `${main.textContent}, ${stateOf(save, thing)}${id === next ? `, best to ${thing.brief ? 'make' : 'mend'} next` : ''}`);
         main.classList.toggle('next', id === next);
       }
       follow();

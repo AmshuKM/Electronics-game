@@ -7,8 +7,8 @@ import { buildRoom, STATION, WINDOW } from './furniture';
 import { glowSprite } from './models';
 import { canvasTexture } from './paint';
 
-/** next: null once the room is finished. made: what its commission asked for has been designed, so it's there to see. ready: its door stands ajar. playing: what has been asked to do its thing, and is still doing it. */
-export interface RoomState { on: string[]; next: string | null; made?: true; ready?: true; playing?: string[] }
+/** next: null once the room is finished. made: what its commission asked for has been designed, so it's there to see. ready: its door stands ajar. dim: the lamp is on, but only just. playing: what has been asked to do its thing, and is still doing it. */
+export interface RoomState { on: string[]; next: string | null; made?: true; ready?: true; dim?: true; playing?: string[] }
 /** Any room as a scene. Each has names of its own for its things. */
 export interface RoomView<Id extends string = ThingId> {
   show(state: RoomState): void;
@@ -98,7 +98,7 @@ export function* createRoomView(calm: boolean): Generator<void, RoomScene<Spot>>
     if (calm ? !changing : !changing && saved < FRAME) return 'still';
     const passed = saved, ease = (speed: number) => (calm || first ? 1 : 1 - Math.exp(-passed * speed)), towards = (now: number, goal: number, speed: number) => (Math.abs(goal - now) < 0.002 ? goal : now + (goal - now) * ease(speed));
     saved = 0;
-    const lampOn = +state.on.includes('lamp'), lightsOn = +state.on.includes('lights'), torchOn = +state.on.includes('torch'), trainOn = +state.on.includes('train'), bookOn = +state.on.includes('book'), finished = +!!state.ready, up = lampOn || trainOn;
+    const lampOn = +state.on.includes('lamp') * (state.dim ? 0.28 : 1), lightsOn = +state.on.includes('lights'), torchOn = +state.on.includes('torch'), trainOn = +state.on.includes('train'), bookOn = +state.on.includes('book'), finished = +!!state.ready, up = +!!(lampOn || trainOn);
     lamp = towards(lamp, lampOn, lamp < lampOn ? 4 : 9);
     lights = towards(lights, lightsOn, 4);
     torch = towards(torch, torchOn, 12);

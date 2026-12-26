@@ -83,3 +83,8 @@ test('"Run an evening" shows in the room what the trial saw, can be run again, a
   hit('Run it again'); expect(title()).toBe('Dusk'); hit('Back to the mat'); expect(at).toBe('mat'); expect(sky.at(-1)).toBeNull(); for (let i = 0; i < 40 && !find('Run an evening'); i++) app.tick(0.02); hit('Run an evening', 'Kitchen'); expect(sky.at(-1)).toBeNull(); expect(title()).toBe('The kitchen');
 });
 test('before there is a whole evening to show, it says so', async () => { await evening(design.slice(0, 2)); hit('Run an evening'); expect(at).toBe('mat'); expect(message()).toBe("There's no whole evening to show yet."); await evening(design); hit('Run an evening'); expect(message()).toMatch(/^There's no whole evening to show yet\. It's still being worked out/); });
+
+test('the lamp comes back dim: the plan says so, it can be opened and mended, and it is bright again', () => {
+  load(living, fixed(...LIVING, ...HOUSE[1]!.things.map(t => t.id))); expect(state).toMatchObject({ dim: true, ready: true, next: 'lamp' }); expect(find('Reading lamp')!.getAttribute('aria-label')).toMatch(/dim/); hit('Rooms'); expect($('plan').textContent).toMatch(/The reading lamp needs another look/); hit('Close');
+  hit('Open the reading lamp'); expect(at).toBe('mat'); expect(title()).toBe('The lamp by the armchair again'); hit('New switch', 'Switch: off', 'Switch: off'); hit('Back to the room'); expect(state.dim).toBeUndefined(); expect(saved().gadgets['lamp-dim']!.fixed).toBe(true); expect(saved().gadgets.lamp!.fixed).toBe(true); hit('Reading lamp', 'The snapped wire', 'Reset'); expect(title()).toBe('Three parts and some wire');
+});
