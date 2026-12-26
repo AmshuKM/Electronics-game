@@ -133,7 +133,7 @@ export function createStrip({ pause, speed }: StripDoes) {
       since += passed; drawn += passed;
       const was = struggling;
       if (bench.pace < STRUGGLES) struggling = true; else if (bench.pace > COPES) struggling = false;
-      if (was !== struggling) told.textContent = struggling ? 'There\'s a lot to work out, so the mat\'s clock is running slower than it says.' : 'The mat\'s clock has caught up.';
+      if (was !== struggling) told.textContent = struggling ? 'The mat\'s clock is running slower than it says.' : 'The mat\'s clock has caught up.'; // no reason given: it can be the sums or the drawing
       if (since >= EVERY) says();
       refresh();
     },

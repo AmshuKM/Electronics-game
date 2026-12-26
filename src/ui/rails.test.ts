@@ -74,6 +74,12 @@ test('the strip reads the meter, says how fast the clock goes, and pauses it', (
   hit('Pause'); run(3); expect(parseFloat(reads())).toBe(at6); expect(find('Carry on')).toBeDefined(); hit('Carry on'); run(1); expect(parseFloat(reads())).toBeGreaterThan(at6);
   const speeds = ['real time', '60x faster', '10x slower', '1000x slower', 'real time']; speeds.forEach((s, i) => { expect($('speed').textContent).toContain(s); if (i < 4) hit('Speed'); });
 });
+test('when only the drawing is slow, the clock says it runs behind, and blames nothing', () => {
+  const heard = () => document.querySelector('#strip [role=status]')!.textContent!, slowly = () => { for (let i = 0; i < 60; i++) app.tick(0.2); };
+  for (const mat of ['Stair light', 'Empty mat']) { // neither takes any working out
+    hit(mat); slowly(); expect($('speed').textContent, mat).toMatch(/only managing 50%/); expect(heard()).toBe("The mat's clock is running slower than it says."); run(3); expect($('speed').textContent).not.toMatch(/managing/); expect(heard()).toBe("The mat's clock has caught up.");
+  }
+});
 test('the paper reads back any moment, by dragging or by the arrow keys', () => {
   hit(/^Post, row 2, column 3/, 'Minus rail'); hit('Button'); run(9); const along = $('along') as HTMLInputElement; along.focus(); expect(along.getAttribute('aria-valuetext')).toMatch(/ V at [89]\.\d seconds$/); along.value = String(Math.round((7 / 16) * 400)); along.dispatchEvent(new Event('input', { bubbles: true }));
   expect(along.getAttribute('aria-valuetext')).toMatch(/^3\.0 V at [67]\.\d seconds$/); expect(reads()).toMatch(/^3\.0 V at/); along.value = '400'; along.dispatchEvent(new Event('input', { bubbles: true })); expect(along.getAttribute('aria-valuetext')).toMatch(/nothing drawn/i);
