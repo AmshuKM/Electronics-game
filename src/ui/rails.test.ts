@@ -13,7 +13,7 @@ import type { Spot } from '../scene/matView';
 
 let stored: string | null, clock: number, app: App, at: string, entered: string[], picked: Spot | null;
 let spread: [number, number] = [50, 44];
-const place = (spot: Spot) => { if (!('post' in spot)) return { x: 100, y: 100 }; const [r, c] = rowCol(spot.post); return { x: 60 + spread[0] * (Number.isNaN(c) ? 2.5 : c), y: 100 + spread[1] * r }; };
+const place = (spot: Spot) => { if (!('post' in spot)) return { x: 100, y: 100 }; const [r, c] = rowCol(spot.post); return { x: 90 + spread[0] * (Number.isNaN(c) ? 2.5 : c), y: 100 + spread[1] * r }; };
 const middleOf = ({ part, a, b }: Placed) => { if (part.kind === 'transistor') return place({ post: a }); const [p, q] = [place({ post: a }), place({ post: b })]; return isRail(a) ? { x: q.x, y: (p.y + q.y) / 2 } : isRail(b) ? { x: p.x, y: (p.y + q.y) / 2 } : { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
 const stage = {
   mat: { show() {}, live() {}, zoom() {}, box: () => ({ x: 0, y: 0, width: 300, height: 300 }), where: place, pick: () => picked },
@@ -88,12 +88,12 @@ test('the back of the mat draws every new part in symbols, with its rails', () =
   hit('Flip'); const drawn = $('back-of-mat').innerHTML; for (const words of ['6 V battery', 'Timer chip', '100 \u00b5F capacitor', 'Transistor', 'Push button', 'plus rail', 'minus rail']) expect(drawn, words).toContain(words); expect(drawn).not.toMatch(/NaN|undefined/);
 });
 test('focus is never dropped when a part or a layout goes', () => { hit(/^100,000 ohm resistor/, 'Lift off 100,000 ohm resistor'); expect(document.activeElement).not.toBe(document.body); hit('Put in the tray'); expect(document.activeElement).not.toBe(document.body); hit('Empty mat'); expect(document.activeElement).not.toBe(document.body); });
-test('on every circuit, a label is nearer to its own part than to any other', () => {
+test('on every circuit, the part a label is up against is its own', () => {
   for (const [name, wide, tall] of [['Stair light', 47, 42], ['Hand mixer', 47, 42], ['Stair light', 68, 62], ['Hand mixer', 68, 62]] as const) {
     spread = [wide, tall]; hit(name); run(0.1);
     const labels = [...document.querySelectorAll<HTMLElement>('#tags .part:not(.wire):not(.eight-legs):not(.pack)')], where = (e: HTMLElement) => /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(e.style.transform)!.slice(1, 3).map(Number) as [number, number];
     expect(labels.length).toBeGreaterThan(6);
-    for (const e of labels) { const at = where(e), own = saved().gadgets['try-out']!.placed.filter(p => !['wire', 'chip', 'pack'].includes(p.part.kind)).map(p => { const m = middleOf(p); return { id: p.part.name, d: Math.hypot(m.x - at[0], m.y - at[1]) }; }).sort((x, y) => x.d - y.d)[0]!; expect(nameOf(e.querySelector('button')!), `${name} at ${wide}: nearest is ${own.id}`).toContain(own.id === 'Button' ? 'Button' : own.id); }
+    for (const e of labels) { const at = where(e), own = saved().gadgets['try-out']!.placed.filter(p => !['wire', 'chip', 'pack'].includes(p.part.kind)).map(p => { const m = middleOf(p); return { id: p.part.name, d: Math.hypot(Math.max(0, Math.abs(m.x - at[0]) - e.offsetWidth / 2), Math.max(0, Math.abs(m.y - at[1]) - e.offsetHeight / 2)) }; }).sort((x, y) => x.d - y.d)[0]!; expect(nameOf(e.querySelector('button')!), `${name} at ${wide}: nearest is ${own.id}`).toContain(own.id === 'Button' ? 'Button' : own.id); }
   }
 });
 test('timing this device gives numbers, and says what they mean', () => { hit('Speed test'); expect(said()).toMatch(/Timing/); run(8); expect(said()).toMatch(/one second of it took \d\.\d+ seconds/); expect(said()).toMatch(/stair light/i); });

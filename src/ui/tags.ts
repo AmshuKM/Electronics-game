@@ -54,7 +54,7 @@ export interface Finger { down(id: string): void; up(id: string): void; tap(id: 
 /** The same on a mat with rails, which is busier: the battery's goes over the edge above its box, and an upright part's can sit a little higher or lower as well. */
 function railSpots(p: Placed, w: number, wide: number, tall: number): [x: number, y: number][] {
   if (p.part.kind === 'pack') return [[0, -0.62 * tall]];
-  if (!upright(p) && p.part.kind !== 'transistor') return spots(p, w, wide, tall);
+  if (!upright(p) && p.part.kind !== 'transistor') return p.part.kind === 'wire' ? spots(p, w, wide, tall) : [[0, -0.42 * tall], [0, 0.42 * tall], [0, 0]]; // up against it, since the next row may have one as well
   const out = wide * ({ bulb: 0.32, motor: 0.4, gauge: 0.4, sounder: 0.34, capacitor: 0.3, button: 0.32, door: 0.34, transistor: 0.28, sensor: 0.3 } as Partial<Record<Placed['part']['kind'], number>>)[p.part.kind]! + w / 2 || wide * 0.22 + w / 2;
   return [0, 0.24, -0.24, 0.42, -0.42].flatMap((y): [number, number][] => [[out, y * tall], [-out, y * tall]]);
 }
