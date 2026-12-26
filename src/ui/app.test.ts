@@ -501,3 +501,8 @@ test('"Build it for real" opens the building page, and closing it comes back to 
 test('the building page is for the light on the mat now, not one that passed before', () => {
   three(); hit('Switch: off', 'LED 3', 'Lift off LED 3'); expect(title()).toBe('Not enough to read by yet'); expect(find('Build it for real')).toBeUndefined();
 });
+test('on a phone, the style that hides the tray behind a part in hand is one that the page can match', () => {
+  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, ''); // an imported style sheet comes empty in a test, so it's read from its file
+  const { process } = globalThis as unknown as { process: { getBuiltinModule(id: 'fs'): { readFileSync(file: string, as: 'utf8'): string } } }, css = process.getBuiltinModule('fs').readFileSync('src/style.css', 'utf8'), rule = /^\s*(#holding:not\(\[hidden\]\)[^{]*#tray) \{([^}]*)\}/m.exec(css)!;
+  expect(document.querySelector(rule[1]!)).toBeNull(); document.getElementById('holding')!.hidden = false; expect(document.querySelector(rule[1]!)).toBe(document.getElementById('tray')); expect(rule[2]).toMatch(/opacity: 0;.*pointer-events: none;/); // unseen, it would still lie over the banner's buttons
+});

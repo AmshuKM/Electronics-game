@@ -101,3 +101,7 @@ describe('porch light', () => {
   });
   test('with no battery, no light or no sensor there is an answer at once, or nearly', () => { expect(go(less(porchLight, 'pack')).works).toBe(false); expect(steps).toBeLessThan(2000); const dark = go(less(porchLight, 'led')); expect(dark.spells).toEqual([]); expect(dark.most).toBe(0); expect(steps).toBeLessThan(2000); expect(go(less(porchLight, 'sensor')).works).toBe(false); expect(steps).toBeLessThan(40_000); });
 });
+test('a mended thing is mended however its box, its door and the light were left', () => {
+  for (const [name, job, placed] of [['night light', nightJob, nightLight], ['doorbell', ringJob, doorbell], ['stair light', stairJob, stairLight], ['door alarm', alarmJob, doorAlarm], ['porch light', eveningJob, porchLight]] as [string, Trial, Placed[]][])
+    for (const off of [false, true]) for (const open of [false, true]) for (const level of [0.1, 1000]) expect(run(job, placed.map(q => ({ ...q, part: { ...q.part, ...(q.part.kind === 'pack' && off && { off: true as const }), ...(q.part.kind === 'door' && { open }), ...(q.part.kind === 'sensor' && { level }) } })) as Placed[]).works, `${name}, ${off} ${open} ${level}`).toBe(true);
+});

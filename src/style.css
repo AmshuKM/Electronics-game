@@ -207,7 +207,7 @@ dialog p { margin: 0 0 14px; }
   #turned { flex: 1 1 0; }
   #slide { flex: 1 0 100%; margin: 0; }
   #things .pill { min-height: 26px; padding: 1px 9px; }
-  #holding:not([hidden]) + #tray { opacity: 0; }
+  #holding:not([hidden]) ~ #tray { opacity: 0; pointer-events: none; } /* unseen, it would still lie over the buttons on the banner */
   .pill, .pill.small { font-size: 13px; padding: 1px 7px; min-height: 24px; }
   .post .pill { padding: 1px 5px; bottom: calc(50% + 9px); }
   .post.below .pill { top: calc(50% + 8px); }
