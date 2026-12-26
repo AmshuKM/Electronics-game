@@ -5,7 +5,7 @@ import { openStore } from '../../../src/save/store';
 import type { MachineId } from '../game/game';
 import { FLOORS } from '../machines/lighthouse';
 import { ENGINE_ROOM, LAMP_ROOM, RADIO_ROOM, WATCH_ROOM } from '../machines/testing';
-import { buildFile, kitFor } from './board';
+import { alsoNeeds, buildFile, kitFor } from './board';
 import { LAMPS } from '../machines/shared';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { TowerState } from '../scene/towerView';
@@ -459,9 +459,18 @@ test('what is in the flash is told as programs, and as a message is told by its 
   expect([...document.querySelectorAll<HTMLElement>('#tags .pin')].map(t => t.hidden)).toEqual([true, false, false]); // nothing joins the remote to the board
 });
 
+test('one part of the great lamp can be tried, and the sheet says that it is waiting', () => {
+  lampRoom(); hit('Great lamp', 'Open it'); type('(slice, 99)', '(slice, 999)'); const mine = code().value; hit('Only the lamp'); expect(code().value).toBe(mine); expect(title()).toBe('Nothing wrong here'); expect(status()).toBe('The chip is trying one part alone. Your sheet is just as you left it.');
+  wait(0.5); expect(says()[4]).toBe('Great lamp: on'); expect(saved().machines.great!.sheet).toBe(mine); hit('Load'); expect(code().value).toBe(mine); expect(status()).toBe('Running.');
+});
+
 test('a machine of your own can be taken away and built', () => {
   lampRoom(); hit('New machine', 'Design it'); expect(checks()).toHaveLength(3); type('// what should it do?', 'gpio_put(LAMP, is_pressed());'); hit('Load'); expect(title()).toBe('Nobody has ever made this before');
-  hit('Build it for real'); expect(($('board') as HTMLDialogElement).open).toBe(true); expect($('board-kit').textContent).toBe('target_link_libraries(your_project pico_stdlib hardware_adc)'); hit('Close'); expect(($('board') as HTMLDialogElement).open).toBe(false); expect(title()).toBe('Nobody has ever made this before');
+  hit('Build it for real'); expect(($('board') as HTMLDialogElement).open).toBe(true); expect($('board-also').hidden).toBe(true); expect($('board-kit').textContent).toBe('target_link_libraries(your_project pico_stdlib hardware_adc)'); hit('Close'); expect(($('board') as HTMLDialogElement).open).toBe(false); expect(title()).toBe('Nobody has ever made this before');
   expect(kitFor('#include <stdio.h>\n#include "pico/stdlib.h"\n#include "hardware/pwm.h"\n  #include "hardware/adc.h"\n#include "pico/multicore.h"\n#include "hardware/pwm.h"')).toEqual(['pico_stdlib', 'hardware_adc', 'hardware_pwm', 'pico_multicore']);
+  const needs = (...headers: string[]) => headers.map(h => `#include "${h}"`).join('\n'); expect(kitFor(needs('pico/stdlib.h', 'pico/mutex.h', 'pico/sleep.h', 'mbedtls/md.h', 'FreeRTOS.h', 'task.h', 'semphr.h', 'handover.h', 'hardware/structs/sio.h'))).toEqual(['pico_stdlib', 'FreeRTOS-Kernel-Heap4', 'hardware_sleep', 'pico_mbedtls', 'pico_sync']);
+  expect(alsoNeeds(needs('pico/stdlib.h', 'hardware/adc.h', 'pico/mutex.h'))).toEqual([]); expect(alsoNeeds(needs('FreeRTOS.h', 'pico/sleep.h', 'handover.h')).map(n => n.split(' ')[0])).toEqual(['start_program', 'Tasks', 'pico/sleep.h']);
+  expect(buildFile(needs('pico/sleep.h'))).toMatch(/sdk_import\.cmake\)\ninclude\(pico_extras_import\.cmake\)\n\nproject/); expect(buildFile(needs('FreeRTOS.h'))).toMatch(/pico_sdk_init\(\)\ninclude\(FreeRTOS_Kernel_import\.cmake\)\n\nadd_executable/);
+  type('#include "hardware/adc.h"', '#include "hardware/adc.h"\n#include "pico/sleep.h"'); hit('Load'); hit('Build it for real'); expect($('board-also').hidden).toBe(false); expect($('board-also').textContent).toContain('pico-extras'); expect($('board-kit').textContent).toContain('hardware_adc hardware_sleep'); hit('Close');
   expect(buildFile('#include "pico/stdlib.h"')).toMatch(/pico_sdk_init\(\)\n\nadd_executable\(my_machine main\.c\)\ntarget_link_libraries\(my_machine pico_stdlib\)\npico_add_extra_outputs\(my_machine\)\n$/);
 });

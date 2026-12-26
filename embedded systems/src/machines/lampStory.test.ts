@@ -1,6 +1,6 @@
 // The lamp room's stories, from first card to last.
 import { expect, test } from 'vitest';
-import { play, start, type Game } from '../game/game';
+import { play, resume, start, type Game } from '../game/game';
 import { controller, ON_TRIAL } from './controller';
 import { fog, tested } from './fog';
 import { ALONE, great } from './great';
@@ -42,6 +42,19 @@ test('the fog detector, from start to finish', () => {
   g = load({ ...g, sheet: fog.program }, ...tested(4)); expect(g.stepId).toBe('works'); g = wait(g, 300); expect(paperOf(g)).toMatch(/^Test: 0 wrong\n/); expect(body(g)).toContain('never saw happen');
   g = choose(choose(choose(g, 'What if somebody'), 'A ship'), 'Write it for me'); g = wait(act(g, 'load'), 400); expect(paperOf(g)).toMatch(/^Test: \d wrong\n/); expect(g.stepId).toBe('answer');
   const lucky = choose(load(start(fog), ['  int count = 0;', '  int count = 0, low = 0;'], ['bool fog = sight < 1000;', 'low = sight < 1000 ? low + 1 : 0;\n    bool fog = low > 3;']), 'Carry on'); expect(body(lucky)).toContain('But how would you know'); // mended, with nothing to say so next time
+});
+
+test('trying one part of the great lamp leaves a half-finished repair alone', () => {
+  const [WRAP, TIMES, DARK, HOT] = LAMP_ROOM.great as [string, string][]; let g = load(start(great), WRAP!, TIMES!); expect(g.stepId).toBe('senses'); const { sheet } = g;
+  g = choose(g, 'Only the motor'); expect(g.loaded).toBe(ALONE.motor); expect(g.sheet).toBe(sheet); expect(body(g)).toContain('Press Load to put the whole program back.');
+  const back = resume(great, { sheet: g.sheet, loaded: g.loaded, did: [...g.did], step: g.stepId }); expect(back.sheet).toBe(sheet); // after closing the page, too
+  g = act(g, 'load'); expect(g.loaded).toBe(sheet); expect(body(g)).toContain('goes out when it gets warm'); expect(load(g, DARK!, HOT!).stepId).toBe('works');
+});
+
+test('spray is met within five seconds of the rocks, however long it was on the desk', () => {
+  for (const desk of [500, 1500, 8200, 11_000, 16_800]) { const g = wait(choose(wait(act(start(fog), 'run'), desk), 'Take it to the rocks'), 5000); expect(g.stepId, `${desk} ms`).toBe('find'); }
+  let g = wait(choose(wait(act(start(fog), 'run'), 1000), 'Take it to the rocks'), 700); expect(g.stepId).toBe('watch'); g = wait(choose(g, 'Take it to the rocks'), 9000); expect(g.world.broken).toBeNull(); expect(g.stepId).toBe('watch'); g = wait(choose(g, 'Take it to the rocks'), 5000); expect(g.stepId).toBe('find'); // there and back
+  g = wait(choose(choose(load(start(fog), ...tested(4)), 'Carry on'), 'Take it to the rocks'), 21_000); expect(g.world.trouble).toBe(0); // a mended one never blows at spray
 });
 
 test('the great lamp: its parts alone, then half a cure, then both', () => {

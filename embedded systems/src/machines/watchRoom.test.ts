@@ -13,7 +13,7 @@ type Swap = [from: string, to: string];
 test('every word a trial can give has something for the card to say', () => {
   const words: [Machine, string[]][] = [
     [desk, ['late', 'deaf', 'rings', 'blank', 'crashes']], [ships, ['slips', 'stops', 'misses', 'few', 'silent', 'crashes']], [harbour, ['jams', 'cut', 'missed', 'no fog', 'late', 'silent', 'crashes']],
-    [beacon, ['eats', 'dozes', 'changed', 'runs out', 'sleeps on', 'dark', 'crashes']], [winter, ['dark', 'lit by day', 'silent', 'chatters', 'runs down', 'runs out', 'crashes']],
+    [beacon, ['eats', 'dozes', 'changed', 'runs out', 'sleeps on', 'dark', 'crashes']], [winter, ['dark', 'blinks', 'glows', 'lit by day', 'silent', 'chatters', 'runs down', 'runs out', 'crashes']],
   ];
   for (const [m, all] of words) for (const word of all) expect(m.instead(word), `${m.id}: ${word}`).toMatch(/^[A-Z].*\.$/);
 });
@@ -77,6 +77,10 @@ const FLASH = '    if (dark) { gpio_put(LAMP, 1); nap(50); gpio_put(LAMP, 0); }\
 test('winter buoy: how far a design has got is told apart', () => {
   expect(trial(winter, winter.program)).toBe('dark'); expect(design(FLASH + CALL + '    nap(5000);')).toBe('dark'); expect(design(FLASH.replace('if (dark) ', '') + '    nap(2000);')).toBe('lit by day'); expect(design(FLASH + '    nap(2000);')).toBe('silent');
   expect(design(FLASH + '    if (dark) call_home();\n    nap(2000);')).toBe('chatters'); expect(design(FLASH + CALL + '    sleep_ms(2000);')).toBe('runs down'); expect(design((FLASH + CALL).replace('nap(50)', 'nap(500)') + '    nap(2000);')).toBe('runs down');
+});
+test('winter buoy: a flash that is there, but too short or too long, is not called missing', () => {
+  const lasting = (ms: number, more = '') => design(FLASH.replace('nap(50)', `nap(${ms})`) + more + '    nap(1700);'); expect([10, 30].map(ms => lasting(ms))).toEqual(['blinks', 'blinks']); expect([700, 1500].map(ms => lasting(ms))).toEqual(['glows', 'glows']); expect([45, 550].map(ms => lasting(ms))).toEqual(['silent', 'silent']);
+  expect(design('    gpio_put(LAMP, dark);\n    nap(500);')).toBe('glows'); expect(winter.instead('blinks')).toContain('at least 40 ms'); expect(winter.instead('glows')).toContain('600 ms at most'); expect(winter.instead('dark')).not.toContain('nothing');
 });
 test('winter buoy: different designs pass', () => {
   expect(design(FLASH + CALL + '    nap(2000);')).toBe('works'); expect(design(FLASH.replace('nap(50)', 'nap(80)') + '    if (!dark && was) call_home();\n    nap(2200);')).toBe('works');

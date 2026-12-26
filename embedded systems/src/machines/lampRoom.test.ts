@@ -77,6 +77,12 @@ test('the new machine: anything that answers to something, and lasts, will do', 
   expect(make('    if (is_pressed()) { on = !on; gpio_put(LAMP, on); while (is_pressed()) sleep_ms(10); }\n', ['  while (true) {', '  bool on = false;\n  while (true) {'])).toBe('works');
   expect(make('    if (how_light() < 1000 && !is_pressed()) { gpio_put(LAMP, 1); sleep_ms(300); gpio_put(LAMP, 0); sleep_ms(300); }\n')).toBe('works');
 });
+test('the new machine: an idea counts even if it only works at night, or for the right knock, or at dusk', () => {
+  expect(make('    gpio_put(BELL, is_pressed() && how_light() < 1000);\n')).toBe('works');
+  const knocks = (n: number) => make(`    bool now = is_pressed();\n    if (now && !was) { if (!taps) first = time_us_32(); taps++; }\n    was = now;\n    if (taps && time_us_32() - first > 1500000) {\n      if (taps == ${n}) { gpio_put(BELL, 1); sleep_ms(300); gpio_put(BELL, 0); }\n      taps = 0;\n    }\n`, ['  while (true) {', '  int taps = 0;\n  bool was = false;\n  uint32_t first = 0;\n  while (true) {']);
+  for (const n of [2, 3, 4]) expect(knocks(n), `${n} knocks`).toBe('works');
+  expect(make('    bool dark = how_light() < 1000;\n    if (dark && !was) { gpio_put(BELL, 1); sleep_ms(300); gpio_put(BELL, 0); }\n    was = dark;\n', ['  while (true) {', '  bool was = true;\n  while (true) {'])).toBe('works'); // only as day turns into night
+});
 test('the new machine: what is missing is told apart', () => {
   expect(trial(own, own.program)).toBe('idle'); expect(make('    gpio_put(LAMP, 1);\n')).toBe('idle'); expect(make('    gpio_put(LAMP, 1); sleep_ms(400); gpio_put(LAMP, 0); sleep_ms(400);\n')).toBe('ignores');
   expect(make('    if (is_pressed()) { gpio_put(LAMP, 1); return 0; }\n')).toBe('ends'); expect(make('    if (is_pressed()) { gpio_put(LAMP, 1); n++; list[n] = 1; while (is_pressed()) sleep_ms(5); }\n', ['  while (true) {', '  int n = 0;\n  int list[4];\n  while (true) {'])).toBe('falls over');
