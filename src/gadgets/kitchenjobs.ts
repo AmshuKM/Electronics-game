@@ -47,7 +47,8 @@ export const takesJob: Trial = function* (mat) {
 /** The air in a fridge never holds still: this many degrees above or below what it is on the whole. */
 export const wobble = (seconds: number): number => 0.25 * Math.sin((seconds * 2 * Math.PI) / 2.3) + 0.12 * Math.sin((seconds * 2 * Math.PI) / 0.7 + 1);
 export const BY = 11; // degrees. Any warmer before it sounds, and the milk has had it
-const COLD = 4, WARM = 20, SLOWLY = 0.06, QUICKLY = 0.5, LOOK = 0.05; // degrees, degrees a second while it matters and once it's too late, and seconds between changes to the air
+export const WARMEST = 20; // degrees, as far as the trial goes
+const COLD = 4, SLOWLY = 0.06, QUICKLY = 0.5, LOOK = 0.05; // degrees, degrees a second while it matters and once it's too late, and seconds between changes to the air
 export interface FridgeJob extends Job { cold: boolean; starts: number | null; times: number } // cold: it kept quiet while the fridge was cold. starts: how warm it was, on the whole, when it first sounded. times: how often it began
 export const fridgeJob: Trial = function* (mat) {
   const t = begin(mat), sounders = ids(kinds(mat, 'sounder')), sensors = ids(kinds(mat, 'sensor')), loud = () => Math.max(0, ...sounders.map(id => Math.abs(mat.amps(id))));
@@ -55,7 +56,7 @@ export const fridgeJob: Trial = function* (mat) {
   const air = () => { for (const id of sensors) mat.sense(id, level + wobble(past)); }, look = () => { const now = loud(); if (!on && now >= HEARD) { on = true; times++; starts ??= level; } else if (on && now <= SILENT) on = false; };
   air(); yield* t.wait(0.5);
   const cold = loud() <= SILENT;
-  for (let i = 0; cold && level < WARM && !t.gone && times < 6; i++, level += LOOK * (level < BY + 2 ? SLOWLY : QUICKLY), past += LOOK) { air(); yield* t.wait(LOOK, look); if (i % 20 === 0) yield; } // each wait is too short to hand back control by itself
+  for (let i = 0; cold && level < WARMEST && !t.gone && times < 6; i++, level += LOOK * (level < BY + 2 ? SLOWLY : QUICKLY), past += LOOK) { air(); yield* t.wait(LOOK, look); if (i % 20 === 0) yield; } // each wait is too short to hand back control by itself
   return t.end(cold && on && times === 1 && starts !== null && starts <= BY, { cold, starts, times });
 };
 

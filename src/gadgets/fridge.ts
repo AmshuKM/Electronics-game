@@ -1,11 +1,11 @@
 // The fridge alarm: one resistor with a wrong stripe. It should pull the line out of reach once the alarm sounds, and hardly moves it.
-import { inVolts, isFixed, showOhms, type Gadget, type Game } from '../game/game';
+import { inVolts, isFixed, type Gadget, type Game } from '../game/game';
 import { MINUS, post, type Part } from '../mat/board';
 import { found, fridgeAlarm as good, but } from '../mat/circuits';
-import { blocked, changed, early, ending, fitting, guess, honest, or, railed, saw, story, untouched, usual } from './hall';
+import { blocked, changed, counted, early, ending, fitting, guess, honest, named, or, railed, saw, story, untouched, usual } from './hall';
 import { HEARD, SILENT } from './jobs';
 import { asHints, both, guided, jot, noted, notebook, open, reads, taking, type Hints, type Note } from './kitchen';
-import { BY, fridgeJob, wobble, type FridgeJob } from './kitchenjobs';
+import { BY, fridgeJob, WARMEST, wobble, type FridgeJob } from './kitchenjobs';
 import { remarks } from './parts';
 import { onMat, PICK, spare, type Card } from './shared';
 
@@ -20,7 +20,8 @@ const plain = (g: Game) => untouched(g) && !blocked(g), line = (g: Game) => { co
 const settled = (g: Game) => Math.abs((g.reading?.volts(B, MINUS) ?? 0) - 3) < 0.05;
 const started = (g: Game) => g.happened.some(h => h.id === 'sounds' && h.what === 'rose');
 /** The resistor that runs from the output back to the line, whichever it is. */
-const backOhms = (g: Game) => g.board.placed.flatMap(p => (p.part.kind === 'resistor' && [p.a, p.b].includes(post(0, 2)) && [p.a, p.b].includes(post(0, 3)) ? [p.part.ohms] : []))[0];
+const back = (g: Game) => g.board.placed.find(p => p.part.kind === 'resistor' && [p.a, p.b].includes(post(0, 2)) && [p.a, p.b].includes(post(0, 3)));
+const backOhms = (g: Game) => { const p = back(g)?.part; return p?.kind === 'resistor' ? p.ohms : undefined; };
 /** How often it has begun to sound with the slider where it is, and with nothing on the mat changed. */
 const count = (g: Game): { at: number; times: number } => { const [, at, times] = [...g.did].map(f => /^beeps:([\d.]+):(\d+)$/.exec(f)).find(m => m) ?? []; return { at: Number(at ?? NaN), times: Number(times ?? 0) }; };
 
@@ -38,8 +39,10 @@ const knows = (g: Game) => g.did.has('found');
 
 /** What the trial saw of another resistor that won't do. */
 function unfit(g: Game): Partial<Card> | null {
-  const { starts, times, cold } = saw<FridgeJob>(g), same = { nudge: 'Bigger moves the line less, and smaller moves it more.', hint: `Tap 220,000 ohms, then tap the ${showOhms(backOhms(g)!)} ohm resistor.` };
-  if (!cold || !times || starts == null) return null;
+  const { starts, times, cold, ends } = saw<FridgeJob>(g), it = back(g);
+  if (!it || !cold || ends || times === undefined) return null;
+  const same = { nudge: 'Bigger moves the line less, and smaller moves it more.', hint: counted(`Tap 220,000 ohms, then tap ${named(g, it)}.`) };
+  if (starts == null) return { ...same, title: 'It never sounds', body: `On an imagined copy it kept quiet all the way to ${WARMEST} \u00b0C. This resistor holds the line too far out of reach. A bigger one moves it less.` };
   return times > 1 ? { ...same, title: 'It still chatters', body: 'On an imagined copy it started, stopped and started again as the fridge warmed. The line has to move further than the air can wobble. Try a smaller resistor.' }
     : starts > BY ? { ...same, title: 'It waits too long', body: `On an imagined copy it kept quiet until the fridge was at ${honest(Math.floor(starts * 10) / 10, 1, 0, BY)} \u00b0C, and it ought to have sounded by ${BY}. A bigger resistor moves the line less, so it sounds sooner.` } : null;
 }
@@ -87,8 +90,8 @@ export const fridgeAlarm: Gadget = {
   steps: [
     open({ besides: [OLD], hints }),
     ...guided(
-      { id: 'try', ...story(or([OLD], g => ({ title: "It can't make up its mind", nudge: 'It happens between 8 degrees and 8.6.', body: `This should sound once the fridge has got too warm, and then go on. ${near(g) ? 'The sensor is warm enough now. Wait, and watch the buzzer.' : 'Tap the warmth sensor, and set it to a little over 8 degrees. Then watch the buzzer.'}`, hint: WARM }), OLD)), done: g => noted(g, 'chatter') || knows(g) },
-      { id: 'pens', ...story(or([OLD], g => ({ title: 'What is it comparing?', nudge: 'The blue lead is the first thing in the tray.', body: `The chip is a **comparator**. It compares A, which follows the sensor, with B, which is the line to cross. Put the red lead on A, the black lead on the minus rail, and the blue lead on B.${near(g) ? ' Then watch the paper.' : ' Then keep the sensor a little over 8 degrees, and watch the paper.'}`, hint: 'Tap A, then the minus rail. Then tap Blue lead in the tray, and B.' }), OLD)), done: knows },
+      { id: 'try', ...story(or([OLD], g => ({ title: "It can't make up its mind", nudge: 'It happens between 8 degrees and 8.6.', body: `This should sound once the fridge has got too warm, and then go on. ${near(g) ? 'The sensor is warm enough now. Wait, and watch the buzzer.' : 'Tap the warmth sensor, and set it to a little over 8 degrees. Then watch the buzzer.'}`, hint: WARM }), OLD, unfit)), done: g => noted(g, 'chatter') || knows(g) },
+      { id: 'pens', ...story(or([OLD], g => ({ title: 'What is it comparing?', nudge: 'The blue lead is the first thing in the tray.', body: `The chip is a **comparator**. It compares A, which follows the sensor, with B, which is the line to cross. Put the red lead on A, the black lead on the minus rail, and the blue lead on B.${near(g) ? ' Then watch the paper.' : ' Then keep the sensor a little over 8 degrees, and watch the paper.'}`, hint: 'Tap A, then the minus rail. Then tap Blue lead in the tray, and B.' }), OLD, unfit)), done: knows },
       {
         id: 'blame', title: 'The line hardly moves', body: "The air in a fridge never holds still, so A wobbles. Each time it crosses B, the chip changes its mind. The big resistor runs from the output back to the line, so that sounding moves the line a little. What does this alarm need?",
         hints: ['What would stop the wobble from crossing the line twice?', 'The line should jump out of reach as soon as the alarm sounds.'],
@@ -104,7 +107,7 @@ export const fridgeAlarm: Gadget = {
     guess('Guess before you look', 'What if that resistor was only 22,000 ohms?', ['It chatters again', 'It sounds sooner'], 'It sounds much later', 'It moves the line while the alarm is quiet, too. Which way?', [0, 2, 1], g => g.did.has('late')),
     {
       id: 'swap', ...story(g => blocked(g) ?? changed(g, [OLD]) ?? (usual(g, OLD) && backOhms(g) === LATE ? { title: 'Now find out', nudge: 'Go on warming it until something happens.', body: "It's in. Cool the sensor until the alarm is quiet, and then warm it, a little at a time, until it sounds.", hint: 'Tap Warmth sensor, and slide it all the way down, then all the way up.' }
-        : { title: 'Now find out', nudge: "It's in the tray.", body: 'Swap the 22,000 ohm resistor in for the one from the output back to the line. Then warm the sensor until it sounds.', hint: `Tap 22,000 ohms, then tap ${backOhms(g) ? `the ${showOhms(backOhms(g)!)} ohm resistor` : 'row 1, column 3, then row 1, column 4. Rows count down from the top'}.` })), done: g => g.did.has('late'),
+        : { title: 'Now find out', nudge: "It's in the tray.", body: 'Swap the 22,000 ohm resistor in for the one from the output back to the line. Then warm the sensor until it sounds.', hint: counted(`Tap 22,000 ohms, then tap ${back(g) ? named(g, back(g)!) : 'row 1, column 3, then row 1, column 4'}.`) })), done: g => g.did.has('late'),
     },
     { id: 'answer', title: g => (g.did.has('guess:right') ? 'It waits too long. You called it.' : 'It waits too long'), body: "With 22,000 ohms it keeps quiet until the fridge is at about 16 \u00b0C, and that's no use to the milk. If the line moves too little, the alarm chatters. If it moves too far, the alarm is late.", hints: ['Try them both, and compare.', PICK], choices: [{ label: 'Put the other one back', lays: MENDED, did: 'finish' }], done: g => g.did.has('finish') },
     ending('The fridge alarm works again', "Nothing was broken. One resistor had one stripe of the wrong colour, and was ten times too big. When something can't make up its mind, look for what should hold it to its choice. How cold a real fridge ought to be is for its maker to say, and not for this one. Never open up anything that plugs into the wall."),

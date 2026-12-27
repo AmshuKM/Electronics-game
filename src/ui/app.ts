@@ -106,6 +106,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     if ((action.type === 'set' || action.type === 'sense') && action.held) return showCircuit(game); // nothing is saved, and the card stays as it was, until they let go
     said = null;
     warning = '';
+    if (game !== was && !(action.type === 'hold' && !action.down)) panel.saying(); // letting go of a button only leaves the last words on show
     if (game.board !== was.board || game.aside !== was.aside || game.stepId !== was.stepId || game.did.size !== was.did.size) keepGadget(open.id, game);
     if (game.event) sound.play(game.event);
     show();
@@ -117,7 +118,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
   };
   /** Nobody can be holding anything once the page is out of sight. */
   const letGo = () => { if (open?.bench) after(open.game, open.bench.letGo(), { type: 'hold', id: '', down: false }); };
-  const tell = (what: string) => { said = what; show(); };
+  const tell = (what: string) => { said = what; panel.saying(what); show(); };
   const tap = (spot: Spot) => {
     if (!open || flipped) return;
     const { game } = open;
@@ -130,6 +131,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
     if (t.action) return send(t.action);
     hands = t.hands;
     said = t.say;
+    if (said) panel.saying(said);
     show();
   };
   const hold = (part: Part | null) => {
@@ -364,6 +366,7 @@ export function createApp(stage: HouseStage, sound: ReturnType<typeof createSoun
       open = { ...open, game };
       if (game.board !== was.board || game.stepId !== was.stepId || game.did.size !== was.did.size || game.found.mended !== was.found.mended) keepGadget(open.id, game);
       if (game.event && game.event !== was.event) sound.play(game.event);
+      if (game.event && game.happened !== was.happened) panel.saying(); // something has given out
       show();
     }
     stage.mat.live(game, bench.flow, passed, bench.paused ? 0 : bench.speed);

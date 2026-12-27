@@ -3,14 +3,14 @@ import { inVolts, isFixed, type Gadget, type Game } from '../game/game';
 import { gaugeSays, asOurs } from './gauge';
 import { post, type Part, type PostId } from '../mat/board';
 import { but, found, kitchenScale as good } from '../mat/circuits';
-import { blocked, changed, counted, early, ending, ends, fitting, guess, honest, or, railed, saw, seeing, story, testing, untouched, usual } from './hall';
+import { blocked, changed, counted, early, ending, ends, fitting, guess, honest, named, or, railed, saw, seeing, story, testing, untouched, usual } from './hall';
 import { asHints, guided, jot, noted, notebook, open, reads, taking, type Hints, type Note } from './kitchen';
 import { HEAVY, NEAR, scaleJob, type ScaleJob } from './kitchenjobs';
 import { remarks } from './parts';
-import { called, onMat, PICK, spare, type Card } from './shared';
+import { onMat, PICK, spare, type Card } from './shared';
 
 const A = post(2, 2), B = post(3, 1), C = post(3, 0); // the beam's side of the bridge, the other side, and what comes out of the chip
-const OLD = 'gain', BACK = 'feedback', FULL = 4.95, HALF = 0.5; // FULL: kilograms that say 5.0 on the slider. HALF: kilograms for the what-if
+const OLD = 'gain', BACK = 'feedback', FULL = 4.95, SLAMS = 0.423; // kilograms. FULL: what says 5.0 on the slider. SLAMS: the least that takes the needle to full with nothing coming back
 const MENDED = but(good, OLD, { id: 'r1800-new' });
 
 const kilos = (g: Game) => g.board.placed.flatMap(p => (p.part.kind === 'sensor' ? [p.part.level] : []))[0] ?? NaN, gauge = (g: Game) => { const p = g.board.placed.find(p => p.part.kind === 'gauge'); return p ? g.reading?.volts(p.a, p.b) ?? 0 : 0; };
@@ -30,15 +30,16 @@ const NOTES: Note[] = [
 ];
 const knows = (g: Game) => g.did.has('found');
 /** The resistor where the cracked one goes, whichever it is. */
-const gain = (g: Game) => g.board.placed.find(p => p.part.kind === 'resistor' && [p.a, p.b].includes(post(2, 1)) && [p.a, p.b].includes(B)), isIn = (g: Game) => !!gain(g), gainName = (g: Game) => called(gain(g)!.part);
+const gain = (g: Game) => g.board.placed.find(p => p.part.kind === 'resistor' && [p.a, p.b].includes(post(2, 1)) && [p.a, p.b].includes(B)), isIn = (g: Game) => !!gain(g), gainName = (g: Game) => named(g, gain(g)!);
 
 /** Whether 1800 good ohms are where the cracked ones were. */
 const usualGain = (g: Game) => { const p = gain(g)?.part; return p?.kind === 'resistor' && !p.fault && p.ohms === 1800; };
 
 /** What the trial saw of another resistor that won't do. */
 function unfit(g: Game): Partial<Card> | null {
-  const { empty, full } = saw<ScaleJob>(g), says = (full: number) => honest(full, 2, HEAVY * (1 - NEAR), HEAVY * (1 + NEAR)), hint = `Tap 1800 ohms, then tap ${gainName(g)}.`;
-  if (full === undefined || empty === undefined || Math.abs(empty) > NEAR || full < 0.02) return null;
+  const { empty, full, ends } = saw<ScaleJob>(g); if (!isIn(g)) return null;
+  const says = (full: number) => honest(full, 2, HEAVY * (1 - NEAR), HEAVY * (1 + NEAR)), hint = counted(`Tap 1800 ohms, then tap ${gainName(g)}.`);
+  if (full === undefined || empty === undefined || ends || Math.abs(empty) > NEAR) return null;
   return full < HEAVY * (1 - NEAR) ? { title: 'It reads too light', body: `On an imagined copy, 5 kg made ${says(full)} V on the gauge. It should be 2, or within 0.1 of it. The smaller this resistor is, the more the chip multiplies.`, nudge: 'With a resistor in here, the bridge gives a little less than it did by itself. So the chip has to multiply by more than 450.', hint }
     : full > HEAVY * (1 + NEAR) ? { title: 'It reads too heavy', body: `On an imagined copy, 5 kg made ${says(full)} V on the gauge. It should be 2, or within 0.1 of it. The bigger this resistor is, the less the chip multiplies.`, nudge: 'The gauge should get about 450 times what the bridge gave by itself, and no more.', hint } : null;
 }
@@ -67,19 +68,20 @@ export const kitchenScale: Gadget = {
   ],
   warmth: () => 0,
   trials: () => ({ mended: scaleJob }), sets: ['sensor'],
+  watch: g => g.board.placed.flatMap(p => (p.part.kind === 'gauge' ? [{ id: 'full', post: p.a, from: p.b, volts: HEAVY * 0.97 }] : [])), // the chip takes a moment to answer, long after the slider has stopped
   notebook: notebook(NOTES),
   notice: g => {
     const facts = jot(NOTES, g), now = taking(g, facts);
     if (noted(now, 'gain') || noted(now, 'bridge', 'out')) facts.push('found');
-    if (open_(g) && kilos(g) >= HALF && kilos(g) <= 1 && gaugeSays(asOurs(gauge(g), HEAVY)) === 'full') facts.push('slammed');
+    if (open_(g) && kilos(g) >= SLAMS && kilos(g) <= 1 && gaugeSays(asOurs(gauge(g), HEAVY)) === 'full') facts.push('slammed');
     return facts;
   },
   steps: [
     open({ besides: [OLD], hints }),
     ...guided(
-      { id: 'try', ...story(or([OLD], () => ({ title: 'The needle hardly moves', nudge: "The beam is the strip of metal with a pan on it.", body: 'The gauge should be full with 5 kg on the pan. Tap the beam, and put all of it on. Then look at the gauge.', hint: `${LOAD}.` }), OLD)), done: g => noted(g, 'still') || noted(g, 'bridge') || knows(g) },
-      { id: 'bridge', ...story(or([OLD], g => ({ title: 'Does it feel the weight?', nudge: full(g) ? 'Two posts with letters, and neither of them is a rail.' : 'It needs the whole 5 kg on it.', body: `Four resistors make two points, A and B, that should have the same push. One of the four is glued to the beam, and changes a little as the beam bends. ${full(g) ? 'Put' : 'Load the pan with all 5 kg, and put'} the red lead on A and the black lead on B.`, hint: `${full(g) ? 'Tap' : `${LOAD}. Then tap`} A, then B.` }), OLD)), done: g => noted(g, 'bridge') || knows(g) },
-      { id: 'out', ...story(or([OLD], g => ({ title: 'A little goes in', nudge: 'What the gauge gets is between C and B.', body: `A few thousandths of a volt isn't much, but it's there, so the beam is doing its job. The chip should make it bigger. ${full(g) ? 'Measure' : 'With all 5 kg on the pan, measure'} what the gauge gets: red lead on C, black lead on B.`, hint: `${full(g) ? 'Tap' : `${LOAD}. Then tap`} C, then B. Or put the blue lead on C.` }), OLD)), done: g => noted(g, 'out') || knows(g) },
+      { id: 'try', ...story(or([OLD], () => ({ title: 'The needle hardly moves', nudge: "The beam is the strip of metal with a pan on it.", body: 'The gauge should be full with 5 kg on the pan. Tap the beam, and put all of it on. Then look at the gauge.', hint: `${LOAD}.` }), OLD, unfit)), done: g => noted(g, 'still') || noted(g, 'bridge') || knows(g) },
+      { id: 'bridge', ...story(or([OLD], g => ({ title: 'Does it feel the weight?', nudge: full(g) ? 'Two posts with letters, and neither of them is a rail.' : 'It needs the whole 5 kg on it.', body: `Four resistors make two points, A and B, that should have the same push. One of the four is glued to the beam, and changes a little as the beam bends. ${full(g) ? 'Put' : 'Load the pan with all 5 kg, and put'} the red lead on A and the black lead on B.`, hint: `${full(g) ? 'Tap' : `${LOAD}. Then tap`} A, then B.` }), OLD, unfit)), done: g => noted(g, 'bridge') || knows(g) },
+      { id: 'out', ...story(or([OLD], g => ({ title: 'A little goes in', nudge: 'What the gauge gets is between C and B.', body: `A few thousandths of a volt isn't much, but it's there, so the beam is doing its job. The chip should make it bigger. ${full(g) ? 'Measure' : 'With all 5 kg on the pan, measure'} what the gauge gets: red lead on C, black lead on B.`, hint: `${full(g) ? 'Tap' : `${LOAD}. Then tap`} C, then B. Or put the blue lead on C.` }), OLD, unfit)), done: g => noted(g, 'out') || knows(g) },
       {
         id: 'blame', title: 'And no more comes out', body: 'The gauge got no more than the bridge gave. The chip is an **op-amp**. It makes things bigger, and two resistors tell it how many times. So where is the fault?',
         hints: ['Which half did its job?', 'The beam gave a little push, as it should. The chip was never told to make it bigger.'],
@@ -101,10 +103,10 @@ export const kitchenScale: Gadget = {
     },
     guess('Guess before you look', "Say you lift off the 1,000,000 ohms, which brings the chip's answer back to it. Then you put half a kilogram on the pan. What does the gauge do?", ['It stays at empty', 'It reads a tenth of full'], 'It goes straight to full', 'What tells the chip that it has done enough?', [0, 2, 1], g => g.did.has('slammed')),
     {
-      id: 'swap', ...story(g => blocked(g) ?? changed(g, [OLD, BACK]) ?? (!usualGain(g) ? { title: 'Now find out', nudge: 'It goes from leg 2 of the chip to B.', body: `This needs 1800 ohms where the cracked one was. ${gain(g) ? 'Swap that in, and then find out.' : 'Put that back, and then find out.'}`, hint: counted(`Tap 1800 ohms, then tap ${gain(g) ? gainName(g) : ends(g, g.gadget.start.find(p => p.part.id === OLD)!)}.`) } : open_(g) ? (kilos(g) > 1 ? { title: 'Now find out', nudge: 'Half a kilogram is all it takes.', body: "That's more flour than this needs. Take it down to half a kilogram, and look at the gauge.", hint: 'Tap Beam, and slide it to 0.5 kg.' } : { title: 'Now find out', nudge: "The slider says how much there is.", body: 'Nothing brings its answer back now. Put half a kilogram on the pan, and look at the gauge.', hint: 'Tap Beam, and slide it to 0.5 kg.' })
+      id: 'swap', ...story(g => blocked(g) ?? changed(g, [OLD, BACK]) ?? (!usualGain(g) ? { title: 'Now find out', nudge: 'It goes from leg 2 of the chip to B.', body: `This needs 1800 ohms where the cracked one was. ${gain(g) ? 'Swap that in, and then find out.' : 'Put that back, and then find out.'}`, hint: counted(`Tap 1800 ohms, then tap ${gain(g) ? gainName(g) : ends(g, g.gadget.start.find(p => p.part.id === OLD)!)}.`) } : open_(g) ? (kilos(g) > 1 ? { title: 'Now find out', nudge: 'Half a kilogram is all it takes.', body: "That's more flour than this needs. Take it down to half a kilogram, and look at the gauge.", hint: 'Tap Beam, and slide it to 0.5 kg.' } : { title: 'Now find out', nudge: "The slider says how much there is.", body: `Nothing brings its answer back now. ${kilos(g) >= 0.05 && kilos(g) < SLAMS ? `There's only ${kilos(g).toFixed(1)} kg on the pan, and that isn't quite enough. Make it half a kilogram,` : 'Put half a kilogram on the pan,'} and look at the gauge.`, hint: 'Tap Beam, and slide it to 0.5 kg.' })
         : { title: 'Now find out', nudge: "It lies between the chip's first two legs.", body: 'Lift off the 1,000,000 ohm resistor. Then put half a kilogram on the pan, and look at the gauge.', hint: 'Tap the 1,000,000 ohm resistor, then Lift off.' })), done: g => g.did.has('slammed'),
     },
-    { id: 'answer', title: g => (g.did.has('guess:right') ? 'Straight to full. You called it.' : 'Straight to full'), body: "With nothing coming back, the chip makes any difference as big as it can. So a little flour slammed the needle all the way over. It doesn't measure any more. It only says which side is higher, and a chip that does just that is called a **comparator**.", hints: ['Put it back, and compare.', PICK], choices: [{ label: 'Put it back', lays: MENDED, did: 'finish' }], done: g => g.did.has('finish') },
+    { id: 'answer', title: g => (g.did.has('guess:right') ? 'Straight to full. You called it.' : 'Straight to full'), body: "With nothing coming back, the chip makes any difference thousands of times bigger. So a little flour slammed the needle all the way over, and more of it changes nothing. All it can really say now is which side is higher, and a chip that's made for just that is called a **comparator**.", hints: ['Put it back, and compare.', PICK], choices: [{ label: 'Put it back', lays: MENDED, did: 'finish' }], done: g => g.did.has('finish') },
     ending('The kitchen scale works again', "The beam was fine, and so was the chip. When a reading is far too small, find out how far the signal gets before it's lost. A real chip like this can be out by a few thousandths of a volt itself, which is as much as the flour makes, so a real scale has to be set to zero first."),
   ],
   early: early(g => seeing(g, OLD, 'resistor')),

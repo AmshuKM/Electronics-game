@@ -142,9 +142,12 @@ export function createPanel({ send, hold, test, leave, pen, act, startOver, setS
     button.textContent = flipped ? 'Flip back' : 'Flip';
     if (g) $('announce').textContent = flipped ? "This is the back of the mat: the same circuit in symbols, just for looking at." : 'This is the front of the mat.';
   }
-  let put = ''; // a message that's been put away. On a mat with rails, one can lie over the tray
-  const tell = (text: string) => { if (text !== put) put = ''; const now = put ? '' : text; if (message.textContent !== now) message.textContent = now; };
-  const putAway = () => { if (document.body.classList.contains('railed') && message.textContent) { put = message.textContent; message.textContent = ''; } };
+  const away = new Set<string>(); // messages that have been put away. On a mat with rails, one can lie over the tray. They stay away however often the mat is drawn again
+  let anew = false; // something has just been said, even if it's what was said before
+  const tell = (text: string) => { const now = away.has(text) ? '' : text; if (message.textContent !== now) message.textContent = now; };
+  const putAway = () => { if (document.body.classList.contains('railed') && message.textContent) { away.add(message.textContent); message.textContent = ''; } };
+  /** Something is about to be said on purpose, so it's shown even if the same words were put away. With no words given, whatever the game said before is over. */
+  const saying = (words?: string) => { anew = true; if (words) away.delete(words); else away.clear(); };
   message.addEventListener('click', putAway);
 
   function showTray(g: Game) {
@@ -205,7 +208,7 @@ export function createPanel({ send, hold, test, leave, pen, act, startOver, setS
   }
 
   return {
-    showTurning, putAway,
+    showTurning, putAway, saying,
     showRoom({ title: heading, body: words, note, buttons }: RoomCard, say: string) {
       document.body.classList.remove('railed'); card.classList.remove('open', 'asks');
       showPlace('room');
@@ -262,7 +265,8 @@ export function createPanel({ send, hold, test, leave, pen, act, startOver, setS
         $(id).textContent = now[what];
         $(id).parentElement!.hidden = !g.gadget.readouts.includes(what);
       }
-      const news = message.textContent && message.textContent !== said ? message : written;
+      const news = message.textContent && (anew || message.textContent !== said) ? message : written;
+      anew = false;
       if (news && g.gadget.walks && stepWas === stepShown) bring(news); // on a new card, its own words come first
     },
 

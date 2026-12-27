@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // What the kitchen adds to the mat, in a pretend browser: the note and the notebook, hints and being walked through, the finer meter, and the blue lead.
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import page from '../../index.html?raw';
 import { kitchenRoom } from '../rooms/kitchen';
 import { hallwayRoom } from '../rooms/hallway';
@@ -61,4 +61,20 @@ test("a finger on a post's letter means the post, even with a wire behind it", (
   const { wireAt } = stage.mat as { wireAt: unknown }; Object.assign(stage.mat, { wireAt: () => 'wire-3' }); open('kitchen scale'); const post = find('Post B')!, letter = post.querySelector('.pill')!, B = place({ post: 'r3c1' as never }), under = vi.spyOn(document, 'elementFromPoint');
   const tap = (there: Element) => { under.mockReturnValue(there); post.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: B.x - 20, clientY: B.y })); };
   tap(letter); expect(document.querySelector('.post.red')).not.toBeNull(); hit('Post B'); tap(post); expect(document.querySelector('.post.red')).toBeNull(); expect(find('Lift off wire')).toBeDefined(); Object.assign(stage.mat, { wireAt });
+});
+describe('a message that was put away', () => {
+  const away = () => { $('message').click(); expect(said()).toBe(''); };
+  test.each([['the kitchen', kitchenRoom, 'fridge alarm'], ['the hallway', hallwayRoom, 'night light']] as const)('"Stuck?" shows its last hint again, however often it is asked, in %s', (_, room, name) => {
+    load(room); open(name); for (let i = 0; i < 4; i++) hit('Stuck?'); const last = said(); expect(last).not.toBe(''); for (let i = 0; i < 3; i++) { away(); run(0.5); expect(said()).toBe(''); hit('Stuck?'); expect(said()).toBe(last); }
+  });
+  test('so does the same wrong answer, the same reading, and the same warning about what is in hand', () => {
+    open('kitchen scale'); hit(/^Beam/); const slide = $('slide') as HTMLInputElement; slide.value = '5'; for (const e of ['input', 'change']) slide.dispatchEvent(new Event(e, { bubbles: true })); hit('Done', 'Post A', 'Post B', 'Post C', 'Post B'); for (let i = 0; i < 3; i++) hit('Stuck?'); hit('Walk me', 'In the beam'); const wrong = said(); expect(wrong).toMatch(/^Not the beam/); away(); hit('In the beam'); expect(said()).toBe(wrong);
+    hit('Post A'); const leg = said(); expect(leg).toMatch(/Leg 3/); away(); hit('Post A', 'Post A'); expect(said()).toBe(leg);
+    hit(/^2200/, 'Post B', 'Post C'); const inTheWay = said(); expect(inTheWay).toMatch(/already/); away(); hit('Post B', 'Post C'); expect(said()).toBe(inTheWay);
+  });
+  test('but it never comes back by itself: not with time, not as the mat is drawn again, and not after another message has come and gone', () => {
+    open('kitchen scale'); hit('Post A'); const leg = said(); expect(leg).toMatch(/Leg 3/); away(); run(1); hit('Pause', 'Carry on'); expect(said()).toBe('');
+    hit(/^2200/); expect(said()).toBe(''); hit('Post B', 'Post C'); expect(said()).toMatch(/already/); hit('Put in the tray'); expect(said()).toBe('');
+  });
+  test('and a second part that dies in the same way says so again', () => { open('desk fan'); expect(said()).toBe(''); for (let i = 0; i < 2; i++) { hit('New transistor', i ? /^Dead transistor/ : /^Transistor/); run(0.5); hit(/^Switch: o/); run(1.2); hit(/^Switch: o/); run(0.3); expect(said()).toMatch(/^The transistor died/); away(); } });
 });

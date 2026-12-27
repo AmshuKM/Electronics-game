@@ -6,6 +6,7 @@ import { but, cookerFan as pulsed, plainFan } from '../mat/circuits';
 import { cookerFan } from './cooker';
 import { deskFan } from './deskfan';
 import { fridgeAlarm } from './fridge';
+import { asOurs, gaugeSays } from './gauge';
 import { handMixer } from './mixer';
 import { open } from './playing';
 import { kitchenScale } from './scale';
@@ -88,3 +89,26 @@ test("a cooker fan's hints don't speak of parts that aren't there", () => {
 });
 
 test('a fridge that is too warm is not asked to be warmed', () => { const p = open(fridgeAlarm).walk(); p.sense(15); expect(p.step).toBe('try'); expect(all(p)).not.toMatch(/warm it to/); expect(p.body).toMatch(/set it to a little over 8 degrees/); });
+
+describe('every wrong resistor in the tray is told what the trial saw of it, and which way to go', () => {
+  const WRONG = [[fridgeAlarm, 'back', 'r10000', /kept quiet all the way to 20 °C/, /bigger/i, '220,000'], [fridgeAlarm, 'back', 'r22000', /kept quiet until the fridge was at 16\.\d/, /bigger/i, '220,000'], [fridgeAlarm, 'back', 'r2200000', /started, stopped and started again/, /smaller/i, '220,000'],
+    [kitchenScale, 'gain', 'r1000000', /5 kg made 0\.01 V/, /smaller this resistor is, the more/, '1800'], [kitchenScale, 'gain', 'r22000', /5 kg made 0\.20 V/, /smaller this resistor is, the more/, '1800'], [kitchenScale, 'gain', 'r2200', /5 kg made 1\.75 V/, /smaller this resistor is, the more/, '1800'], [kitchenScale, 'gain', 'r220', /5 kg made 2\.23 V/, /bigger this resistor is, the less/, '1800']] as const;
+  test.each(WRONG.map(w => [`${w[2].slice(1)} ohms on the ${w[0].name}`, ...w] as const))('%s', (_, gadget, old, spare, saw, way, right) => {
+    const p = open(gadget); p.swap(old, spare); const told = () => { const all = [p.title, p.body, ...p.hints].join(' '); expect(all).toMatch(saw); expect(all).toMatch(way); expect(all).not.toMatch(/Not yet|Press Reset/); };
+    told(); const alike = p.g.board.placed.filter(x => x.part.name === p.make(spare).name).length; expect(p.hints.at(-1)).toMatch(new RegExp(`^Tap ${right} ohms, then tap the .+ ohm resistor${alike > 1 ? ' from .+ to .+' : ''}\\.`)); p.walk(); told();
+  });
+  test('and with none in at all, nothing is said of a trial', () => { for (const [gadget, old] of [[fridgeAlarm, 'back'], [kitchenScale, 'gain']] as const) { const p = open(gadget).walk(); p.lift(old); expect(all(p)).not.toMatch(/imagined copy,? (?:it|5 kg)/); } });
+});
+
+describe("the scale's what-if, with nothing coming back", () => {
+  const bare = () => { const p = open(kitchenScale); p.lift('gain').test('gain').put('r1800', post(2, 1), post(3, 1)).choose("What if the chip's answer never came back to it?").choose('It stays at empty'); return p.lift('feedback'); };
+  const says = (p: Player) => p.bench.now!.volts(post(3, 0), post(3, 1)), isFull = (p: Player) => gaugeSays(asOurs(says(p), 2)) === 'full';
+  test('any light load that slams the needle counts, though the slider still says 0.4', () => { const p = bare(); p.sense(0.44).wait(0.6); expect(says(p)).toBeGreaterThan(1.95); expect(p.step).toBe('answer'); expect(p.title).toBe('Straight to full'); });
+  test('one that leaves it short of full does not, and nor does a heavy one', () => { const p = bare(); p.sense(0.4).wait(0.6); expect(p.step).toBe('swap'); expect(isFull(p)).toBe(false); expect(p.body).toMatch(/only 0\.4 kg on the pan.*Make it half a kilogram/); p.sense(0).wait(0.6); expect(p.step).toBe('swap'); const q = bare(); q.sense(3).wait(0.6); expect(q.step).toBe('swap'); expect(q.body).toMatch(/more flour than this needs/); });
+  test('coming down from a heavy load, the needle has to stay at full', () => { const p = bare(); p.sense(5).wait(0.6); p.sense(0.3); expect(p.step).toBe('swap'); p.wait(0.6); expect(p.step).toBe('swap'); const q = bare(); q.sense(5).wait(0.6).sense(0.6); q.wait(0.3); expect(q.step).toBe('answer'); });
+  test('it counts from just where the gauge begins to say full', () => { for (const [kg, full] of [[0.42, false], [0.43, true]] as const) { const p = bare(); p.sense(kg).wait(1); expect(isFull(p), String(kg)).toBe(full); expect(p.step).toBe(full ? 'answer' : 'swap'); } });
+  test('and the answer is true of it: more flour changes nothing, and less can still be seen', () => {
+    const p = bare(); p.sense(0.44).wait(0.6); expect(p.body).toMatch(/thousands of times bigger/); expect(p.body).toMatch(/more of it changes nothing/); expect(p.body).not.toMatch(/doesn't measure/); const n = p.bench.now!, times = n.volts(post(3, 0), post(3, 1)) / n.volts(post(2, 2), post(3, 1)); expect(times).toBeGreaterThan(2000);
+    const at = (kg: number) => { p.sense(kg).wait(0.6); return says(p); }; expect(Math.abs(at(3) - at(1))).toBeLessThan(0.01); expect(at(0.2)).toBeLessThan(1);
+  });
+});

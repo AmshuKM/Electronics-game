@@ -26,6 +26,8 @@ export const spot = (g: Game, p: PostId): string => { const [row, col] = rowCol(
 export const ends = (g: Game, { a, b, part }: Placed) => (part.kind === 'transistor' ? `${spot(g, a)} for its middle leg, then ${spot(g, b)}` : part.kind === 'chip' ? `${spot(g, a)} for its leg 1` : `${spot(g, a)}, then ${spot(g, b)}`);
 /** "the diode from row 1, column 4 to the plus rail", where there may be two of a kind. */
 export const which = (g: Game, { part, a, b }: Placed) => `the ${lower(part.name)}${part.kind === 'transistor' || part.kind === 'chip' ? ` on ${spot(g, a)}` : ` from ${spot(g, a)} to ${spot(g, b)}`}`;
+/** "the diode", or which one it is if there's another just like it. */
+export const named = (g: Game, p: Placed) => (g.board.placed.filter(q => q.part.name === p.part.name).length < 2 ? `the ${lower(p.part.name)}` : which(g, p));
 const ROWS_COUNT = ' Rows count down from the top.';
 export const counted = (words: string) => (/row \d/.test(words) ? words + ROWS_COUNT : words);
 /** Whether the red lead is on one of these and the black on the other, going by wires. */
@@ -54,9 +56,9 @@ export function blocked(g: Game, told?: Part['kind']): Card | null {
   if (board.fuse === 'popped') {
     const title = 'The fuse has popped', nudge = 'Nothing can work until the fuse is pressed.';
     if (!isShorted(board)) {
-      const way = straightThrough(board), named = (p: Placed) => (g.gadget.early && board.placed.filter(q => q.part.name === p.part.name).length < 2 ? `the ${lower(p.part.name)}` : which(g, p)), diode = way?.find(p => p.part.kind === 'diode'); // with no short, there's one in any such way
+      const way = straightThrough(board), name = (p: Placed) => (g.gadget.early ? named(g, p) : which(g, p)), diode = way?.find(p => p.part.kind === 'diode'); // with no short, there's one in any such way
       if (!way || !diode) return { title, nudge, body: 'Nothing can work until you press it.', hint: 'Tap Press the fuse.' };
-      return { title, nudge: 'It would only pop again as things are.', body: counted(`The battery's push goes straight through ${way.map(named).join(' and ')}, with nothing to slow it down. Turn the diode round, then press the fuse.`), hint: counted(`Tap ${named(diode)}, then Turn round. Then tap Press the fuse.`) };
+      return { title, nudge: 'It would only pop again as things are.', body: counted(`The battery's push goes straight through ${way.map(name).join(' and ')}, with nothing to slow it down. Turn the diode round, then press the fuse.`), hint: counted(`Tap ${name(diode)}, then Turn round. Then tap Press the fuse.`) };
     }
     const one = [...board.placed].reverse().find(p => !start.some(s => isHome(p, s)) && !isShorted(lift(board, p.part.id)));
     const name = one && (g.gadget.early ? `extra ${lower(one.part.name)}` : `${lower(one.part.name)} from ${spot(g, one.a)} to ${spot(g, one.b)}`); // on a design brief nothing is extra
@@ -106,14 +108,16 @@ export function fitting(g: Game, old: string, say: { name: string; why: string; 
   if (!now) return { title, nudge: 'The tray has one.', body: `${say.why} Take a new one from the tray, and put it where the old one was.`, hint: counted(`${tap}, then tap ${ends(g, s)}.`) };
   if (now.part.id === old) return { title, nudge: 'The tray has one.', body: `${say.why} Swap it for a new one from the tray.`, hint: `${tap}, then tap the old one.` };
   if (isTurned(now, s)) return { title: `The ${say.name} is the other way round`, nudge: 'It has a right way round.', body: 'The old one lay the other way. Tap the new one and choose Turn round.', hint: `Tap the ${say.name}, then Turn round.` };
-  return { ...fitted(g), ...('mended' in g.found && !isFixed(g) && say.fails?.(g)) };
+  return tried(g, say.fails);
 }
 /** What a trial saw, if it has answered. A chip that flaps gives no answer. */
 export const saw = <T>(g: Game, name = 'mended'): Partial<T> => { const found = g.found[name]; return typeof found === 'object' && found ? (found as Partial<T>) : {}; };
 /** A new part is in where the old one was, and nobody has asked for it yet. */
 const fitted = (g: Game): Card => ({ title: 'Did that do it?', nudge: 'Try it and see.', hint: 'Press Reset to go back to how you found it.', body: 'mended' in g.found && !isFixed(g) ? "Not yet. It isn't doing its job like this." : TRYING_OUT });
-/** A step's words on a mat that has a part missing, or something extra, are about that. old: the broken part, for steps that speak of it as if it's still in. */
-export const or = (besides: string[], card: (g: Game) => Card, old?: string) => (g: Game): Card => blocked(g) ?? changed(g, besides) ?? (old && !g.board.placed.some(p => p.part.id === old) ? fitted(g) : card(g));
+/** The same, with what the trial saw of it if it won't do. */
+const tried = (g: Game, fails?: (g: Game) => Partial<Card> | null): Card => ({ ...fitted(g), ...('mended' in g.found && !isFixed(g) && fails?.(g)) });
+/** A step's words on a mat that has a part missing, or something extra, are about that. old: the broken part, for steps that speak of it as if it's still in. fails: what to say of another in its place that won't do. */
+export const or = (besides: string[], card: (g: Game) => Card, old?: string, fails?: (g: Game) => Partial<Card> | null) => (g: Game): Card => blocked(g) ?? changed(g, besides) ?? (old && !g.board.placed.some(p => p.part.id === old) ? tried(g, fails) : card(g));
 /** Lifting the old part off, and putting it on the meter. */
 export const testing = (g: Game, old: string, title: string, name: string, says: string): Card => (g.board.placed.some(p => p.part.id === old)
   ? { title, body: `Lift the ${name} off, and test it on the meter. ${says}`, nudge: 'It has to come off the mat first.', hint: `Tap the ${name}, then Lift off. Then tap Test it.` }
