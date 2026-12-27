@@ -32,6 +32,15 @@
         "lighthouse"
       ],
       "port": 5174
+    },
+    {
+      "name": "city",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "city"
+      ],
+      "port": 5175
     }
   ]
 }

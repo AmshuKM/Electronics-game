@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The silent city</title>
+  <meta name="description" content="Wake up a silent city and learn how computer chips are designed, by mending the drawings that they're made from.">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <canvas id="mat" aria-hidden="true"></canvas>
+  <header id="top">
+    <h1>The silent city</h1>
+    <button type="button" class="chip" id="back" data-in="mat wafer power clock code dock" aria-label="Back to the city"><span class="long">Back to the city</span><span class="short">Back</span></button>
+    <dl id="readouts" data-in="mat wafer power clock code dock">
+      <div data-in="mat"><dt>chip is</dt><dd id="heat"></dd></div>
+      <div data-in="mat"><dt>switches</dt><dd id="switches"></dd></div>
+      <div data-in="mat"><dt>wide</dt><dd id="wide"></dd></div>
+      <div data-in="wafer"><dt>steps</dt><dd id="steps"></dd></div>
+      <div data-in="wafer"><dt>masks</dt><dd id="masks"></dd></div>
+      <div data-in="clock"><dt>ticks a beat</dt><dd id="beat"></dd></div>
+      <div data-in="power"><dt>ticks</dt><dd id="ticks"></dd></div>
+      <div data-in="power"><dt>energy</dt><dd id="energy"></dd></div>
+    </dl>
+    <nav id="districts" data-in="room" aria-label="Parts of the city"></nav>
+    <button type="button" class="chip" id="sound">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6l4.9 4v-13l-4.9 4z" fill="currentColor"/><path class="waves" d="M15.5 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="muted" d="M16 9.5l5 5m0-5l-5 5"/></svg>
+      <span>Sound on</span>
+    </button>
+    <button type="button" class="chip" id="again" data-in="mat wafer power clock code dock">Reset</button>
+    <button type="button" class="chip" id="ask-about" data-in="room">About and privacy</button>
+    <button type="button" class="chip" id="ask-start-over" data-in="room">Start over</button>
+  </header>
+  <main>
+    <div id="zoom" data-in="mat wafer power clock code dock"><button type="button" class="chip" id="full" hidden>Full view</button><button type="button" class="chip" id="zoom-out" aria-label="Zoom out" hidden>&minus;</button><button type="button" class="chip" id="zoom-in" aria-label="Zoom in">+</button></div>
+    <p id="announce" class="unseen" role="status" aria-live="polite"></p>
+    <p id="told" class="unseen" role="status" aria-live="polite"></p>
+    <section id="things" class="labels" data-in="room" aria-label="The city"></section>
+    <section id="tags" class="labels" data-in="mat" aria-label="The mat">
+      <div id="tile" role="application" tabindex="0"></div>
+    </section>
+    <section id="shelf" data-in="mat wafer power clock code dock" aria-label="Tools">
+      <div id="tray" data-in="mat">
+        <button type="button" class="tile" id="undo"><svg viewBox="0 0 58 50" aria-hidden="true" fill="none" stroke="#17302f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8 10 19l12 11M11 19h22a12 12 0 0 1 0 24H20"/></svg>Undo</button>
+      </div>
+      <div id="recipe" data-in="wafer">
+        <div id="tools"></div>
+        <ol id="cards" aria-label="The recipe"></ol>
+        <div id="more"><span id="after">Add after it:</span><div id="adds" role="group" aria-labelledby="after"></div></div>
+      </div>
+      <div id="plan" data-in="power">
+        <div id="journey" aria-hidden="true"></div>
+        <ol id="places" aria-label="The line"></ol>
+        <div id="levers"></div>
+      </div>
+      <div id="turn" data-in="clock">
+        <div id="chart" class="chart" aria-hidden="true"></div>
+        <ol id="pieces" aria-label="The pieces"></ol>
+        <div id="knobs"></div>
+      </div>
+      <div id="pier" data-in="dock">
+        <div id="berths" role="group" aria-label="The four checks"></div>
+        <div id="plans"></div>
+        <div id="sums" class="chart" aria-hidden="true"></div>
+        <p id="found" role="status" aria-live="polite"></p>
+        <div id="hoists"></div>
+      </div>
+      <div id="page" data-in="code">
+        <textarea id="code" aria-label="The code" aria-describedby="verdict" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+        <div id="proof">
+          <ol id="exams" aria-label="The tests"></ol>
+          <div id="wave" class="chart" aria-hidden="true"></div>
+          <p id="verdict" role="status" aria-live="polite"></p>
+          <button type="button" class="choice tool" id="play">Play it again</button>
+        </div>
+      </div>
+    </section>
+    <section id="figure" data-in="wafer power clock code dock" aria-label="What's on the mat">
+      <p id="caption" aria-hidden="true"></p>
+      <ul id="key" aria-hidden="true"></ul>
+      <p id="slice-says" class="unseen"></p>
+    </section>
+    <div id="dock">
+      <section id="card" aria-labelledby="title">
+        <h2 id="title" tabindex="-1"></h2>
+        <p id="note"></p>
+        <p id="body"></p>
+        <ul id="checks" data-in="mat wafer power clock code dock" aria-label="Your drawing so far"></ul>
+        <p id="message" role="status" aria-live="polite"></p>
+        <div id="choices"></div>
+        <button type="button" id="stuck" data-in="mat wafer power clock code dock">Stuck?</button>
+        <table id="cases" data-in="mat wafer power clock code dock" aria-label="Every case"><thead></thead><tbody></tbody></table>
+      </section>
+    </div>
+  </main>
+  <dialog id="start-over" aria-labelledby="start-over-title">
+    <h2 id="start-over-title">Start the whole city again?</h2>
+    <p>Every chip you've drawn on will be cleared from this browser.</p>
+    <div class="answers"><button type="button" class="choice">Keep my progress</button><button type="button" class="choice">Start over</button></div>
+  </dialog>
+  <dialog id="about" aria-labelledby="about-title">
+    <h2 id="about-title" tabindex="-1" autofocus>About and privacy</h2>
+    <p>The silent city is a game about how computer chips are designed. You learn by drawing on them, and seeing what your drawing really does.</p>
+    <p>Your progress stays in this browser. The game sends nothing about you or what you do here, and it tracks nothing.</p>
+    <h3>What's simplified</h3>
+    <p>Real chips are drawn in just these layers, but the strips are thousands of times thinner than a hair, and there are many more floors of wire. Real factories also have hundreds of rules about how close things may be. The Drawing Office has you meet a handful of them.</p>
+    <p>Here, a switch is either open or shut, every strip works as well as any other, and nothing takes any time. A charge that's left over stays for as long as you like. On a real chip it would soon leak away. If two such charges meet, the bigger wire wins.</p>
+    <p>A real chip couldn't light a street lamp by itself. Picture a bigger switch between the two.</p>
+    <p>At the Drawing Office, chips are worked out as a factory might make them. There, a broken rule always does harm, and a chip without taps jams at the first jolt. On real chips both are a matter of luck, which is why nobody takes the risk.</p>
+    <p>At the Foundry, a recipe has a dozen steps at most. A real one has many hundreds, with a lot of cleaning, heating and measuring in between. The layers are drawn far taller than they are, too, or you'd never see them.</p>
+    <p>At the Power House, a gate passes on just what it's given. Most real ones turn it round, so they're used in pairs. The time it all takes is a first estimate, the kind that a designer would make on the back of an envelope.</p>
+    <p>At the Clock Tower, every flip-flop hears the beat at the same moment. On a real chip some hear it a little later, and that causes trouble of its own. And the turnstile's people never get squashed. A real latch would have lost some of them.</p>
+    <p>The Town Hall's Verilog is a small part of the real language: one module, up to 16 bits, and no delays. What it does run, it runs as the real one does.</p>
+    <p>The Harbour's chip has six blocks, 25 lamps and one small circuit to test. A real one has millions of each, and programs do most of the work. The numbers are made up, but they push against each other as the real ones do.</p>
+    <div class="answers"><button type="button" class="choice">Close</button></div>
+  </dialog>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

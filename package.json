@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "lighthouse": "vite \"embedded systems\"",
-    "build": "tsc && vite build && vite build \"embedded systems\"",
+    "city": "vite \"VLSI Gamified\"",
+    "build": "tsc && vite build && vite build \"embedded systems\" && vite build \"VLSI Gamified\"",
     "test": "vitest run --testTimeout=20000 --exclude \".claude/**\""
   },
   "dependencies": {

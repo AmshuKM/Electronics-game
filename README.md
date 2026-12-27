@@ -25,6 +25,10 @@ The mats after the living room are bigger and have a clock: chips, capacitors an
 
 A second course lives in [`embedded systems`](embedded%20systems/README.md): a lighthouse whose machines have the wrong programs in them. It shares this one's look, its install and some of its code. Play it with `npm run lighthouse`.
 
+## The silent city
+
+A third course lives in [`VLSI Gamified`](VLSI%20Gamified/README.md): a city worked by chips that were drawn wrong. It teaches how computer chips are designed, and it shares the look, the install and some of the code too. Play it with `npm run city`.
+
 ## Find your way around
 
 - `src/sim` works out circuits. It knows nothing about gadgets or drawing. `solve.ts` is the living room's, for circuits that hold still. `live.ts` runs through time.
