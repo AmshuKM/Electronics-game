@@ -371,7 +371,41 @@ function addingMachine(): Thing {
   return { group, moves: true, show(p, time) { handle.rotation.x = p * (0.35 + Math.sin(time * 5) * 0.35); tape.offset.y = -p * Math.floor(time * 1.6) / 8; roll.rotation.x = p * time; } };
 }
 
-const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace, bell: tramBell, crier: townCrier, line: linePole, market: teaStall, signal: tramSignal, coats: coatStand, turnstile: turnstilePost, tower: clockTower, station: stationClock, adder: addingMachine };
+/** Two ballot boxes, with a flag on each that stands up once they're counted. */
+function ballotBoxes(): Thing {
+  const group = new Group(), flags = [-0.28, 0.28].map((x, i) => { add(group, softBox(0.44, 0.5, 0.4, 0.03), i ? enamel() : teal(), x, 0.25, 0); add(group, softBox(0.48, 0.05, 0.44, 0.015), cream(), x, 0.52, 0); add(group, softBox(0.24, 0.02, 0.05, 0.005), charcoal(), x, 0.55, 0); add(group, softBox(0.13, 0.15, 0.012, 0.004), cream(), x, 0.6, 0).rotation.z = i ? -0.15 : 0.2; const f = new Group(); f.position.set(x + (i ? 0.2 : -0.2), 0.52, -0.12); group.add(f); add(f, rod(0.01, 0.01, 0.42, 8), brass, 0, 0.21, 0); add(f, softBox(0.2, 0.12, 0.01, 0.004), i ? enamel() : teal(), i ? -0.1 : 0.1, 0.36, 0); return f; });
+  return { group, show(p) { flags.forEach((f, i) => { f.rotation.z = (1 - p) * (i ? -1.35 : 1.35); }); } };
+}
+/** A lift in its frame, which comes down to the ground when it's put right. */
+function liftShaft(): Thing {
+  const group = new Group(), car = new Group(), hot = glass();
+  for (const x of [-0.3, 0.3]) for (const z of [-0.24, 0.24]) add(group, rod(0.022, 0.022, 1.3, 8), brass, x, 0.65, z);
+  for (const y of [0.02, 0.44, 0.86, 1.3]) add(group, softBox(0.68, 0.035, 0.56, 0.01), charcoal(), 0, y, 0);
+  add(car, softBox(0.5, 0.34, 0.42, 0.03), enamel(), 0, 0.2, 0); for (const x of [-0.11, 0.11]) add(car, softBox(0.19, 0.27, 0.02, 0.006), cream(), x, 0.19, 0.215); add(car, ball(0.03, 10), hot, 0, 0.4, 0.2); group.add(car);
+  return { group, show(p) { car.position.y = (1 - p) * 0.84; hot.emissiveIntensity = p * 2; } };
+}
+/** Lights for two roads, one on each side. They change places when they're working. */
+function roadLights(): Thing {
+  const group = new Group(), lamp = (on: string) => new MeshStandardMaterial({ color: '#2a3a3a', emissive: on, emissiveIntensity: 0, roughness: 0.4 }), pairs = [0, 1].map(() => ({ go: lamp('#4dffa0'), stop: lamp('#ff3b22') }));
+  add(group, turned([[0, 0], [0.2, 0], [0.18, 0.06], [0.05, 0.1], [0, 0.1]]), charcoal()); add(group, rod(0.035, 0.045, 1.1), cream(), 0, 0.6, 0); add(group, ball(0.05, 12), brass, 0, 1.17, 0);
+  pairs.forEach(({ go, stop }, i) => { const head = new Group(); head.position.set(i ? 0.17 : -0.17, 0.86, 0.02); group.add(head); add(head, softBox(0.24, 0.44, 0.16, 0.04), charcoal()); add(head, ball(0.07, 16), stop, 0, 0.1, 0.06); add(head, ball(0.07, 16), go, 0, -0.1, 0.06); });
+  return { group, moves: true, show(p, time) { const turn = Math.floor(time / 2.5) % 2; pairs.forEach(({ go, stop }, i) => { const on = p < 0.5 || turn === i; go.emissiveIntensity = on ? 1.6 : 0; stop.emissiveIntensity = on ? 0 : 1.3; }); } };
+}
+/** Pigeonholes, with a parcel in every one when none is lost. */
+function parcelShelves(): Thing {
+  const group = new Group(), box = paint('#c99a5b', { contrast: 0.05 }), parcels = [0, 1, 2, 3].map(i => { const p = new Group(); p.position.set(i % 2 ? 0.21 : -0.21, i < 2 ? 0.2 : 0.62, 0.04); group.add(p); add(p, softBox(0.28, 0.22, 0.28, 0.015), box); add(p, softBox(0.035, 0.228, 0.288, 0.005), enamel()); return p; });
+  add(group, softBox(0.92, 0.9, 0.05, 0.015), wood(), 0, 0.48, -0.17); for (const x of [-0.44, 0, 0.44]) add(group, softBox(0.045, 0.9, 0.4, 0.012), wood(), x, 0.48, 0); for (const y of [0.045, 0.48, 0.92]) add(group, softBox(0.93, 0.045, 0.42, 0.012), wood(), 0, y, 0);
+  return { group, show(p) { parcels.forEach((o, i) => { o.visible = i < 3 || p > 0.3; }); } };
+}
+/** The hall's front door, which swings open. */
+function hallDoor(): Thing {
+  const group = new Group(), leaf = new Group(), hot = glass();
+  add(group, softBox(0.86, 1.14, 0.12, 0.03), cream(), 0, 0.57, -0.04); add(group, softBox(0.58, 0.94, 0.02, 0.01), hot, 0, 0.48, 0.025); add(group, softBox(1, 0.09, 0.24, 0.02), cream(), 0, 1.17, 0); add(group, softBox(0.8, 0.05, 0.4, 0.015), charcoal(), 0, 0.025, 0.16);
+  leaf.position.set(-0.29, 0.48, 0.045); group.add(leaf); add(leaf, softBox(0.58, 0.94, 0.05, 0.015), teal(), 0.29, 0, 0); for (const y of [-0.22, 0.22]) add(leaf, softBox(0.4, 0.32, 0.02, 0.01), paint('#2a8480', { contrast: 0.04 }), 0.29, y, 0.03); add(leaf, ball(0.035, 12), brass, 0.5, 0, 0.05); add(leaf, new TorusGeometry(0.05, 0.012, 8, 20), brass, 0.29, 0.02, 0.05);
+  return { group, glows: true, show(p) { leaf.rotation.y = -p * 1.5; hot.emissiveIntensity = p * 1.6; } };
+}
+
+const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace, bell: tramBell, crier: townCrier, line: linePole, market: teaStall, signal: tramSignal, coats: coatStand, turnstile: turnstilePost, tower: clockTower, station: stationClock, adder: addingMachine, ballots: ballotBoxes, lift: liftShaft, crossroads: roadLights, post: parcelShelves, door: hallDoor };
 export const thingFor = (id: ChipId): Thing => MADE[id]();
 
 /** A switch for one of a chip's inputs, thrown to the right when it says 1. */

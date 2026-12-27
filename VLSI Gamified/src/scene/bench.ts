@@ -1,8 +1,10 @@
-// The four benches as one view, so that the stage never needs to know which is on show.
+// The five benches as one view, so that the stage never needs to know which is on show.
 import type { View } from '../../../src/scene/camera';
 import { WHOLE } from '../../../src/scene/zoom';
 import type { Turn } from '../clock/turn';
+import type { Page } from '../code/page';
 import type { Plan } from '../power/plan';
+import { createCodeView, type CodeView } from './codeView';
 import { createClockView, type ClockView } from './clockView';
 import type { Run } from '../wafer/job';
 import { createPowerView, type PowerView } from './powerView';
@@ -15,13 +17,14 @@ export interface BenchView extends TileView {
   columnAt(x: number, y: number): number | null;
   showPlan(plan: Plan): void;
   showTurn(turn: Turn): void;
+  showPage(page: Page): void;
   /** The gate, corner, stall or piece that's here, or null. */
   placeAt(x: number, y: number): number | null;
 }
 
 export function createBenchView(calm: boolean): BenchView {
   const tile = createTileView(calm);
-  let wafer: WaferView | null = null, power: PowerView | null = null, clock: ClockView | null = null, now: View = tile, zoom = WHOLE;
+  let wafer: WaferView | null = null, power: PowerView | null = null, clock: ClockView | null = null, code: CodeView | null = null, now: View = tile, zoom = WHOLE;
   return {
     ...tile,
     get scene() { return now.scene; }, get camera() { return now.camera; },
@@ -45,8 +48,14 @@ export function createBenchView(calm: boolean): BenchView {
       clock.zoom(zoom);
       clock.show(turn);
     },
-    zoom(to) { zoom = to; tile.zoom(to); wafer?.zoom(to); power?.zoom(to); clock?.zoom(to); },
-    placeAt: (x, y) => (now === clock ? clock : power)?.placeAt(x, y) ?? null,
+    zoom(to) { zoom = to; tile.zoom(to); wafer?.zoom(to); power?.zoom(to); clock?.zoom(to); code?.zoom(to); },
+    showPage(page) {
+      code ??= createCodeView(calm);
+      now = code;
+      code.zoom(zoom);
+      code.show(page);
+    },
+    placeAt: (x, y) => (now === clock ? clock : now === power ? power : null)?.placeAt(x, y) ?? null,
     columnAt: (x, y) => wafer?.columnAt(x, y) ?? null,
   };
 }

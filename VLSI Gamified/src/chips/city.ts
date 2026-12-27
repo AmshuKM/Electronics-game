@@ -2,6 +2,7 @@
 import { fits, isDesign, type Chip, type ChipId, type District } from '../game/game';
 import type { Save } from '../save/record';
 import { fitsTurn, type ClockJob } from '../clock/turn';
+import { fitsPage, type CodeJob } from '../code/page';
 import { fitsPlan, type PowerJob } from '../power/plan';
 import { fitsJob, type Job } from '../wafer/job';
 import { adder } from './adder';
@@ -26,18 +27,20 @@ import { signal } from './signal';
 import { station } from './station';
 import { tickets } from './tickets';
 import { tower } from './tower';
+import { ballots, crossroads, door, lift, post } from './town';
 import { tram } from './tram';
 import { turnstile } from './turnstile';
 import { watch } from './watch';
 
-/** A chip is mended on one of four benches: some have a drawing, some a recipe, some a line of gates, and some a clock. */
-export type AnyChip = Chip | Job | PowerJob | ClockJob;
+/** A chip is mended on one of five benches: some have a drawing, some a recipe, some a line of gates, some a clock, and some are written in code. */
+export type AnyChip = Chip | Job | PowerJob | ClockJob | CodeJob;
 export const isJob = (c: AnyChip): c is Job => 'bench' in c && c.bench === 'wafer';
 export const isPower = (c: AnyChip): c is PowerJob => 'bench' in c && c.bench === 'power';
 export const isClock = (c: AnyChip): c is ClockJob => 'bench' in c && c.bench === 'clock';
-export const CHIPS: AnyChip[] = [lamp, sign, bakery, alarm, tram, board, tickets, fare, news, library, first, watch, roof, bargain, inverter, bell, crier, line, market, signal, coats, turnstile, tower, station, adder];
+export const isCode = (c: AnyChip): c is CodeJob => 'bench' in c && c.bench === 'code';
+export const CHIPS: AnyChip[] = [lamp, sign, bakery, alarm, tram, board, tickets, fare, news, library, first, watch, roof, bargain, inverter, bell, crier, line, market, signal, coats, turnstile, tower, station, adder, ballots, lift, crossroads, post, door];
 /** Whether stored text could be this chip's drawing, or whatever it has instead. */
-export const fitsChip = (c: AnyChip, text: string) => (isJob(c) ? fitsJob(c, text) : isPower(c) ? fitsPlan(c, text) : isClock(c) ? fitsTurn(c, text) : fits(c, text));
+export const fitsChip = (c: AnyChip, text: string) => (isJob(c) ? fitsJob(c, text) : isPower(c) ? fitsPlan(c, text) : isClock(c) ? fitsTurn(c, text) : isCode(c) ? fitsPage(c, text) : fits(c, text));
 export const chipsIn = (district: District) => CHIPS.filter(c => c.district === district);
 export const chip = (id: ChipId): AnyChip => CHIPS.find(c => c.id === id)!;
 
@@ -76,6 +79,12 @@ export const DISTRICTS: { id: District; name: string; silent: [title: string, bo
     count: ['One thing keeps time', '# things keep time'],
     awake: 'It remembers what it should, and everything moves on the same beat.',
   },
+  {
+    id: 6, name: 'The Town Hall',
+    silent: ['The Town Hall is at a loss for words', "Nobody could draw a billion switches. Designers **write down** what a chip should do, and a program works out the gates. Everything in here was written down, and not one of them says quite what it meant."],
+    count: ['One thing is put in words', '# things are put in words'],
+    awake: 'Everything here does what it says, and says what it does.',
+  },
 ];
 const districtOf = (id: District) => DISTRICTS.find(d => d.id === id)!;
 /** Where somebody should find themselves when they come back: where they last drew something, unless there's nothing left to do there. */
@@ -101,8 +110,8 @@ export function cityCard(save: Save, district: District, picked: ChipId | null, 
   const it = chip(picked), { id, name, note } = it, design = isDesign(it);
   if (isAwake(save, id)) {
     return {
-      title: `The ${name} works`, body: isJob(it) ? "It's made by your recipe." : isPower(it) || isClock(it) ? "It's running just as you set it up." : "It's running your drawing.",
-      buttons: isJob(it) || isPower(it) || isClock(it) ? [{ label: 'Open it again', does: 'open', to: id }] : [{ label: visiting.has(id) ? it.visit.undoes : it.visit.does, does: 'visit', to: id }, { label: 'Open it again', does: 'open', to: id }],
+      title: `The ${name} works`, body: isJob(it) ? "It's made by your recipe." : isPower(it) || isClock(it) ? "It's running just as you set it up." : isCode(it) ? "It's running your code." : "It's running your drawing.",
+      buttons: 'bench' in it ? [{ label: 'Open it again', does: 'open', to: id }] : [{ label: visiting.has(id) ? it.visit.undoes : it.visit.does, does: 'visit', to: id }, { label: 'Open it again', does: 'open', to: id }],
     };
   }
   const first = next && CHIPS.indexOf(chip(next)) < CHIPS.indexOf(chip(id)) ? chip(next) : null;

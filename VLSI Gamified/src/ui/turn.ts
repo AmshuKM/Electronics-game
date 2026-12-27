@@ -1,6 +1,6 @@
 // The Clock Tower's bench under the mat: a chart of what happens when, the pieces as a row of cards, and what can be done to the one that's picked.
 import { button } from '../../../src/ui/panel';
-import { HOLDERS, type Holder } from '../clock/sims';
+import { HOLDERS, type Holder, type Track } from '../clock/sims';
 import { canAdd, canTake, chartOf, type Turn, type TurnAction } from '../clock/turn';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -13,6 +13,16 @@ function cardsOf({ chip: { works }, pieces }: Turn): [name: string, says: string
   let doors = 0;
   if (works.kind === 'keep') return HOLDERS.map(h => [...HOLDS[h], 'piece']);
   return pieces.map((p): [string, string, string] => (p === 'f' ? ['Flip-flop', works.kind === 'cross' ? `number ${++doors}` : 'catches on the beat', 'f'] : p[0] === 'g' ? ['Work', `takes ${p.slice(1)} ticks`, 'piece'] : [`Door ${++doors}`, p === 'h' ? 'opens on high' : 'opens on low', 'piece']));
+}
+
+/** Draws what happened, from left to right. "bad" is a tick to point at. */
+export function drawChart(chart: HTMLElement, tracks: Track[], length: number, bad?: number) {
+  chart.replaceChildren(...tracks.flatMap(({ name, spans }) => {
+    const line = make('div', 'track');
+    line.append(...spans.map(s => { const bit = make('i', s.look, (s.to - s.from) / length > 0.016 * Math.max(1, s.says.length) ? s.says : ''); bit.style.left = `${(s.from / length) * 100}%`; bit.style.width = `${((s.to - s.from) / length) * 100}%`; return bit; }));
+    if (bad !== undefined) { const mark = make('i', 'bad'); mark.style.left = `${(bad / length) * 100}%`; mark.style.width = `${100 / length}%`; line.append(mark); }
+    return [make('span', '', name), line];
+  }));
 }
 
 export function createTurn(send: (a: TurnAction) => void) {
@@ -50,11 +60,7 @@ export function createTurn(send: (a: TurnAction) => void) {
       const key = JSON.stringify(tracks);
       if (key !== charted) {
         charted = key;
-        chart.replaceChildren(...tracks.flatMap(({ name, spans }) => {
-          const line = make('div', 'track');
-          line.append(...spans.map(s => { const bit = make('i', s.look, (s.to - s.from) / length > 0.016 * Math.max(1, s.says.length) ? s.says : ''); bit.style.left = `${(s.from / length) * 100}%`; bit.style.width = `${((s.to - s.from) / length) * 100}%`; return bit; }));
-          return [make('span', '', name), line];
-        }));
+        drawChart(chart, tracks, length);
       }
       // the other benches of cards write here too, so these are written every time
       const last = tracks.at(-1)!, muddled = last.spans.filter(s => s.look === 'muddle').length, summary = g.rows.map(r => `${r.name}: ${r.is}`).join('. ');

@@ -189,15 +189,15 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 | 6.3 | Crossroads | Both ways go green after a power cut | State machines, reset, states that shouldn't happen | 6.1, 6.2 |
 | 6.4 | Post office | Loses a parcel on busy days | Queues, ready and valid, tests that check themselves | 6.3 |
 
-**Commission:** a controller of the learner's own, with the tests that back it up.
+**Commission:** a door controller written from an empty page, to pass five tests.
 
 **6.1 Ballot counter.** *Afterwards they can* read clocked Verilog as flip-flops, not as steps. *Fault:* `=` where `<=` is needed. *What if* the two lines change places? With `<=`, nothing. *Real names:* RTL, `always @(posedge clk)`, blocking and non-blocking assignment, synthesis.
 
-**6.2 Lift.** *Afterwards they can* spot code that will grow a latch. *Fault:* an `if` with no `else`. *What if* a default comes first? The latch is gone. *Real names:* combinational logic, inferred latch, sensitivity list, `case` and `default`, priority logic.
+**6.2 Lift.** *Afterwards they can* spot code that will grow a latch. *Fault:* an `if` with no `else`. *Mending it:* a last `else`, or a default that comes first. *What if* the default comes last? It wins over everything before it. *Real names:* combinational logic, inferred latch, `case` and `default`, priority logic.
 
-**6.3 Crossroads.** *Afterwards they can* draw a state machine and write it. *Fault:* no reset, and nothing for the states that aren't used. *What if* each state has a flip-flop of its own? More flip-flops, often simpler logic. *Real names:* FSM, Moore and Mealy, reset, one-hot, illegal state recovery.
+**6.3 Crossroads.** *Afterwards they can* draw a state machine and write it. *Fault:* no reset, and nothing for the states that aren't used. *What if* there's a reset but no default? A power cut does no harm, and a knock in the middle of the day does. *Real names:* FSM, Moore and Mealy, reset, one-hot, illegal state recovery.
 
-**6.4 Post office.** *Afterwards they can* write a test that fails when the design is wrong. *Fault:* the queue says it's full one parcel too late. *What if* the test only tries quiet days? It passes, and says nothing about busy ones. *Real names:* FIFO, handshake, back-pressure, testbench, assertion, coverage, formal checking.
+**6.4 Post office.** *Afterwards they can* write a test that fails when the design is wrong. *Fault:* the queue says it's full one parcel too late. *What if* it says so one parcel too early? Nothing is lost, and a shelf is wasted. *Real names:* FIFO, handshake, back-pressure, testbench, assertion, coverage, formal checking.
 
 ---
 
@@ -290,6 +290,8 @@ No teacher or working chip designer has reviewed this plan yet, and no beginner 
 
 **The Clock Tower is built** as well, with its four jobs and its commission ([design](superpowers/specs/2026-12-27-clock-tower-design.md)). Its bench has a chart of what happens when, as engineers use. Skew and hold time are named there, but mending them waits for district 7's clock trees.
 
-**Next is the Town Hall**, where chips are described in words. It needs an editor and enough of Verilog to run, which is the biggest new piece left.
+**The Town Hall is built** too, with its four jobs and its commission ([design](superpowers/specs/2026-12-27-town-hall-design.md)). It has an editor, and a small Verilog written for this game. Learners read tests there and don't yet write their own.
+
+**Last is the Harbour**, where a whole chip is laid out, powered, checked hot and cold, tested and sent off.
 
 The owner has begun to play. No beginner has tried any of it, and no chip designer has checked it. The builder tried it by mouse, by keyboard, and at phone size, but not on a real phone or with a screen reader.
