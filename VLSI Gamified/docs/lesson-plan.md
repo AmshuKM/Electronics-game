@@ -20,7 +20,7 @@ Status: written 27 December 2026. The owner asked for the plan first and the bui
 
 Every reading comes from a simulator, never from a script. Nothing is locked, "Stuck?" never counts, and there are no streaks.
 
-## The four benches
+## The five benches
 
 A chip is made of different things at different heights, so the learner's tools change as they climb.
 
@@ -28,7 +28,8 @@ A chip is made of different things at different heights, so the learner's tools 
 |---|---|---|---|
 | **Drawing** | Strips of green, yellow, red and blue on a tile of silicon | The strips themselves, square by square | Districts 1 and 2 |
 | **Recipe** | A slice through a wafer, layer by layer | The list of steps that makes it | District 3 |
-| **Netlist** | Ready-made cells, joined by wires with a length | Which cells, how big, and what joins them | Districts 4 and 5, and 7.4 |
+| **Line** | Gates in a row, joined by wires with a length | How big they are, how many, and the voltage | District 4 |
+| **Netlist** | Ready-made cells, joined up, with a clock | Which cells, and what joins them | District 5, and 7.4 |
 | **Verilog** | A block with inputs, outputs and a clock | The code | District 6 |
 
 District 7 lays out blocks and power on the drawing bench, at the scale of a whole chip.
@@ -132,7 +133,7 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 
 ## District 4. The Power House: fast and cool
 
-*Right isn't enough. It has to be right in time, and not melt.* Bench: netlist.
+*Right isn't enough. It has to be right in time, and not melt.* Bench: line.
 
 | | Chip | What's wrong | New ideas | Builds on |
 |---|---|---|---|---|
@@ -143,11 +144,11 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 
 **Commission:** a tram signal that meets a time limit on an energy allowance.
 
-**4.1 Tram bell.** *Afterwards they can* estimate a gate's delay from what it drives. *Fault:* the smallest gate drives a very large one. *What if* every gate is made ten times bigger? Hardly any faster, because each is a heavier load for the one before. *Real names:* RC delay, drive strength, W/L, parasitic capacitance, fan-out.
+**4.1 Tram bell.** *Afterwards they can* estimate a gate's delay from what it drives. *Fault:* the smallest gate drives a very large one. *What if* the gate is made as big as it goes? As late as ever, because now it's too much for the one before to fill. *Real names:* RC delay, drive strength, W/L, parasitic capacitance, fan-out.
 
 **4.2 Town crier.** *Afterwards they can* choose how many stages to use and how much each should grow. *Fault:* one leap from size 1 to size 256. *What if* there are eight stages? Slower than four: each stage costs something. *Real names:* logical effort, electrical effort, stage effort of about 4, buffer chain, FO4.
 
-**4.3 Cross-town line.** *Afterwards they can* say when a wire, not a gate, sets the speed. *Fault:* one long unbroken wire. *What if* there's a repeater every few steps? Too many are as bad as too few. *Real names:* Elmore delay, sheet resistance, repeater, crosstalk, shielding.
+**4.3 Cross-town line.** *Afterwards they can* say when a wire, not a gate, sets the speed. *Fault:* one long unbroken wire. *What if* there's a repeater on every corner? As slow as with none. *Real names:* Elmore delay, sheet resistance, repeater.
 
 **4.4 Night market.** *Afterwards they can* say where a chip's power goes and pick what to cut. *Fault:* stalls that are shut still have their clocks running. *What if* the voltage is halved? A quarter of the energy for each change, and much slower. *Real names:* dynamic power, activity factor, clock gating, leakage, power gating, voltage scaling.
 
@@ -284,6 +285,8 @@ No teacher or working chip designer has reviewed this plan yet, and no beginner 
 
 **The Foundry is built** as well, with its four jobs and its commission ([design](superpowers/specs/2026-12-27-foundry-design.md)). Its bench is a recipe of steps, run on a slice through a wafer. Two things moved from this plan: the mask that slips is now what's wrong with the watchmaker's switch from the start, and no longer a "what if?", and chips that differ from one another are left for district 7, which tries a design hot and cold.
 
-**Next is the Power House**, and it needs a third bench: ready-made cells joined by wires with a length, and a clock that says how long a change takes. Districts 5 and 7 use it too. District 6 needs enough of Verilog to run.
+**The Power House is built** too, with its four jobs and its commission ([design](superpowers/specs/2026-12-27-power-house-design.md)). Its bench is a line of gates with sizes and lengths, and it shows how long a change takes to get along it. Crosstalk and shielding are left for later, because nothing runs side by side here.
+
+**Next is the Clock Tower**, where things remember. It needs loops and a clock, which a single line hasn't got, so its bench is a new one that can borrow this one's sums. District 6 needs enough of Verilog to run.
 
 The owner has begun to play. No beginner has tried any of it, and no chip designer has checked it. The builder tried it by mouse, by keyboard, and at phone size, but not on a real phone or with a screen reader.

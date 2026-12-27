@@ -6,7 +6,9 @@ import { isLoose, isWeak, valueOf, type Level, type Row } from '../chip/circuit'
 import { DISTRICTS, type CityCard } from '../chips/city';
 import { shortChecks, switchesIn } from '../chips/shared';
 import { masksIn } from '../chips/inverter';
-import { isWhole, runStep, type Run } from '../wafer/job';
+import { stepIn, type Playing } from '../game/story';
+import type { Plan } from '../power/plan';
+import { isWhole, type Run } from '../wafer/job';
 import { caseOf, onPaper, outputOf, say, stepOf, type Action, type District, type Game, type Check } from '../game/game';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -74,7 +76,7 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
     if (hadFocus) ((same && (choices.children[was] as HTMLElement | undefined)) || title).focus({ preventScroll: true });
   }
   /** Shows what belongs in the city or on the mat, and hides the rest, from the keyboard too. */
-  function showPlace(where: 'room' | 'mat' | 'wafer') {
+  function showPlace(where: 'room' | 'mat' | 'wafer' | 'power') {
     document.body.classList.toggle('at-mat', where !== 'room');
     for (const el of document.querySelectorAll<HTMLElement>('[data-in]')) el.hidden = !el.dataset.in!.split(' ').includes(where);
   }
@@ -119,29 +121,42 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
     }));
   }
 
+  /** The card for a job on a bench of cards. "shows" is the row of the table that's on the mat just now, if any one is. */
+  function showJob<G extends Playing<G>>(g: G, id: string, says: string, shows: number) {
+    const step = stepIn(g.chip, g), head = document.createElement('tr');
+    showCard(`${id} ${step.id}`, say(step.title, g), say(step.body, g), '', buttonsOf(step.choices));
+    showChecks(g.chip.brief?.checks(g) ?? []);
+    head.append(...g.chip.heads.map(h => { const th = cell('th', h) as HTMLTableCellElement; th.scope = 'col'; return th; }));
+    cases.classList.remove('many');
+    cases.querySelector('thead')!.replaceChildren(head);
+    cases.querySelector('tbody')!.replaceChildren(...g.rows.map((row, i) => {
+      const tr = document.createElement('tr'), is = cell('td', row.is, row.right === null ? '' : row.right ? 'right' : 'wrong');
+      if (row.right !== null) is.append(unseen(row.right ? ', right' : ', wrong'));
+      tr.append(cell('td', row.name, 'name'), cell('td', row.want), is);
+      if (i === shows) { tr.className = 'now'; tr.cells[0]!.prepend(unseen('On show: ')); }
+      return tr;
+    }));
+    put(message, says);
+  }
+
   return {
     showRun(g: Run, says: string) {
+      const whole = isWhole(g);
       showPlace('wafer');
-      const step = runStep(g), head = document.createElement('tr'), whole = isWhole(g);
-      showCard(`${g.chip.id} ${step.id}`, say(step.title, g), say(step.body, g), '', buttonsOf(step.choices));
-      showChecks(g.chip.brief?.checks(g) ?? []);
-      head.append(...g.chip.heads.map(h => { const th = cell('th', h) as HTMLTableCellElement; th.scope = 'col'; return th; }));
-      cases.classList.remove('many');
-      cases.querySelector('thead')!.replaceChildren(head);
-      cases.querySelector('tbody')!.replaceChildren(...g.rows.map((row, i) => {
-        const tr = document.createElement('tr'), is = cell('td', row.is, row.right === null ? '' : row.right ? 'right' : 'wrong');
-        if (row.right !== null) is.append(unseen(row.right ? ', right' : ', wrong'));
-        tr.append(cell('td', row.name, 'name'), cell('td', row.want), is);
-        if (g.chip.wafer !== 'whole' && g.chip.wafer.slips && i === g.landed) { tr.className = 'now'; tr.cells[0]!.prepend(unseen('On show: ')); }
-        return tr;
-      }));
+      showJob(g, g.chip.id, says, g.chip.wafer !== 'whole' && g.chip.wafer.slips ? g.landed : -1);
       for (const id of ['steps', 'masks']) $(id).parentElement!.hidden = whole;
       const masks = masksIn(g);
       put($('steps'), String(g.cards.length));
       put($('steps').previousElementSibling as HTMLElement, g.cards.length === 1 ? 'step' : 'steps');
       put($('masks'), String(masks));
       put($('masks').previousElementSibling as HTMLElement, masks === 1 ? 'mask' : 'masks');
-      put(message, says);
+    },
+    showPlan(g: Plan, says: string) {
+      showPlace('power');
+      showJob(g, g.chip.id, says, -1);
+      $('ticks').parentElement!.hidden = !g.timing;
+      put($('ticks'), String(Math.round(g.timing?.ticks ?? 0)));
+      put($('energy'), String(Math.round(g.timing?.energy ?? g.bill!.work + g.bill!.clocks + g.bill!.leaks)));
     },
     showRoom({ title: heading, body: words, note = '', buttons }: CityCard, district: District, says: string) {
       showPlace('room');

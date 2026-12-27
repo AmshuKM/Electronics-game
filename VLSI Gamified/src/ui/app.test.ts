@@ -5,14 +5,15 @@ import { openStore } from '../../../src/save/store';
 import type { Zoom } from '../../../src/scene/zoom';
 import type { Spot } from '../chip/drawing';
 import type { Game } from '../game/game';
+import type { Plan } from '../power/plan';
 import type { Run } from '../wafer/job';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { CityState } from '../scene/cityView';
 import { between, createApp, type App, type CityStage } from './app';
 
-let bench: Run, city: CityState, mat: Game, cursor: Spot | null, at: string, stored: string | null, refuse: boolean, moving: boolean, app: App, heard: string[], zoomed = 1, middle = 0.5, clock = 0;
+let bench: Run, plan: Plan, city: CityState, mat: Game, cursor: Spot | null, at: string, stored: string | null, refuse: boolean, moving: boolean, app: App, heard: string[], zoomed = 1, middle = 0.5, clock = 0;
 const stage = {
-  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, showRun(run: Run) { bench = run; }, columnAt: (x: number, y: number) => (y === 0 ? x : null), zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
+  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, showRun(run: Run) { bench = run; }, showPlan(to: Plan) { plan = to; }, placeAt: (x: number, y: number) => (y === 0 ? x : null), columnAt: (x: number, y: number) => (y === 0 ? x : null), zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
   room: { show(state: CityState) { city = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'alarm' },
   get moving() { return moving; }, go(to: string) { at = to; }, frame() {}, onFrame() {},
 } as unknown as CityStage;
@@ -124,6 +125,21 @@ test("a mask's landing and a chip's size have buttons of their own", () => {
   hit('Foundry', "Watchmaker's switch", 'Open it', 'Red lands: true'); expect(find('Red lands: to the right')).toBeDefined(); expect(title()).toBe('A gap beside the red'); expect(table()[2]).toBe('On show: to the right|a switch|a gap, wrong');
   hit('Back to the city', 'Bargain bin', 'Open it'); expect(find('Undo')!.getAttribute('aria-disabled')).toBe('true'); expect(find('Red lands')).toBeUndefined(); hit('Smaller chips'); expect($('tools').textContent).toContain('Each calculator is 4 chips'); expect(title()).toContain('How did you know');
   hit('Bigger chips', 'Bigger chips'); expect(bench.cut).toBe(1);
+});
+test('a line is put right with nothing but buttons', () => {
+  hit('Power House'); expect(title()).toBe('The Power House is worn out'); hit('Open the tram bell'); expect($('plan').hidden).toBe(false); expect($('recipe').hidden).toBe(true); expect($('tray').hidden).toBe(true); expect($('ticks').textContent).toBe('67');
+  expect($('caption').textContent).toBe('Nothing sent yet'); hit('Send a change'); expect(plan.sent).toBe(1); expect($('caption').textContent).toBe('The change takes 67 ticks, past 2 gates.'); expect(find('Bigger')!.getAttribute('aria-disabled')).toBe('true');
+  hit('Gate 2, size 1: takes 65 ticks'); expect(title()).toBe('Two gates, and one long wait'); hit('A bigger gate', 'Bigger', 'Bigger', 'Bigger'); expect(focused()).toBe('Bigger'); expect(title()).toBe('Before the doors shut'); expect(table()[0]).toBe('The bell rings|within 24|18 ticks, right');
+  app.down(0, 0); app.up(); expect(plan.at).toBe(0); hit('Back to the city'); expect(title()).toBe('One thing is on time'); expect(city).toMatchObject({ district: 4, next: 'crier', power: { bell: 1 } });
+  load(); hit('Tram bell'); expect($('body').textContent).toBe("It's running just as you set it up."); hit('Open it again'); expect(plan.drawing).toBe('g1 g8');
+});
+test('the market is run from the same bench, a stall at a time', () => {
+  hit('Power House', 'Night market', 'Open it', 'Run the night'); expect($('caption').textContent).toBe('The battery is flat at 12:10 am.'); hit('The clocks of stalls that are shut');
+  for (const stall of ['Soup', 'Fish', 'Flowers', 'Tea']) hit(stall, 'Power off when shut'); hit('Books'); expect(find('Always on')!.getAttribute('aria-pressed')).toBe('true'); hit('Clock off when shut'); expect(title()).toBe('Still open at dawn'); expect($('journey').children).toHaveLength(13);
+});
+test('one bench of cards never leaves its words on the other', () => {
+  hit('Foundry', 'First wafer', 'Open it'); const says = $('caption').textContent, slice = $('slice-says').textContent; hit('Back to the city', 'Power House', 'Tram bell', 'Open it'); expect($('caption').textContent).not.toBe(says);
+  hit('Back to the city', 'Foundry', 'First wafer', 'Open it'); expect($('caption').textContent).toBe(says); expect($('slice-says').textContent).toBe(slice);
 });
 test('a commission starts from nothing, and cards go in after the one that is picked', () => {
   hit('Foundry', 'Inverter', 'Design it', 'Print the well', 'Thin glass', 'Lay red'); expect(bench.drawing).toBe('well thin red'); hit('Step 1', 'Grow glass'); expect(bench.drawing).toBe('well glass thin red'); expect($('masks').textContent).toBe('1'); expect($('checks').children).toHaveLength(5);

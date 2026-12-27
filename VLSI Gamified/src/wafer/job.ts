@@ -1,52 +1,38 @@
 // A job at the Foundry: a recipe to put right, and one function that changes it. The other kind of chip is in game.ts.
 import type { ChipId, GameEvent } from '../game/game';
-import { follow, isMended, say, stepIn, type Choice, type Step, type Story, type Told } from '../game/story';
+import { changed, finish, stepIn, tell, type Outcome, type Playing, type Step, type Tale, type TellAction } from '../game/story';
 import { expect, make, MOST, type Wafer } from './pack';
 import { bare, describe, parse, run, same, STEPS, timesOf, write, type Card, type Do, type Masks, type Slice } from './wafer';
 
 export type RunAction =
   | { type: 'show'; at: number } | { type: 'add'; does: Do } | { type: 'shift'; by: -1 | 1 } | { type: 'take' } | { type: 'time'; by: -1 | 1 }
   | { type: 'land' } | { type: 'cut'; by: -1 | 1 } | { type: 'wafer' } | { type: 'tap'; x: number }
-  | { type: 'undo' } | { type: 'choose'; index: number } | { type: 'stuck' } | { type: 'again' };
+  | TellAction;
 
-/** One line of the table: what was tried, what should have come of it, and what did. */
-export interface Outcome { name: string; want: string; is: string; right: boolean | null } // null: neither, only worth knowing
 export interface Verdict { word: string; rows: Outcome[] }
 
-export interface Job extends Story<Run> {
+export interface Job extends Tale<Run> {
   bench: 'wafer';
   id: ChipId;
   district: 3;
-  name: string;
-  note: string;
-  drawing: string; // the recipe
   /** A slice, or a whole wafer from above that only gets cut up. */
   wafer: { wide: number; arrives: string; masks: Masks; slips?: Do; shelf: Do[] } | 'whole';
   judge(finished: Slice[], cards: Card[], cut: number): Verdict; // finished: once for each place that the mask may land
-  heads: [tried: string, want: string, is: string];
-  instead(word: string): string;
-  whatIf: string[];
-  notice(g: Run): string[];
 }
-export interface Run extends Told {
+/** Here a drawing is a recipe. */
+export interface Run extends Playing<Run> {
   chip: Job;
   cards: Card[];
   at: number; // which card is picked, counting the wafer that arrived as 0
   slices: Slice[]; // the wafer as it arrived, then after every card
   idle: boolean[]; // the cards that did nothing
   landed: number; // where the mask is shown landing
-  rows: Outcome[];
   cut: number; seen: number; wafer: Wafer | null; // for a whole one: pieces a side, and which wafer is on show
   tapped: number | null;
-  past: string[];
-  say: string;
-  hint: 0 | 1 | 2;
-  event: GameEvent | null;
 }
 
 /** How many columns to one side a mask may land. */
 export const LANDS = [-2, 0, 2], TRUE = 1;
-const LONGEST_PAST = 60;
 export const isWhole = (g: Pick<Run, 'chip'>) => g.chip.wafer === 'whole';
 export const runStep = (g: Run): Step<Run> => stepIn(g.chip, g);
 export const picked = (g: Run): Card | undefined => g.cards[g.at - 1];
@@ -88,9 +74,6 @@ export function resumeRun(chip: Job, saved: { drawing: string; did: string[]; st
 }
 
 export function playRun(run: Run, action: RunAction): Run {
-  const choice: Choice | undefined = action.type === 'choose' ? runStep(run).choices?.[action.index] : undefined;
-  if (action.type === 'again' || choice?.again) return startRun(run.chip);
-  if (choice?.leave) return run;
   const g: Run = { ...run, say: '', event: null, tapped: null }, { cards, at } = g;
   switch (action.type) {
     case 'show': return finish({ ...g, at: Math.max(0, Math.min(cards.length, action.at)), event: 'press' });
@@ -120,35 +103,16 @@ export function playRun(run: Run, action: RunAction): Run {
       return finish({ ...g, ...process(g.chip, g.drawing, landed, g.seen), landed, event: 'press' });
     }
     case 'wafer': return finish({ ...g, seen: g.seen + 1, wafer: make(g.cut, g.seen + 1), event: 'place' });
-    case 'undo': {
-      const last = g.past.at(-1);
-      return last === undefined ? { ...g, say: "There's nothing to undo." } : change({ ...g, past: g.past.slice(0, -1) }, last, null, 'lift', false);
-    }
-    case 'choose':
-      if (!choice) return run;
-      if (choice.draws) return change(g, choice.draws, null, 'place');
-      return finish(choice.did ? { ...g, did: new Set(g.did).add(choice.did) } : { ...g, say: choice.reply ?? '', event: 'wrong' });
-    case 'stuck': {
-      const hint = g.hint === 0 ? 1 : 2;
-      return { ...g, hint, say: say(runStep(g).hints[hint - 1]!, g) };
-    }
+    default: return tell(run, g, action, () => startRun(run.chip), (g, drawing, event) => put(g, drawing, null, event));
   }
 }
 
-/** Runs another recipe, and says so if that has broken something the story is done with. With no card to pick, it shows the finished wafer. */
-function change(g: Run, drawing: string, at: number | null, event: GameEvent, remember = true): Run {
-  const made = process(g.chip, drawing, g.landed, g.seen), past = remember ? [...g.past, g.drawing].slice(-LONGEST_PAST) : g.past;
-  const next = finish({ ...g, ...made, at: at ?? made.cards.length, past, event }), { steps, brief, whatIf } = g.chip;
-  const isPast = steps.findIndex(s => s.id === next.stepId) >= steps.findIndex(s => s.id === 'works');
-  if (isMended(next) && !isMended(g)) next.event = 'lit';
-  return { ...next, say: isPast && !brief && !isMended(next) && !whatIf.includes(next.word) ? g.chip.instead(next.word) : '' };
+/** Runs another recipe. With no card to pick, it shows the finished wafer. */
+function put(g: Run, drawing: string, at: number | null, event: GameEvent): Run {
+  const made = process(g.chip, drawing, g.landed, g.seen);
+  return { ...g, ...made, at: at ?? made.cards.length, event };
 }
-function finish(g: Run): Run {
-  const did = new Set(g.did);
-  for (const fact of g.chip.notice(g)) did.add(fact);
-  const next = { ...g, did: did.size === g.did.size ? g.did : did }, stepId = follow(g.chip, next);
-  return stepId === g.stepId ? next : { ...next, stepId, hint: 0 };
-}
+const change = (g: Run, drawing: string, at: number, event: GameEvent) => changed(g, put(g, drawing, at, event));
 
 const averages = new Map<number, ReturnType<typeof expect>>();
 /** What cutting it this small comes to, over many wafers. Worked out once. */

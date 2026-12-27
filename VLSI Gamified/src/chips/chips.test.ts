@@ -4,7 +4,7 @@ import type { Spot, Tool } from '../chip/drawing';
 import { fits, outputOf, play, resume, say, start, stepOf, type Action, type Chip, type ChipId, type Game } from '../game/game';
 import { alarm, nor } from './alarm';
 import { weakThenGood } from './bakery';
-import { chip, CHIPS as ALL, cityCard, isJob, startsIn, suggested, type AnyChip } from './city';
+import { chip, CHIPS as ALL, cityCard, startsIn, suggested, type AnyChip } from './city';
 import { nameOf } from './library';
 import { ruleChecks } from './shared';
 import { emptySave, type Save } from '../save/record';
@@ -17,7 +17,7 @@ const strokes = (g: Game, ...list: Stroke[]) => list.reduce((g, [tool, from, to 
 const press = (g: Game, ...indexes: number[]) => indexes.reduce((g, index) => play(g, { type: 'input', index }), g);
 const look = (g: Game, ...spots: Spot[]) => strokes(g, ...spots.map((s): Stroke => ['look', s]));
 const pick = (g: Game, label: string) => { const index = stepOf(g).choices?.findIndex(c => c.label === label) ?? -1; if (index < 0) throw new Error(`no "${label}" on ${stepOf(g).id}`); return play(g, { type: 'choose', index }); };
-const isDrawn = (c: AnyChip): c is Chip => !isJob(c), CHIPS = ALL.filter(isDrawn);
+const isDrawn = (c: AnyChip): c is Chip => !('bench' in c), CHIPS = ALL.filter(isDrawn);
 const found = (id: ChipId) => start(CHIPS.find(c => c.id === id)!);
 
 const block = (tool: Tool, x: number, y: number): Stroke[] => [[tool, [x, y], [x + 4, y]], [tool, [x, y + 1], [x + 4, y + 1]]];
@@ -202,7 +202,9 @@ test('the city goes from one district to the next, and locks neither', () => {
   expect(cityCard(mended(office), 2, null, new Set()).buttons).toEqual([{ label: 'Go to Lantern Street', does: 'go', to: 1 }]);
   const foundry: ChipId[] = ['first', 'watch', 'roof', 'bargain', 'inverter']; expect(startsIn(mended([...street, ...office]))).toBe(3);
   expect(cityCard(mended([...street, ...office]), 2, null, new Set()).buttons).toEqual([{ label: 'Go to the Foundry', does: 'go', to: 3 }]);
-  expect(cityCard(mended([...street, ...office, ...foundry]), 3, null, new Set()).body).toContain("hasn't been built yet");
+  const house: ChipId[] = ['bell', 'crier', 'line', 'market', 'signal']; expect(cityCard(mended([...street, ...office, ...foundry]), 3, null, new Set()).buttons).toEqual([{ label: 'Go to the Power House', does: 'go', to: 4 }]);
+  expect(cityCard(mended([...street, ...office, ...foundry, ...house]), 4, null, new Set()).body).toContain("hasn't been built yet");
+  expect(cityCard(mended(['bell']), 4, null, new Set()).title).toBe('One thing is on time'); expect(cityCard(mended(['bell', 'crier']), 4, null, new Set()).title).toBe('Two things are on time');
   expect(cityCard(mended(foundry), 3, 'watch', new Set())).toMatchObject({ body: "It's made by your recipe.", buttons: [{ label: 'Open it again' }] });
   expect(suggested(emptySave, 2)).toBe('board'); expect(cityCard(emptySave, 2, 'fare', new Set()).buttons[0]!.label).toBe('Open it');
 });

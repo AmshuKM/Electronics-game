@@ -62,12 +62,14 @@ export function createRecipe(send: (a: RunAction) => void) {
       job = g.chip.id;
 
       const now = `${text} ${g.at} ${g.landed}`;
-      if (!whole && now !== shown) {
-        list.children[g.at]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-        put($('slice-says'), describeAll(slice!));
+      if (!whole) { // the other bench of cards uses the same caption, so it's written every time
         const says = card ? `${labelOf(card)}: ${g.idle[g.at - 1] ? 'this changed nothing' : STEPS[card.does].says}.` : 'The wafer as it arrives.';
+        put($('slice-says'), describeAll(slice!));
         put($('caption'), says);
-        put($('told'), says);
+        if (now !== shown) {
+          list.children[g.at]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          put($('told'), says);
+        }
       }
       if (whole) { const { wafer: made } = g, thrown = made!.dies.length - made!.good; put($('slice-says'), `This wafer has ${made!.dies.length} chips, and ${thrown} of them ${thrown === 1 ? 'is' : 'are'} spoilt.`); put($('caption'), `Wafer ${g.seen}: ${made!.dies.length} chips, ${thrown} spoilt`); if (`${g.cut} ${g.seen}` !== shown) put($('told'), $('caption').textContent!); }
       shown = whole ? `${g.cut} ${g.seen}` : now;

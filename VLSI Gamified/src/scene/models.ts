@@ -243,7 +243,72 @@ function furnace(): Thing {
   return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2; light.material.opacity = p * 0.6; } };
 }
 
-const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace };
+/** Rings that stand out while something sounds. They keep still, so nothing flashes. */
+function sound(parent: Object3D, x: number, y: number, z: number, size: number): (p: number) => void {
+  const rings = [0, 1].map(i => { const m = new MeshStandardMaterial({ color: '#f0b93a', emissive: '#f0b93a', emissiveIntensity: 0.5, transparent: true, opacity: 0 }), ring = add(parent, new TorusGeometry(size + i * size * 0.4, 0.012, 6, 40), m, x, y, z); ring.castShadow = false; return m; });
+  return p => rings.forEach((m, i) => { m.opacity = p * (0.8 - i * 0.3); });
+}
+
+/** A brass bell on a bracket at the tram stop. */
+function tramBell(): Thing {
+  const group = new Group(), swing = new Group();
+  add(group, turned([[0, 0], [0.19, 0], [0.18, 0.05], [0.06, 0.09], [0, 0.09]]), charcoal()); add(group, rod(0.032, 0.04, 1.02), enamel(), 0, 0.54, 0);
+  add(group, softBox(0.4, 0.045, 0.05, 0.015), charcoal(), 0.15, 1.04, 0); add(group, ball(0.05, 14), brass, 0, 1.08, 0);
+  swing.position.set(0.27, 1.02, 0); group.add(swing);
+  add(swing, turned([[0, 0], [0.05, -0.01], [0.1, -0.08], [0.12, -0.2], [0.17, -0.28], [0.15, -0.28], [0.1, -0.2], [0, -0.04]]), brass); add(swing, ball(0.032, 12), charcoal(), 0, -0.28, 0);
+  const rings = sound(group, 0.27, 0.86, 0.06, 0.26);
+  return { group, moves: true, show(p, time) { swing.rotation.z = p * Math.sin(time * 9) * 0.32; rings(p); } };
+}
+
+/** The crier, with a hat, a bell and a good deal of coat. */
+function townCrier(): Thing {
+  const group = new Group(), arm = new Group(), coat = enamel(), skin = paint('#c98f68', { contrast: 0.03 });
+  add(group, softBox(0.62, 0.2, 0.46, 0.03), wood(), 0, 0.1, 0);
+  add(group, turned([[0, 0], [0.21, 0], [0.2, 0.06], [0.13, 0.34], [0.14, 0.46], [0.08, 0.52], [0, 0.53]]), coat, 0, 0.2, 0); for (const y of [0.36, 0.46, 0.56]) add(group, ball(0.018, 8), brass, 0, y, 0.155 - (y - 0.36) * 0.12);
+  add(group, ball(0.105, 18), skin, 0, 0.82, 0); add(group, turned([[0, 0], [0.21, 0], [0.22, 0.03], [0.11, 0.04], [0.09, 0.12], [0, 0.13]], 3), charcoal(), 0, 0.89, 0);
+  add(group, ball(0.026, 10), skin, 0, 0.81, 0.105); for (const x of [-0.036, 0.036]) add(group, ball(0.012, 8), charcoal(), x, 0.85, 0.094);
+  const scroll = add(group, softBox(0.16, 0.22, 0.012, 0.004), cream(), -0.17, 0.56, 0.18); scroll.rotation.x = -0.35;
+  arm.position.set(0.12, 0.66, 0.02); group.add(arm);
+  const sleeve = add(arm, rod(0.038, 0.05, 0.26, 12), coat, 0.08, 0.1, 0); sleeve.rotation.z = -0.66; add(arm, ball(0.042, 12), skin, 0.17, 0.21, 0);
+  const bell = add(arm, turned([[0, 0.17], [0.03, 0.16], [0.06, 0.1], [0.085, 0], [0.07, 0], [0, 0.09]]), brass, 0.18, 0.25, 0); bell.rotation.z = -0.3;
+  const rings = sound(group, 0.32, 0.98, 0.04, 0.17);
+  return { group, moves: true, show(p, time) { arm.rotation.z = p * Math.sin(time * 10) * 0.2; rings(p); } };
+}
+
+/** The last pole of the line, with a lamp that says the message is in. */
+function linePole(): Thing {
+  const group = new Group(), hot = glass();
+  add(group, rod(0.035, 0.055, 1.2, 14), wood(), 0, 0.6, 0);
+  for (const y of [0.92, 1.08]) { add(group, softBox(0.62, 0.05, 0.05, 0.012), wood(), 0, y, 0.02); for (const x of [-0.25, -0.12, 0.12, 0.25]) { add(group, rod(0.024, 0.03, 0.06, 10), cream(), x, y + 0.05, 0.02); } }
+  add(group, softBox(0.26, 0.3, 0.14, 0.03), teal(), 0, 0.5, 0.08); add(group, ball(0.075, 16), hot, 0, 0.54, 0.16); add(group, new TorusGeometry(0.08, 0.014, 8, 24), brass, 0, 0.54, 0.155);
+  const light = halo(group, 0, 0.54, 0.24, 1.1);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.8; light.material.opacity = p * 0.75; } };
+}
+
+/** The tea stall, which is open until dawn. */
+function teaStall(): Thing {
+  const group = new Group(), hot = glass();
+  add(group, softBox(0.9, 0.4, 0.46, 0.03), wood(), 0, 0.2, 0); add(group, softBox(0.98, 0.04, 0.56, 0.012), cream(), 0, 0.41, 0.02);
+  for (const x of [-0.43, 0.43]) add(group, rod(0.022, 0.022, 0.62), charcoal(), x, 0.7, 0.2);
+  const cloth = add(group, new BoxGeometry(1.08, 0.035, 0.62), new MeshStandardMaterial({ map: canvasTexture(256, 64, g => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fbeccb' : '#3f6f9a'; g.fillRect(i * 32, 0, 32, 64); } }), roughness: 0.9 }), 0, 1.02, 0.1); cloth.rotation.x = 0.28;
+  add(group, turned([[0, 0], [0.1, 0], [0.12, 0.05], [0.13, 0.2], [0.08, 0.27], [0.03, 0.29], [0.03, 0.33], [0, 0.34]]), brass, -0.2, 0.43, 0); add(group, rod(0.014, 0.014, 0.09, 8), charcoal(), -0.2, 0.5, 0.15).rotation.x = Math.PI / 2;
+  for (const x of [0.06, 0.2, 0.34]) add(group, turned([[0, 0], [0.035, 0], [0.05, 0.07], [0.042, 0.07], [0, 0.015]]), cream(), x, 0.43, 0.1);
+  for (const x of [-0.3, 0, 0.3]) add(group, ball(0.045, 12), hot, x, 0.84, 0.28);
+  const light = halo(group, 0, 0.8, 0.34, 1.7);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.6; light.material.opacity = p * 0.55; } };
+}
+
+/** A tram signal. Its arm goes up as well as its lamp changing, so nobody has to go by colour. */
+function tramSignal(): Thing {
+  const group = new Group(), arm = new Group(), stop = new MeshStandardMaterial({ color: '#6d2a22', emissive: '#ff3b22', emissiveIntensity: 1, roughness: 0.4 }), go = new MeshStandardMaterial({ color: '#24553c', emissive: '#4dffa0', emissiveIntensity: 0, roughness: 0.4 });
+  add(group, turned([[0, 0], [0.2, 0], [0.18, 0.06], [0.06, 0.1], [0, 0.1]]), charcoal()); add(group, rod(0.034, 0.045, 1.3), cream(), 0, 0.66, 0); add(group, ball(0.05, 14), brass, 0, 1.34, 0);
+  add(group, softBox(0.2, 0.36, 0.12, 0.03), charcoal(), 0, 0.72, 0.06); add(group, ball(0.058, 16), stop, 0, 0.8, 0.115); add(group, ball(0.058, 16), go, 0, 0.64, 0.115);
+  arm.position.set(0, 1.18, 0.05); group.add(arm); add(arm, softBox(0.52, 0.11, 0.025, 0.012), enamel(), 0.26, 0, 0); add(arm, softBox(0.05, 0.112, 0.028, 0.01), cream(), 0.42, 0, 0); add(arm, ball(0.035, 12), brass);
+  const light = halo(group, 0, 0.64, 0.2, 0.9);
+  return { group, show(p) { arm.rotation.z = p * 0.85; stop.emissiveIntensity = 1 - p; go.emissiveIntensity = p * 1.6; light.material.opacity = p * 0.5; } };
+}
+
+const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace, bell: tramBell, crier: townCrier, line: linePole, market: teaStall, signal: tramSignal };
 export const thingFor = (id: ChipId): Thing => MADE[id]();
 
 /** A switch for one of a chip's inputs, thrown to the right when it says 1. */
