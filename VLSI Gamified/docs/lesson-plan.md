@@ -15,7 +15,7 @@ Status: written 27 December 2026. The owner asked for the plan first and the bui
 1. **Complaint.** Somebody in the city says what's wrong, in plain words.
 2. **Open it.** The chip sits on the mat, big enough to draw on.
 3. **Look.** The learner tries its inputs and follows the 1s and 0s through it.
-4. **Mend it.** They change the drawing, the recipe, the netlist or the code. Any change that makes it work counts.
+4. **Mend it.** They change the drawing, the recipe, the line or the code. Any change that makes it work counts.
 5. **What if?** They predict what a change will do, then try it.
 
 Every reading comes from a simulator, never from a script. Nothing is locked, "Stuck?" never counts, and there are no streaks.
@@ -29,11 +29,9 @@ A chip is made of different things at different heights, so the learner's tools 
 | **Drawing** | Strips of green, yellow, red and blue on a tile of silicon | The strips themselves, square by square | Districts 1 and 2 |
 | **Recipe** | A slice through a wafer, layer by layer | The list of steps that makes it | District 3 |
 | **Line** | Gates in a row, joined by wires with a length | How big they are, how many, and the voltage | District 4 |
-| **Netlist** | Ready-made cells, joined up, with a clock | Which cells, and what joins them | 7.4 |
 | **Clock** | Pieces in a row, keeping to a beat, with a chart of what happens when | The pieces, where the flip-flops go, and the beat | District 5 |
 | **Verilog** | A block with inputs, outputs and a clock | The code | District 6 |
-
-District 7 lays out blocks and power on the drawing bench, at the scale of a whole chip.
+| **Whole chip** | Blocks, power, timing or tests, one at a time | Where the blocks go, wide straps, the beat and the delay, and which tests to run | District 7 |
 
 The four colours aren't decoration. They're the usual ones in textbook drawings of chips, so what's learned here can be read elsewhere.
 
@@ -203,7 +201,7 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 
 ## District 7. The Harbour: sending it off
 
-*From a finished design to a ship that can't be called back.* Bench: drawing, at the scale of a whole chip, then netlist.
+*From a finished design to a ship that can't be called back.* Bench: whole chip.
 
 | | Chip | What's wrong | New ideas | Builds on |
 |---|---|---|---|---|
@@ -212,15 +210,15 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 | 7.3 | Ships' bells | Right in the workshop, wrong out at sea | Clock trees, hot, cold, fast and slow, signing off | 5.4, 7.1 |
 | 7.4 | Customs shed | Broken chips get waved through | Stuck wires, test patterns, scan chains | 1.4, 5.2 |
 
-**Final commission:** ship it. A small design of the learner's own through every check in the city, with a page on having it really made.
+**Final commission:** ship it. One chip through all four checks at once, and a word about having one really made.
 
-**7.1 Warehouses.** *Afterwards they can* place blocks so their wires are short and there's room for them. *Fault:* the busiest pair of blocks is at opposite ends. *What if* they're packed as tightly as they'll go? The wires can't get through. *Real names:* floorplan, macro, placement, wirelength, global and detailed routing, congestion, utilisation.
+**7.1 Warehouses.** *Afterwards they can* place blocks so their wires are short and there's room for them. *Fault:* the busiest pair of blocks is at opposite ends. *What if* only the length matters? The wires are short, and one street is jammed. *Real names:* floorplan, macro, placement, wirelength, global and detailed routing, congestion, utilisation.
 
-**7.2 Quay lights.** *Afterwards they can* plan power early, and say why. *Fault:* power comes in at one corner through one thin rail. *What if* the far block gets a wide strap? That helps it, and everything along the way too. *Real names:* power grid, IR drop, decoupling, electromigration, power ring and straps.
+**7.2 Quay lights.** *Afterwards they can* plan power early, and say why. *Fault:* power comes in at one corner through one thin rail. *What if* the straps go where it's dark? They hardly help, because the squeeze is by the gate. *Real names:* power grid, IR drop, decoupling, electromigration, power ring and straps.
 
-**7.3 Ships' bells.** *Afterwards they can* say what has to be true before a design may leave. *Fault:* it was only checked at one temperature and one voltage. *What if* the clock reaches one side late on purpose? It can lend time to a slow path, and takes it from the next. *Real names:* clock tree synthesis, insertion delay, useful skew, PVT corners, sign-off, ECO.
+**7.3 Ships' bells.** *Afterwards they can* say what has to be true before a design may leave. *Fault:* it was only checked at one temperature and one voltage. *What if* it's only slowed down? The long path is cured, and the short one is still too early. *Real names:* hold time, clock skew, clock tree, PVT corners, sign-off.
 
-**7.4 Customs shed.** *Afterwards they can* choose a few patterns that catch most faults. *Fault:* the test never shows up one of the wires, so nobody notices it's stuck. *What if* every flip-flop is joined in one long chain? Any state can be loaded, and any answer read out. *Real names:* stuck-at fault, controllability and observability, ATPG, scan chain, BIST, fault coverage, tape-out.
+**7.4 Customs shed.** *Afterwards they can* choose a few patterns that catch most faults. *Fault:* the test never shows up one of the wires, so nobody notices it's stuck. *What if* one test is left out to save money? One kind of broken chip gets through. *Real names:* stuck-at fault, controllability and observability, ATPG, scan chain, BIST, fault coverage, tape-out.
 
 ---
 
@@ -231,7 +229,7 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 | 1 | Step by step, with a reason for every wrong guess | Drawing, looking, the table of every case |
 | 2 and 3 | A complaint, plus hints when asked | The rule checker, the plan, the slice through the wafer |
 | 4 and 5 | Just the complaint and the bench, with hints still there | Delays, energy, the timing report |
-| 6 | Just the complaint and the bench | Code, waveforms, the learner's own tests |
+| 6 | Just the complaint and the bench | Code, waveforms, tests |
 | 7 | Just the brief | The whole chip, every corner, the sign-off list |
 
 **Fixed things break again.** Later on, an earlier chip returns with a different fault, as in the lighthouse. That's how learners revise.
@@ -242,7 +240,7 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 
 ## Making one for real
 
-The last commission can become a real chip. Tiny Tapeout puts many people's small designs on one shared chip, and [its site](https://tinytapeout.com) says what's open and what it costs. That changes from run to run, so the game will link to it and won't quote a price. It's always optional.
+The last commission can become a real chip. Tiny Tapeout puts many people's small designs on one shared chip, and [its site](https://tinytapeout.com) says what's open and what it costs. That changes from run to run, so the game names it and doesn't quote a price. It's always optional.
 
 ## Left out on purpose
 
@@ -292,6 +290,8 @@ No teacher or working chip designer has reviewed this plan yet, and no beginner 
 
 **The Town Hall is built** too, with its four jobs and its commission ([design](superpowers/specs/2026-12-27-town-hall-design.md)). It has an editor, and a small Verilog written for this game. Learners read tests there and don't yet write their own.
 
-**Last is the Harbour**, where a whole chip is laid out, powered, checked hot and cold, tested and sent off.
+**The Harbour is built** too, with its four jobs and the last commission ([design](superpowers/specs/2026-12-27-harbour-design.md)). It has a bench of its own, and not the drawing bench or the netlist that this plan first had in mind. Clock trees to build and scan chains to load are only named, and useful skew is left out.
+
+**So all seven districts are built.** Nobody new to chips has played it through yet, and nobody who teaches or designs them has checked it. That's what it needs next.
 
 The owner has begun to play. No beginner has tried any of it, and no chip designer has checked it. The builder tried it by mouse, by keyboard, and at phone size, but not on a real phone or with a screen reader.

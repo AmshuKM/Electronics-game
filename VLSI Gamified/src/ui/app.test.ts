@@ -14,7 +14,7 @@ import { between, createApp, type App, type CityStage } from './app';
 
 let bench: Run, plan: Plan, turn: Turn, city: CityState, mat: Game, cursor: Spot | null, at: string, stored: string | null, refuse: boolean, moving: boolean, app: App, heard: string[], zoomed = 1, middle = 0.5, clock = 0;
 const stage = {
-  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, showRun(run: Run) { bench = run; }, showPlan(to: Plan) { plan = to; }, showTurn(to: Turn) { turn = to; }, showPage() {}, placeAt: (x: number, y: number) => (y === 0 ? x : null), columnAt: (x: number, y: number) => (y === 0 ? x : null), zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
+  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, showRun(run: Run) { bench = run; }, showPlan(to: Plan) { plan = to; }, showTurn(to: Turn) { turn = to; }, showPage() {}, showDock() {}, placeAt: (x: number, y: number) => (y === 0 ? x : null), columnAt: (x: number, y: number) => (y === 0 ? x : null), zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
   room: { show(state: CityState) { city = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'alarm' },
   get moving() { return moving; }, go(to: string) { at = to; }, frame() {}, onFrame() {},
 } as unknown as CityStage;
@@ -148,6 +148,12 @@ test('code is mended by typing, and what is typed is kept', () => {
   expect($('page').hidden).toBe(false); expect($('turn').hidden).toBe(true); expect(code.value).toContain('left = right;'); hit('Test: They change places'); expect(title()).toBe('Where did the 5 go?'); expect($('verdict').textContent).toBe('Beat 4: right is 9, and should be 5.');
   write('left = right;', 'left <= right'); expect($('verdict').textContent).toContain('I expected ";"'); expect(document.activeElement).toBe(code); write('left <= right', 'left <= right;'); write('right = left;', 'right <= left;'); expect(title()).toContain('They change places'); expect(table()[1]).toContain('pass, right');
   hit('Back to the city'); expect(city).toMatchObject({ district: 6, power: { ballots: 1 } }); load(); hit('Ballot counter', 'Open it again'); expect(($('code') as HTMLTextAreaElement).value).toContain('right <= left;');
+});
+test('the last list: four checks, one on show at a time, and blocks that change places on the mat too', () => {
+  hit('Harbour', 'Open the warehouse', 'Check it'); expect(title()).toBe('Old friends, far apart'); expect($('berths').hidden).toBe(true); expect($('pier').hidden).toBe(false);
+  const first = $('plans').children[0]!.textContent; app.down(0, 0); expect($('told').textContent).toContain(`${first} is in hand`); app.up(); app.down(1, 0); expect($('plans').children[1]!.textContent).toBe(first); app.up(); expect(app.over(0, 0)).toBe(true); expect(app.over(0, 9)).toBe(false);
+  hit('Back to the city'); [...document.querySelectorAll('button')].find(b => /^Ship(,|$)/.test(nameOf(b)))!.click(); hit('Design it'); expect($('berths').hidden).toBe(false); hit('Power: fails', 'Row 1'); expect($('plans').children[0]!.getAttribute('aria-pressed')).toBe('true'); hit('Timing: fails'); expect(focused()).toBe('Timing: fails'); expect($('sums').hidden).toBe(false);
+  for (const name of ['Slower beat', 'Slower beat', 'Slower beat', 'Slower beat', 'More delay', 'More delay']) hit(name); expect(focused()).toBe('More delay'); expect(find('Timing: passes')).toBeTruthy(); expect($('found').textContent).toContain('A beat is 16 ticks');
 });
 test('one bench of cards never leaves its words on the other', () => {
   hit('Foundry', 'First wafer', 'Open it'); const says = $('caption').textContent, slice = $('slice-says').textContent; hit('Back to the city', 'Power House', 'Tram bell', 'Open it'); expect($('caption').textContent).not.toBe(says);

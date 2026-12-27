@@ -3,6 +3,7 @@ import { fits, isDesign, type Chip, type ChipId, type District } from '../game/g
 import type { Save } from '../save/record';
 import { fitsTurn, type ClockJob } from '../clock/turn';
 import { fitsPage, type CodeJob } from '../code/page';
+import { fitsDock, type DockJob } from '../dock/dock';
 import { fitsPlan, type PowerJob } from '../power/plan';
 import { fitsJob, type Job } from '../wafer/job';
 import { adder } from './adder';
@@ -15,6 +16,7 @@ import { coats } from './coats';
 import { crier } from './crier';
 import { fare } from './fare';
 import { first } from './first';
+import { customs, quay, ship, shipbell, warehouse } from './harbour';
 import { inverter } from './inverter';
 import { lamp } from './lamp';
 import { library } from './library';
@@ -32,15 +34,16 @@ import { tram } from './tram';
 import { turnstile } from './turnstile';
 import { watch } from './watch';
 
-/** A chip is mended on one of five benches: some have a drawing, some a recipe, some a line of gates, some a clock, and some are written in code. */
-export type AnyChip = Chip | Job | PowerJob | ClockJob | CodeJob;
+/** A chip is mended on one of six benches: some have a drawing, some a recipe, some a line of gates, some a clock, some are written in code, and some are whole chips on their way out. */
+export type AnyChip = Chip | Job | PowerJob | ClockJob | CodeJob | DockJob;
 export const isJob = (c: AnyChip): c is Job => 'bench' in c && c.bench === 'wafer';
 export const isPower = (c: AnyChip): c is PowerJob => 'bench' in c && c.bench === 'power';
 export const isClock = (c: AnyChip): c is ClockJob => 'bench' in c && c.bench === 'clock';
 export const isCode = (c: AnyChip): c is CodeJob => 'bench' in c && c.bench === 'code';
-export const CHIPS: AnyChip[] = [lamp, sign, bakery, alarm, tram, board, tickets, fare, news, library, first, watch, roof, bargain, inverter, bell, crier, line, market, signal, coats, turnstile, tower, station, adder, ballots, lift, crossroads, post, door];
+export const isDock = (c: AnyChip): c is DockJob => 'bench' in c && c.bench === 'dock';
+export const CHIPS: AnyChip[] = [lamp, sign, bakery, alarm, tram, board, tickets, fare, news, library, first, watch, roof, bargain, inverter, bell, crier, line, market, signal, coats, turnstile, tower, station, adder, ballots, lift, crossroads, post, door, warehouse, quay, shipbell, customs, ship];
 /** Whether stored text could be this chip's drawing, or whatever it has instead. */
-export const fitsChip = (c: AnyChip, text: string) => (isJob(c) ? fitsJob(c, text) : isPower(c) ? fitsPlan(c, text) : isClock(c) ? fitsTurn(c, text) : isCode(c) ? fitsPage(c, text) : fits(c, text));
+export const fitsChip = (c: AnyChip, text: string) => (isJob(c) ? fitsJob(c, text) : isPower(c) ? fitsPlan(c, text) : isClock(c) ? fitsTurn(c, text) : isCode(c) ? fitsPage(c, text) : isDock(c) ? fitsDock(c, text) : fits(c, text));
 export const chipsIn = (district: District) => CHIPS.filter(c => c.district === district);
 export const chip = (id: ChipId): AnyChip => CHIPS.find(c => c.id === id)!;
 
@@ -85,6 +88,12 @@ export const DISTRICTS: { id: District; name: string; silent: [title: string, bo
     count: ['One thing is put in words', '# things are put in words'],
     awake: 'Everything here does what it says, and says what it does.',
   },
+  {
+    id: 7, name: 'The Harbour',
+    silent: ['The Harbour is shut', "This is where a finished design goes aboard. It can't be called back, so everything is checked here one last time: where it all goes, its power, its timing in any weather, and how the finished chips will be tested."],
+    count: ['One check is passed', '# checks are passed'],
+    awake: 'Your chip is on its way.',
+  },
 ];
 const districtOf = (id: District) => DISTRICTS.find(d => d.id === id)!;
 /** Where somebody should find themselves when they come back: where they last drew something, unless there's nothing left to do there. */
@@ -101,7 +110,7 @@ export function cityCard(save: Save, district: District, picked: ChipId | null, 
   if (!picked) {
     if (!next) {
       const on = DISTRICTS.find(d => suggested(save, d.id));
-      return { title: `${here.name} is awake`, body: `${here.awake} ${on ? '' : "The rest of the city is still dark, and hasn't been built yet."}`.trim(), buttons: on ? [{ label: `Go to ${on.name.replace('The', 'the')}`, does: 'go', to: on.id }] : [] };
+      return { title: `${here.name} is awake`, body: `${here.awake} ${on ? '' : "That was the last dark window. The whole city is awake, and every chip in it is yours."}`.trim(), buttons: on ? [{ label: `Go to ${on.name.replace('The', 'the')}`, does: 'go', to: on.id }] : [] };
     }
     const { name } = chip(next), design = isDesign(chip(next)), buttons: CityCard['buttons'] = [{ label: `${design ? 'Design' : 'Open'} the ${name}`, does: 'open', to: next }];
     if (!awake) return { title: here.silent[0], body: here.silent[1], buttons };

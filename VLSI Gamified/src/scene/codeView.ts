@@ -11,7 +11,7 @@ import { charcoal, cream, thingFor, type Thing } from './models';
 export interface CodeView extends View { show(page: Page): void; zoom(to: Zoom): void }
 const X = -0.75, Z = 0.3, PACE = 1.5; // the chip's middle, and beats in a second
 const signs = new Map<string, MeshStandardMaterial>();
-const sign = (text: string, small = false) => {
+export const sign = (text: string, small = false) => {
   const key = `${text} ${small}`;
   if (!signs.has(key)) signs.set(key, new MeshStandardMaterial({ roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0.1, map: canvasTexture(small ? 192 : 128, small ? 64 : 96, g => { strokes(g, small ? '#1d6a68' : '#f7ecd0', { count: 30, contrast: 0.02 }); g.fillStyle = small ? '#fffdf5' : '#17302f'; g.font = `700 ${small ? 38 : text.length > 2 ? 50 : 68}px "Atkinson Hyperlegible", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, small ? 96 : 64, small ? 34 : 52); }) }));
   return signs.get(key)!;

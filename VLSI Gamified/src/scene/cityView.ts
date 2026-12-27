@@ -51,13 +51,18 @@ const PLACES: Record<ChipId, { in: District; at: [number, number, number]; size:
   lift: { in: 6, at: [-3.2, 0.04, 0.85], size: 1.05, label: 1.6, reach: 0.65 },
   crossroads: { in: 6, at: [0.95, 0.02, 2.0], size: 0.95, label: 1.4, reach: 0.6 },
   post: { in: 6, at: [3.05, 0.08, 1.0], size: 0.95, label: 1.2, reach: 0.6 },
+  warehouse: { in: 7, at: [-2.55, 0.02, 1.0], size: 0.95, label: 1.15, reach: 0.65 },
+  quay: { in: 7, at: [-0.95, 0.02, 1.05], size: 1, label: -0.2, reach: 0.6 },
+  shipbell: { in: 7, at: [0.55, 0.02, 0.85], size: 0.9, label: 1.35, reach: 0.6 },
+  customs: { in: 7, at: [2.85, 0.02, 0.95], size: 0.95, label: 1.2, reach: 0.6 },
+  ship: { in: 7, at: [0.6, 0, 2.35], size: 1.25, label: -0.22, reach: 0.75 },
   signal: { in: 4, at: [3.2, 0.5, 0.65], size: 0.95, label: 1.5, reach: 0.6 },
 };
 const IDS = Object.keys(PLACES) as ChipId[], idsIn = (district: District) => IDS.filter(id => PLACES[id].in === district);
 const { lerp } = MathUtils, { sin } = Math;
 
 const brick = () => paint('#b0573a', { contrast: 0.06, angle: 0, wobble: 0.1 }), slate = () => paint('#2c5560', { contrast: 0.07, angle: 0.2 }), stone = () => paint('#d9d2bd', { contrast: 0.04 });
-// the districts that aren't built yet: everything in one cold colour, so they stand back
+// the districts in the distance: everything in one cold colour, so they stand back
 const far = () => paint('#3a5966', { contrast: 0.05 }), farther = () => paint('#2f4a57', { contrast: 0.05 }), farRoof = () => paint('#27404c', { contrast: 0.05 }), dark = new MeshStandardMaterial({ color: '#14242c', roughness: 0.4 });
 
 const block = (parent: Object3D, w: number, h: number, d: number, m: Material, x: number, y: number, z: number, soft = 0.03) => add(parent, softBox(w, h, d, soft), m, x, y + h / 2, z);
@@ -259,6 +264,23 @@ function hallSquare(world: Group, windows: Material) {
   for (const [x, z, s] of [[-3.95, 1.5, 0.7], [2.35, 2.05, 0.7], [1.75, -0.5, 1]] as const) { add(world, rod(0.035 * s, 0.06 * s, 0.6 * s, 10), wood(), x, 0.3 * s, z); for (const [dx, y, dz, r] of [[0, 0.85, 0, 0.32], [0.17, 0.7, 0.08, 0.22], [-0.17, 0.72, -0.04, 0.23]] as const) add(world, ball(r * s, 14), paint('#4f8152', { contrast: 0.09, wobble: 2 }), x + dx * s, y * s, z + dz * s); }
 }
 
+/** The quay, with the water in front of it. */
+const harbourGround = (world: Group) => base(world, (g, { unit, to, area }) => {
+  area('#8f8a78', -ROUND, -0.2, ROUND * 2, 1.75); g.strokeStyle = '#5f5a4e55'; g.lineWidth = 3; for (let n = -ROUND; n < ROUND; n += 0.42) { g.beginPath(); g.moveTo(to(n), to(-0.2)); g.lineTo(to(n), to(1.55)); g.stroke(); }
+  area('#d9d2bd', -ROUND, 1.45, ROUND * 2, 0.12); area('#1b5468', -ROUND, 1.57, ROUND * 2, 4);
+  g.strokeStyle = '#7fb3bd66'; g.lineWidth = 0.025 * unit; for (let i = 0; i < 40; i++) { const x = -4 + ((i * 1.73) % 8), z = 1.8 + ((i * 0.61) % 2.4); g.beginPath(); g.moveTo(to(x), to(z)); g.quadraticCurveTo(to(x + 0.15), to(z - 0.06), to(x + 0.3), to(z)); g.stroke(); }
+});
+function harbourQuay(world: Group, windows: Material) {
+  const frame = cream(), pane = (x: number, y: number, z: number, w: number, h: number) => { block(world, w + 0.09, h + 0.09, 0.05, frame, x, y - 0.045, z); add(world, new PlaneGeometry(w, h), windows, x, y + h / 2, z + 0.03); add(world, new BoxGeometry(0.025, h, 0.02), frame, x, y + h / 2, z + 0.035); };
+  for (const x of [-3.05, -1.95]) { block(world, 1.08, 1.4, 1.1, brick(), x, 0, -0.3); roof(world, 1.2, 0.55, 1.25, slate(), x, 1.4, -0.3); block(world, 0.5, 0.8, 0.05, teal(), x, 0, 0.26); pane(x, 0.98, 0.26, 0.34, 0.24); }
+  block(world, 1.35, 1.05, 0.95, cream(), 2.95, 0, -0.25); roof(world, 1.5, 0.45, 1.1, enamel(), 2.95, 1.05, -0.25); for (const x of [2.6, 3.3]) pane(x, 0.42, 0.24, 0.3, 0.36);
+  // the crane, which reaches out over the ship
+  for (const x of [1.05, 1.65]) for (const z of [-0.75, -0.15]) add(world, rod(0.04, 0.055, 2.1, 8), teal(), x, 1.05, z); for (const y of [0.7, 1.4, 2.1]) { for (const z of [-0.75, -0.15]) block(world, 0.68, 0.06, 0.05, teal(), 1.35, y, z); for (const x of [1.05, 1.65]) block(world, 0.05, 0.06, 0.66, teal(), x, y, -0.45); }
+  block(world, 0.62, 0.42, 0.6, enamel(), 1.35, 2.14, -0.45); pane(1.35, 2.28, -0.14, 0.32, 0.18); const jib = add(world, softBox(0.09, 0.09, 2.7, 0.02), brass, 1.35, 2.75, 0.55); jib.rotation.x = -0.16; add(world, rod(0.007, 0.007, 0.9, 5), charcoal(), 1.35, 2.5, 1.8); block(world, 0.2, 0.14, 0.2, charcoal(), 1.35, 1.95, 1.8);
+  for (const x of [-3.3, -1.75, -0.3, 1.75, 3.2]) add(world, turned([[0, 0], [0.07, 0], [0.05, 0.1], [0.085, 0.14], [0.08, 0.18], [0, 0.19]], 16), charcoal(), x, 0, 1.42);
+  for (const [x, z, s] of [[-0.75, -0.7, 1.1], [0.15, -0.95, 0.9]] as const) { add(world, rod(0.035 * s, 0.06 * s, 0.6 * s, 10), wood(), x, 0.3 * s, z); for (const [dx, y, dz, r] of [[0, 0.85, 0, 0.32], [0.17, 0.7, 0.08, 0.22], [-0.17, 0.72, -0.04, 0.23]] as const) add(world, ball(r * s, 14), paint('#4f8152', { contrast: 0.09, wobble: 2 }), x + dx * s, y * s, z + dz * s); }
+}
+
 /** Lantern Street. The windows warm up as its chips are mended. */
 function street(world: Group, windows: Material) {
   const frame = cream(), door = (x: number, z: number, m: Material, y = 0.06) => { block(world, 0.42, 0.78, 0.05, frame, x, y, z); block(world, 0.32, 0.7, 0.06, m, x, y, z + 0.01); add(world, ball(0.025, 10), brass, x + 0.1, y + 0.36, z + 0.06); };
@@ -296,8 +318,8 @@ function street(world: Group, windows: Material) {
   add(world, new BoxGeometry(0.09, 0.016, 0.02), dark, -2.02, 0.36, 1.385);
 }
 
-/** The districts that are still to come. Those that are built are here too, all but the Foundry, as they look from the others. */
-function skyline(world: Group, office: Group, power: Group, clock: Group, hall: Group) {
+/** The other districts, as they look from here. */
+function skyline(world: Group, office: Group, power: Group, clock: Group, hall: Group, harbour: Group) {
   const pane = (x: number, y: number, z: number, w = 0.16, h = 0.24) => add(world, new PlaneGeometry(w, h), dark, x, y, z);
   // the clock tower
   block(clock, 0.92, 2.9, 0.92, far(), -2.35, 0, -2.35); block(clock, 1.08, 0.12, 1.08, farther(), -2.35, 2.05, -2.35); block(clock, 1.08, 0.12, 1.08, farther(), -2.35, 2.9, -2.35);
@@ -317,11 +339,11 @@ function skyline(world: Group, office: Group, power: Group, clock: Group, hall: 
   block(world, 0.9, 0.85, 0.8, farther(), -3.55, 0, -1.55); add(world, rod(0.09, 0.13, 1.5, 14), far(), -3.8, 1.2, -1.7); add(world, new CircleGeometry(0.16, 20), dark, -3.5, 0.45, -1.145);
   block(office, 0.95, 0.8, 0.7, far(), 0.72, 0, -3.35); const skylight = add(office, new PlaneGeometry(0.75, 0.4), dark, 0.72, 0.99, -3.1); skylight.rotation.x = -0.75;
   // the harbour
-  add(world, new BoxGeometry(1.3, 0.02, 1.5), new MeshStandardMaterial({ color: '#17475a', roughness: 0.15, metalness: 0.2 }), 3.42, 0.005, -1.1).receiveShadow = true;
-  for (const [x, z] of [[2.95, -0.62], [3.35, -0.62]] as const) add(world, rod(0.04, 0.05, 1.7, 8), farther(), x, 0.85, z);
-  block(world, 0.62, 0.3, 0.34, far(), 3.15, 1.62, -0.62); const jib = block(world, 1.5, 0.07, 0.07, farther(), 3.35, 1.98, -0.62); jib.rotation.z = 0.12;
-  add(world, rod(0.008, 0.008, 0.95, 5), charcoal(), 3.95, 1.6, -0.62);
-  for (const [x, z, m] of [[3.78, -0.62, far()], [3.5, -1.62, farther()]] as const) block(world, 0.42, 0.22, 0.24, m, x, 0.06, z);
+  add(harbour, new BoxGeometry(1.3, 0.02, 1.5), new MeshStandardMaterial({ color: '#17475a', roughness: 0.15, metalness: 0.2 }), 3.42, 0.005, -1.1).receiveShadow = true;
+  for (const [x, z] of [[2.95, -0.62], [3.35, -0.62]] as const) add(harbour, rod(0.04, 0.05, 1.7, 8), farther(), x, 0.85, z);
+  block(harbour, 0.62, 0.3, 0.34, far(), 3.15, 1.62, -0.62); const jib = block(harbour, 1.5, 0.07, 0.07, farther(), 3.35, 1.98, -0.62); jib.rotation.z = 0.12;
+  add(harbour, rod(0.008, 0.008, 0.95, 5), charcoal(), 3.95, 1.6, -0.62);
+  for (const [x, z, m] of [[3.78, -0.62, far()], [3.5, -1.62, farther()]] as const) block(harbour, 0.42, 0.22, 0.24, m, x, 0.06, z);
 }
 
 /** A cat, asleep on the bakery's step until there's something worth getting up for. */
@@ -354,16 +376,17 @@ function tramCar(world: Group, lit: Material) {
 }
 
 export function createCityView(calm: boolean): CityView {
-  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), world = new Group(), parts: Record<District, Group> = { 1: new Group(), 2: new Group(), 3: new Group(), 4: new Group(), 5: new Group(), 6: new Group() }, powerAway = new Group(), clockAway = new Group(), hallAway = new Group();
-  scene.add(world, powerAway, clockAway, hallAway, ...Object.values(parts));
+  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), world = new Group(), parts: Record<District, Group> = { 1: new Group(), 2: new Group(), 3: new Group(), 4: new Group(), 5: new Group(), 6: new Group(), 7: new Group() }, powerAway = new Group(), clockAway = new Group(), hallAway = new Group(), harbourAway = new Group();
+  scene.add(world, powerAway, clockAway, hallAway, harbourAway, ...Object.values(parts));
   const windows = new MeshStandardMaterial({ color: '#27414a', emissive: '#ffb84d', emissiveIntensity: 0, roughness: 0.4 }), inTram = windows.clone();
-  skyline(world, parts[1], powerAway, clockAway, hallAway);
+  skyline(world, parts[1], powerAway, clockAway, hallAway, harbourAway);
   streetGround(parts[1]); street(parts[1], windows);
   squareGround(parts[2]); square(parts[2], windows);
   yardGround(parts[3]); yard(parts[3], windows);
   powerGround(parts[4]); powerYard(parts[4], windows);
   towerGround(parts[5]); towerSquare(parts[5], windows);
   hallGround(parts[6]); hallSquare(parts[6], windows);
+  harbourGround(parts[7]); harbourQuay(parts[7], windows);
   const pet = cat(parts[1]), car = tramCar(parts[1], inTram);
   const things = Object.fromEntries(IDS.map(id => { const t = thingFor(id), { at, size, in: part } = PLACES[id]; t.group.position.set(...at); t.group.scale.setScalar(size); parts[part].add(t.group); return [id, t]; })) as Record<ChipId, Thing>;
   const middle = Object.fromEntries(IDS.map(id => [id, new Vector3(...PLACES[id].at).add(new Vector3(0, PLACES[id].size * 0.55, 0.1))])) as Record<ChipId, Vector3>;
@@ -376,7 +399,7 @@ export function createCityView(calm: boolean): CityView {
   moon.shadow.bias = -0.0005;
   moon.shadow.normalBias = 0.02;
   moon.shadow.camera.near = 5;
-  const lights = (['lamp', 'sign', 'bakery', 'tram', 'board', 'library', 'roof', 'inverter', 'line', 'market', 'station', 'door'] as const).map(id => { const light = new PointLight('#ffb768', 0, 0, 2); light.position.copy(middle[id]).add(new Vector3(0.05, id === 'lamp' || id === 'tram' ? 0.25 : -0.1, 0.45)); return { id, light }; });
+  const lights = (['lamp', 'sign', 'bakery', 'tram', 'board', 'library', 'roof', 'inverter', 'line', 'market', 'station', 'door', 'quay', 'ship'] as const).map(id => { const light = new PointLight('#ffb768', 0, 0, 2); light.position.copy(middle[id]).add(new Vector3(0.05, id === 'lamp' || id === 'tram' ? 0.25 : -0.1, 0.45)); return { id, light }; });
   scene.add(sky, fill, moon, moon.target, ...lights.map(l => l.light));
 
   const beacon = glowSprite(); // draws the eye to the suggested next thing
@@ -395,7 +418,7 @@ export function createCityView(calm: boolean): CityView {
   const power = Object.fromEntries(IDS.map(id => [id, 0])) as Record<ChipId, number>;
 
   function tick(dt: number): ReturnType<View['tick']> {
-    const ringing = (state.district === 1 && ((state.power.alarm ?? 0) > 0 || power.alarm > 0)) || (state.district === 3 && power.watch > 0) || (state.district === 4 && power.bell + power.crier > 0) || (state.district === 5 && power.turnstile + power.tower + power.station + power.adder > 0) || (state.district === 6 && state.awake.includes('crossroads')), // or a clock going round
+    const ringing = (state.district === 1 && ((state.power.alarm ?? 0) > 0 || power.alarm > 0)) || (state.district === 3 && power.watch > 0) || (state.district === 4 && power.bell + power.crier > 0) || (state.district === 5 && power.turnstile + power.tower + power.station + power.adder > 0) || (state.district === 6 && state.awake.includes('crossroads')) || (state.district === 7 && power.shipbell + power.ship > 0), // or a clock going round
        alive = !calm && (state.awake.length > 0 || state.next !== null);
     if (!changed && !alive && !ringing) return 'still';
     if (!calm) time += dt;
@@ -437,10 +460,11 @@ export function createCityView(calm: boolean): CityView {
     show(to) {
       if (to.district !== state.district) first = true; // another part of the city is as it is, and doesn't wake up while you watch
       state = to;
-      for (const part of [1, 2, 3, 4, 5, 6] as const) parts[part].visible = part === to.district;
+      for (const part of [1, 2, 3, 4, 5, 6, 7] as const) parts[part].visible = part === to.district;
       powerAway.visible = to.district !== 4;
       clockAway.visible = to.district !== 5;
       hallAway.visible = to.district !== 6;
+      harbourAway.visible = to.district !== 7;
       changed = true;
     },
     towards(id) { by = id; },

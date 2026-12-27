@@ -405,7 +405,44 @@ function hallDoor(): Thing {
   return { group, glows: true, show(p) { leaf.rotation.y = -p * 1.5; hot.emissiveIntensity = p * 1.6; } };
 }
 
-const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace, bell: tramBell, crier: townCrier, line: linePole, market: teaStall, signal: tramSignal, coats: coatStand, turnstile: turnstilePost, tower: clockTower, station: stationClock, adder: addingMachine, ballots: ballotBoxes, lift: liftShaft, crossroads: roadLights, post: parcelShelves, door: hallDoor };
+/** Crates on a pallet, which stack up neatly once everything's in order. */
+function crates(): Thing {
+  const group = new Group(), box = paint('#c08a4c', { contrast: 0.06, angle: 0 }), all = [[-0.3, 0.27, 0.05], [0.12, 0.27, 0.05], [-0.09, 0.67, 0.05]].map(([x, y, z], i) => { const c = new Group(); c.position.set(x!, y!, z!); group.add(c); add(c, softBox(0.4, 0.38, 0.4, 0.02), box); for (const s of [-0.15, 0.15]) add(c, softBox(0.42, 0.045, 0.42, 0.01), wood(), 0, s, 0); add(c, softBox(0.14, 0.1, 0.01, 0.004), i === 1 ? enamel() : cream(), 0, 0, 0.205); return c; });
+  add(group, softBox(1, 0.07, 0.56, 0.015), wood(), -0.02, 0.04, 0.05);
+  return { group, show(p) { all.forEach((c, i) => { c.rotation.y = (1 - p) * [0.5, -0.6, 0.9][i]!; c.rotation.z = i === 2 ? (1 - p) * 0.2 : 0; }); } };
+}
+/** A tall lamp for the edge of the quay, with a rope round its foot. */
+function quayLight(): Thing {
+  const group = new Group(), hot = glass();
+  add(group, turned([[0, 0], [0.17, 0], [0.15, 0.1], [0.08, 0.16], [0, 0.16]]), charcoal()); add(group, rod(0.03, 0.045, 1.1), teal(), 0, 0.68, 0); add(group, new TorusGeometry(0.12, 0.028, 8, 24), cream(), 0, 0.17, 0).rotation.x = Math.PI / 2;
+  const arm = add(group, new TorusGeometry(0.16, 0.022, 8, 20, Math.PI), teal(), 0.16, 1.22, 0); arm.castShadow = true; add(group, new ConeGeometry(0.17, 0.14, 24, 1, true), enamel(), 0.32, 1.2, 0); add(group, ball(0.085, 18), hot, 0.32, 1.13, 0);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.4; } };
+}
+/** A brass bell in a wooden frame. It swings when it's right. */
+function shipsBell(): Thing {
+  const group = new Group(), swing = new Group();
+  for (const x of [-0.32, 0.32]) { add(group, softBox(0.07, 0.95, 0.09, 0.015), wood(), x, 0.5, 0); add(group, softBox(0.1, 0.06, 0.4, 0.015), wood(), x, 0.03, 0); } add(group, softBox(0.82, 0.08, 0.11, 0.02), wood(), 0, 1, 0);
+  swing.position.y = 0.95; group.add(swing); add(swing, turned([[0.24, -0.5], [0.255, -0.47], [0.17, -0.3], [0.14, -0.14], [0.09, -0.07], [0, -0.06]], 32), brass); add(swing, ball(0.05, 12), charcoal(), 0, -0.52, 0); add(swing, rod(0.01, 0.01, 0.2, 6), cream(), 0, -0.64, 0);
+  return { group, moves: true, show(p, time) { swing.rotation.z = p * Math.sin(time * 3.2) * 0.38; } };
+}
+/** The customs shed's desk, with a barrier that lifts for whatever passes. */
+function customsGate(): Thing {
+  const group = new Group(), bar = new Group(), hot = glass();
+  add(group, softBox(0.44, 0.78, 0.42, 0.03), cream(), -0.34, 0.39, 0); add(group, softBox(0.54, 0.06, 0.52, 0.02), enamel(), -0.34, 0.81, 0); add(group, softBox(0.28, 0.24, 0.02, 0.01), charcoal(), -0.34, 0.56, 0.21); add(group, ball(0.05, 12), hot, -0.34, 0.88, 0.1);
+  bar.position.set(-0.06, 0.42, 0.18); group.add(bar); for (let i = 0; i < 5; i++) add(bar, softBox(0.15, 0.06, 0.05, 0.01), i % 2 ? cream() : enamel(), 0.075 + i * 0.15, 0, 0); add(group, softBox(0.06, 0.42, 0.06, 0.015), charcoal(), 0.66, 0.2, 0.18);
+  return { group, show(p) { bar.rotation.z = p * 1.15; hot.emissiveIntensity = p * 2; } };
+}
+/** The ship that takes the design away. Her lamps come on and her flag goes up when she may sail. */
+function steamer(): Thing {
+  const group = new Group(), hull = new Group(), flag = new Group(), hot = glass(); group.add(hull);
+  add(hull, softBox(1.15, 0.26, 0.42, 0.08), enamel(), -0.05, 0.15, 0); const bow = add(hull, new ConeGeometry(0.21, 0.42, 4), enamel(), 0.68, 0.17, 0); bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.scale.set(0.9, 1, 0.9); add(hull, softBox(1.2, 0.05, 0.46, 0.02), cream(), -0.03, 0.29, 0);
+  add(hull, softBox(0.52, 0.22, 0.3, 0.03), cream(), -0.22, 0.42, 0); add(hull, softBox(0.28, 0.17, 0.26, 0.03), cream(), -0.14, 0.61, 0); for (let i = 0; i < 3; i++) add(hull, ball(0.035, 10), hot, -0.38 + i * 0.16, 0.43, 0.15); add(hull, softBox(0.2, 0.08, 0.01, 0.004), hot, -0.14, 0.63, 0.135);
+  add(hull, rod(0.075, 0.085, 0.34, 16), teal(), -0.36, 0.7, 0); add(hull, rod(0.08, 0.08, 0.07, 16), charcoal(), -0.36, 0.88, 0); add(hull, softBox(0.24, 0.16, 0.24, 0.015), wood(), 0.26, 0.39, 0); add(hull, rod(0.012, 0.016, 0.85, 8), brass, 0.48, 0.7, 0);
+  flag.position.x = 0.48; hull.add(flag); add(flag, softBox(0.24, 0.15, 0.01, 0.004), teal(), -0.13, 0, 0);
+  return { group, moves: true, glows: true, show(p, time) { flag.position.y = 0.5 + p * 0.54; hot.emissiveIntensity = p * 1.9; hull.rotation.z = p * Math.sin(time * 1.1) * 0.03; hull.position.y = p * Math.sin(time * 1.5) * 0.015; } };
+}
+
+const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace, bell: tramBell, crier: townCrier, line: linePole, market: teaStall, signal: tramSignal, coats: coatStand, turnstile: turnstilePost, tower: clockTower, station: stationClock, adder: addingMachine, ballots: ballotBoxes, lift: liftShaft, crossroads: roadLights, post: parcelShelves, door: hallDoor, warehouse: crates, quay: quayLight, shipbell: shipsBell, customs: customsGate, ship: steamer };
 export const thingFor = (id: ChipId): Thing => MADE[id]();
 
 /** A switch for one of a chip's inputs, thrown to the right when it says 1. */
