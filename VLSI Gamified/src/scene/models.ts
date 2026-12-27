@@ -1,0 +1,194 @@
+// The things that the chips work. Each stands on the origin, about one unit tall, and is used both on the mat and in the city.
+import { BoxGeometry, CircleGeometry, DoubleSide, Group, MeshStandardMaterial, PlaneGeometry, TorusGeometry, type Object3D, type Sprite } from 'three';
+import { glowSprite } from '../../../src/scene/models';
+import { add, ball, brass, canvasTexture, paint, rod, softBox, strokes, turned } from '../../../src/scene/paint';
+import type { Level } from '../chip/circuit';
+import type { ChipId } from '../game/game';
+
+export interface Thing { group: Group; glows?: true; /* it lights up what's round it */ /** power is 0 to 1, and time only moves if things may. */ show(power: number, time: number): void }
+
+/** How brightly a level works what it's joined to. */
+const BRIGHT: Record<Level, number> = { 1: 1, 'kept 1': 1, 'weak 1': 0.4, fight: 0.3, 'weak 0': 0.12, 0: 0, 'kept 0': 0, adrift: 0 };
+export const brightness = (level: Level) => BRIGHT[level];
+
+export const cream = () => paint('#f0dcb4', { contrast: 0.03 }), enamel = () => paint('#d63f2b', { contrast: 0.03 }, 0.5), teal = () => paint('#1f6d6a', { contrast: 0.05 }), charcoal = () => paint('#26363a', { contrast: 0.03 }), wood = () => paint('#93592e', { angle: 0, wobble: 0.1 });
+
+const glass = () => new MeshStandardMaterial({ color: '#8fa6a3', emissive: '#ffb84d', emissiveIntensity: 0, roughness: 0.35 });
+function halo(parent: Object3D, x: number, y: number, z: number, size: number): Sprite {
+  const s = glowSprite();
+  s.position.set(x, y, z);
+  s.scale.setScalar(size);
+  parent.add(s);
+  return s;
+}
+
+function streetLamp(): Thing {
+  const group = new Group(), hot = glass();
+  add(group, turned([[0, 0], [0.17, 0], [0.17, 0.05], [0.08, 0.12], [0.045, 0.2], [0, 0.2]]), charcoal());
+  add(group, rod(0.028, 0.04, 0.6), charcoal(), 0, 0.42, 0);
+  add(group, rod(0.13, 0.085, 0.22, 6), hot, 0, 0.83, 0);
+  add(group, turned([[0, 0], [0.09, 0], [0.06, 0.03], [0, 0.03]]), brass, 0, 0.7, 0);
+  add(group, turned([[0, 0.17], [0.02, 0.13], [0.17, 0.02], [0.17, 0], [0, 0]], 6), teal(), 0, 0.94, 0);
+  const light = halo(group, 0, 0.83, 0.1, 1.3);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.6; light.material.opacity = p * 0.8; } };
+}
+
+/** A fishmonger's sign: a board with a fish on it that lights up. */
+function shopSign(): Thing {
+  const group = new Group(), face = canvasTexture(256, 176, g => {
+    strokes(g, '#a92f20', { count: 120, contrast: 0.03 });
+    g.fillStyle = '#fff1cf';
+    g.beginPath(); g.ellipse(112, 88, 74, 40, 0, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(168, 88); g.lineTo(226, 44); g.lineTo(214, 88); g.lineTo(226, 132); g.fill();
+    g.fillStyle = '#a92f20';
+    g.beginPath(); g.arc(66, 80, 7, 0, 7); g.fill();
+    g.strokeStyle = '#a92f20'; g.lineWidth = 5;
+    g.beginPath(); g.arc(68, 88, 32, -0.9, 0.9); g.stroke();
+  }), lit = new MeshStandardMaterial({ map: face, emissive: '#ffd28a', emissiveMap: face, emissiveIntensity: 0, roughness: 0.6 });
+  add(group, rod(0.03, 0.03, 0.42), charcoal(), 0, 0.2, 0);
+  add(group, turned([[0, 0], [0.2, 0], [0.18, 0.05], [0, 0.05]]), charcoal());
+  add(group, softBox(1, 0.68, 0.12, 0.03, 0.08), teal(), 0, 0.72, 0);
+  add(group, new PlaneGeometry(0.86, 0.56), lit, 0, 0.72, 0.063);
+  const light = halo(group, 0, 0.72, 0.15, 1.9);
+  return { group, glows: true, show(p) { lit.emissiveIntensity = p * 1.5; light.material.opacity = p * 0.42; } };
+}
+
+function bakeryWindow(): Thing {
+  const group = new Group(), pane = glass(), trim = cream();
+  add(group, softBox(1.24, 0.9, 0.12, 0.03), paint('#c9713f', { angle: 0 }), 0, 0.46, 0);
+  add(group, new PlaneGeometry(1.06, 0.7), pane, 0, 0.48, 0.064);
+  for (const x of [-0.18, 0.18]) add(group, new BoxGeometry(0.03, 0.7, 0.03), trim, x, 0.48, 0.07);
+  add(group, softBox(1.12, 0.05, 0.2, 0.015), trim, 0, 0.13, 0.12);
+  const crust = paint('#b46f2f', { contrast: 0.08 });
+  for (const [x, wide] of [[-0.36, 0.13], [-0.02, 0.1], [0.34, 0.14]] as const) { const loaf = add(group, ball(wide, 16), crust, x, 0.21, 0.15); loaf.scale.set(1.1, 0.7, 0.7); }
+  const stripes = new MeshStandardMaterial({ map: canvasTexture(256, 64, g => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fbeccb' : '#c93826'; g.fillRect(i * 32, 0, 32, 64); } }), roughness: 0.9 });
+  const awning = add(group, new BoxGeometry(1.3, 0.03, 0.36), stripes, 0, 0.93, 0.18);
+  awning.rotation.x = 0.45;
+  const light = halo(group, 0, 0.45, 0.25, 1.9);
+  return { group, glows: true, show(p) { pane.emissiveIntensity = p * 1.7; light.material.opacity = p * 0.42; } };
+}
+
+function alarmBell(): Thing {
+  const group = new Group(), bell = new Group();
+  add(group, softBox(0.72, 0.82, 0.14, 0.03), enamel(), 0, 0.42, 0);
+  bell.position.set(0, 0.5, 0.08);
+  group.add(bell);
+  add(bell, turned([[0, 0.17], [0.09, 0.16], [0.19, 0.1], [0.24, 0.02], [0.25, 0], [0.2, 0.01], [0, 0.05]]), brass).rotation.x = Math.PI / 2;
+  add(bell, ball(0.035), charcoal(), 0, 0, 0.19);
+  const hammer = add(group, rod(0.016, 0.016, 0.26), charcoal(), 0.2, 0.18, 0.13);
+  hammer.rotation.z = 0.5;
+  const rings = [0, 1].map(i => { const m = new MeshStandardMaterial({ color: '#f0b93a', emissive: '#f0b93a', emissiveIntensity: 0.5, transparent: true, opacity: 0 }), ring = add(group, new TorusGeometry(0.36 + i * 0.12, 0.013, 6, 40), m, 0, 0.5, 0.14); ring.castShadow = false; return m; });
+  return {
+    group,
+    show(p, time) {
+      bell.rotation.z = p * Math.sin(time * 31) * 0.07;
+      hammer.rotation.z = 0.5 + p * Math.sin(time * 31) * 0.12;
+      rings.forEach((m, i) => { m.opacity = p * (0.75 - i * 0.3); }); // steady, so it can be seen without moving, and nothing flashes
+    },
+  };
+}
+
+function tramLamp(): Thing {
+  const group = new Group(), hot = glass();
+  add(group, turned([[0, 0], [0.16, 0], [0.15, 0.05], [0.05, 0.08], [0, 0.08]]), charcoal());
+  add(group, rod(0.03, 0.035, 0.86), enamel(), 0, 0.45, 0);
+  const plate = canvasTexture(128, 128, g => { strokes(g, '#f7ecd0', { count: 60, contrast: 0.02 }); g.strokeStyle = '#1d6a68'; g.lineWidth = 12; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.stroke(); g.fillStyle = '#c93826'; g.fillRect(34, 36, 60, 15); g.fillRect(56, 36, 16, 60); });
+  add(group, rod(0.2, 0.2, 0.035, 32), teal(), 0, 0.62, 0.03).rotation.x = Math.PI / 2;
+  add(group, new CircleGeometry(0.18, 32), new MeshStandardMaterial({ map: plate, roughness: 0.7 }), 0, 0.62, 0.052);
+  add(group, ball(0.12), hot, 0, 0.99, 0);
+  add(group, turned([[0, 0], [0.1, 0], [0.1, 0.03], [0, 0.03]]), brass, 0, 0.88, 0);
+  const light = halo(group, 0, 0.99, 0.1, 1.3);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.6; light.material.opacity = p * 0.8; } };
+}
+
+/** Paper notices on a board, with a lamp over them. */
+function noticeBoard(): Thing {
+  const group = new Group(), hot = glass(), face = canvasTexture(256, 176, g => {
+    strokes(g, '#a9713f', { count: 140, contrast: 0.06, angle: 0 });
+    const sheet = (x: number, y: number, w: number, h: number, turn: number, colour: string, mark: string) => {
+      g.save(); g.translate(x, y); g.rotate(turn);
+      g.fillStyle = '#0003'; g.fillRect(3, 4, w, h); g.fillStyle = colour; g.fillRect(0, 0, w, h);
+      g.fillStyle = mark; g.fillRect(8, 9, w - 16, 9); g.fillStyle = '#17302f88'; for (let i = 28; i < h - 8; i += 11) g.fillRect(8, i, w - 16 - (i % 3) * 7, 4);
+      g.fillStyle = '#c93826'; g.beginPath(); g.arc(w / 2, 4, 4, 0, 7); g.fill(); g.restore();
+    };
+    sheet(22, 26, 82, 118, -0.05, '#fffdf5', '#c93826'); sheet(122, 20, 62, 74, 0.06, '#ffefb8', '#1d6a68'); sheet(130, 104, 96, 52, -0.03, '#d8e8e6', '#17302f'); sheet(196, 24, 44, 66, 0.1, '#fffdf5', '#f0b93a');
+  }), lit = new MeshStandardMaterial({ map: face, emissive: '#ffe2ae', emissiveMap: face, emissiveIntensity: 0, roughness: 0.8 });
+  for (const x of [-0.45, 0.45]) add(group, rod(0.035, 0.04, 0.96), charcoal(), x, 0.48, 0);
+  add(group, softBox(1.02, 0.7, 0.1, 0.02), wood(), 0, 0.62, 0);
+  add(group, new PlaneGeometry(0.9, 0.58), lit, 0, 0.62, 0.052);
+  const hood = add(group, softBox(1.14, 0.05, 0.34, 0.015), teal(), 0, 1.02, 0.08);
+  hood.rotation.x = 0.3;
+  add(group, softBox(0.7, 0.045, 0.06, 0.015), hot, 0, 0.955, 0.14);
+  const light = halo(group, 0, 0.72, 0.2, 1.8);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.4; lit.emissiveIntensity = p * 0.55; light.material.opacity = p * 0.4; } };
+}
+
+/** A machine whose ticket slides out while it prints. */
+function ticketMachine(): Thing {
+  const group = new Group(), ready = glass(), paper = canvasTexture(64, 128, g => { g.fillStyle = '#fbeccb'; g.fillRect(0, 0, 64, 128); g.fillStyle = '#c93826'; for (const y of [10, 74]) g.fillRect(8, y, 48, 12); g.fillStyle = '#17302f99'; for (const y of [30, 40, 94, 104]) g.fillRect(8, y, 48, 5); g.strokeStyle = '#17302f88'; g.setLineDash([6, 5]); g.lineWidth = 2; g.beginPath(); g.moveTo(0, 64); g.lineTo(64, 64); g.stroke(); });
+  add(group, softBox(0.62, 0.98, 0.4, 0.05), enamel(), 0, 0.5, 0);
+  add(group, softBox(0.7, 0.06, 0.48, 0.02), charcoal(), 0, 0.03, 0); add(group, softBox(0.66, 0.06, 0.44, 0.02), cream(), 0, 1, 0);
+  add(group, softBox(0.46, 0.26, 0.03, 0.01), cream(), 0, 0.78, 0.2);
+  add(group, new BoxGeometry(0.025, 0.12, 0.02), charcoal(), 0.13, 0.78, 0.22); // the coin slot
+  add(group, ball(0.045, 14), ready, -0.12, 0.78, 0.225);
+  add(group, softBox(0.4, 0.07, 0.08, 0.02), charcoal(), 0, 0.5, 0.2);
+  const ticket = new Group(); ticket.position.set(0, 0.48, 0.25); group.add(ticket);
+  const sheet = add(ticket, new PlaneGeometry(0.2, 0.36), new MeshStandardMaterial({ map: paper, roughness: 0.9, side: DoubleSide }), 0, -0.18, 0.02); sheet.rotation.x = -0.12;
+  return { group, show(p) { ready.emissiveIntensity = p * 2.2; ticket.scale.y = Math.max(0.02, p); ticket.visible = p > 0.02; } };
+}
+
+/** A barrier that comes down when it's shut. */
+function fareGate(): Thing {
+  const group = new Group(), arm = new Group(), stripes = new MeshStandardMaterial({ map: canvasTexture(256, 32, g => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fbeccb' : '#c93826'; g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32 + 32, 0); g.lineTo(i * 32 + 22, 32); g.lineTo(i * 32 - 10, 32); g.fill(); } }), roughness: 0.7 });
+  add(group, softBox(1.24, 0.05, 0.42, 0.02), charcoal(), 0, 0.025, 0);
+  add(group, softBox(0.24, 0.72, 0.34, 0.04), teal(), -0.46, 0.4, 0); add(group, softBox(0.28, 0.05, 0.38, 0.02), cream(), -0.46, 0.78, 0);
+  add(group, softBox(0.13, 0.5, 0.2, 0.03), teal(), 0.5, 0.28, 0); add(group, softBox(0.17, 0.05, 0.24, 0.02), cream(), 0.5, 0.54, 0);
+  for (const y of [0.66, 0.54]) add(group, new BoxGeometry(0.1, 0.018, 0.01), brass, -0.46, y, 0.175); // a slot for each coin
+  arm.position.set(-0.36, 0.6, 0.1); group.add(arm);
+  add(arm, softBox(0.9, 0.075, 0.045, 0.012), stripes, 0.42, 0, 0); add(arm, ball(0.055, 14), brass);
+  return { group, show(p) { arm.rotation.z = (1 - p) * 1.15; } };
+}
+
+/** A kiosk whose shutter rolls down over the papers. */
+function newsStand(): Thing {
+  const group = new Group(), shutter = new Group();
+  add(group, softBox(1.1, 0.36, 0.5, 0.03), teal(), 0, 0.18, 0); add(group, softBox(1.18, 0.045, 0.62, 0.015), wood(), 0, 0.38, 0.04);
+  add(group, softBox(1.02, 0.56, 0.05, 0.02), charcoal(), 0, 0.68, -0.2);
+  for (const x of [-0.51, 0.51]) add(group, softBox(0.07, 0.62, 0.46, 0.02), teal(), x, 0.7, 0);
+  for (const [i, colour] of ['#fffdf5', '#f0b93a', '#c93826', '#d8e8e6'].entries()) { const pile = add(group, softBox(0.19, 0.09 + (i % 2) * 0.04, 0.24, 0.01), paint(colour, { contrast: 0.03 }), -0.34 + i * 0.226, 0.46, 0.1); pile.rotation.y = (i - 1.5) * 0.06; }
+  for (const x of [-0.27, 0, 0.27]) add(group, softBox(0.2, 0.26, 0.012, 0.005), paint(x ? '#fffdf5' : '#ffefb8', { contrast: 0.03 }), x, 0.76, -0.165);
+  const awning = add(group, new BoxGeometry(1.26, 0.035, 0.46), new MeshStandardMaterial({ map: canvasTexture(256, 64, g => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fbeccb' : '#1d6a68'; g.fillRect(i * 32, 0, 32, 64); } }), roughness: 0.9 }), 0, 1.03, 0.16);
+  awning.rotation.x = 0.35;
+  add(group, softBox(1.14, 0.1, 0.56, 0.03), enamel(), 0, 1.05, -0.04);
+  shutter.position.set(0, 1, 0.215); group.add(shutter);
+  const slats = add(shutter, new BoxGeometry(0.96, 0.6, 0.025), new MeshStandardMaterial({ map: canvasTexture(64, 128, g => { g.fillStyle = '#93a3a3'; g.fillRect(0, 0, 64, 128); for (let y = 0; y < 128; y += 16) { g.fillStyle = '#5f7071'; g.fillRect(0, y, 64, 4); g.fillStyle = '#b7c4c3'; g.fillRect(0, y + 5, 64, 3); } }), roughness: 0.5, metalness: 0.3 }), 0, -0.3, 0);
+  slats.castShadow = true;
+  return { group, show(p) { shutter.scale.y = Math.max(0.05, p); } };
+}
+
+/** A cabinet of drawers, with a reading lamp on it. */
+function libraryCabinet(): Thing {
+  const group = new Group(), hot = glass();
+  add(group, softBox(0.96, 0.62, 0.42, 0.03), wood(), 0, 0.34, 0); add(group, softBox(1.04, 0.05, 0.5, 0.02), wood(), 0, 0.67, 0); add(group, softBox(1, 0.05, 0.46, 0.02), charcoal(), 0, 0.025, 0);
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) { const x = -0.33 + i * 0.22, y = 0.17 + row * 0.18, out = row === 1 && i === 2 ? 0.09 : 0; add(group, softBox(0.19, 0.145, 0.03 + out * 2, 0.008), cream(), x, y, 0.215 + out); add(group, ball(0.018, 10), brass, x, y - 0.02, 0.24 + out * 2); }
+  add(group, turned([[0, 0], [0.1, 0], [0.09, 0.03], [0, 0.04]]), brass, 0.18, 0.69, 0); add(group, rod(0.014, 0.014, 0.26, 10), brass, 0.18, 0.83, 0);
+  add(group, turned([[0.05, 0.13], [0.18, 0], [0.165, 0], [0.04, 0.12]]), teal(), 0.18, 0.93, 0); add(group, ball(0.06, 14), hot, 0.18, 0.955, 0);
+  add(group, softBox(0.24, 0.05, 0.17, 0.01), enamel(), -0.24, 0.72, 0.02); add(group, softBox(0.21, 0.045, 0.16, 0.01), teal(), -0.23, 0.77, 0.01);
+  const light = halo(group, 0.18, 0.93, 0.12, 1.3);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.6; light.material.opacity = p * 0.75; } };
+}
+
+const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet };
+export const thingFor = (id: ChipId): Thing => MADE[id]();
+
+/** A switch for one of a chip's inputs, thrown to the right when it says 1. */
+export function lever(): { group: Group; throw(to: number): void } {
+  const group = new Group(), arm = new Group();
+  add(group, softBox(0.5, 0.14, 0.34, 0.03), cream(), 0, 0.07, 0);
+  add(group, softBox(0.3, 0.03, 0.09, 0.01), charcoal(), 0, 0.145, 0);
+  arm.position.y = 0.13;
+  group.add(arm);
+  add(arm, rod(0.022, 0.03, 0.32), brass, 0, 0.16, 0);
+  add(arm, ball(0.065), enamel(), 0, 0.34, 0);
+  return { group, throw(to) { arm.rotation.z = 0.55 - to * 1.1; } };
+}

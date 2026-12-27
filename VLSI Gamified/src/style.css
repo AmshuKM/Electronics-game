@@ -1,0 +1,65 @@
+/* Comes after the house's own styles, and only adds what the city needs: the table of cases, the checklist, and a tray that holds eight tools. */
+
+/* the table of every case */
+#cases { width: 100%; margin: 14px 0 0; border-collapse: separate; border-spacing: 0; border: 2px solid var(--ink); border-radius: 9px 12px 10px 13px; background: #fff; overflow: hidden; font-size: 15px; line-height: 1.3; text-align: center; font-variant-numeric: tabular-nums; }
+#cases th { padding: 5px 5px 6px; background: #cfdedd; font-weight: 700; }
+#cases td { padding: 5px; border-top: 1px solid #17302f2e; }
+#cases.many { font-size: 14px; line-height: 1.2; }
+#cases.many th { padding: 3px 4px; }
+#cases.many td { padding: 2px 4px; }
+#cases .now td { background: #ffe9b0; }
+#cases .now td:first-child { box-shadow: inset 6px 0 0 var(--mustard); }
+#cases .right::before, #cases .wrong::before { display: inline-block; width: 1.35em; font-weight: 700; }
+#cases .right::before { content: '\2713'; color: #15615f; }
+#cases .wrong::before { content: '\2717'; color: #a92a18; }
+
+/* what a design does so far */
+#checks { display: grid; gap: 5px; margin: 0 0 14px; padding: 0; list-style: none; }
+#checks li { position: relative; padding-left: 32px; line-height: 1.45; }
+#checks li::before { content: ''; position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: 7px 6px 8px 5px; background: #fff; }
+#checks .done::before { content: '\2713'; border-color: var(--teal); background: var(--teal); color: #fff; font: 700 16px/18px sans-serif; text-align: center; }
+
+/* the tray */
+#tray .tile { flex: 0 1 88px; min-width: 62px; font-size: 17px; }
+#tray .tile svg { width: 100%; max-width: 54px; height: 44px; }
+#undo[aria-disabled='true'] { color: #17302f99; }
+#undo[aria-disabled='true'] svg { opacity: 0.45; }
+
+/* labels on the mat */
+#tags .on { background: var(--mustard); }
+#tags .press { min-height: 34px; padding: 4px 14px; }
+#tags .press::after { content: ''; position: absolute; inset: -7px -2px; } /* 44px to tap */
+#tags .press:hover { background: #fff1c9; }
+#tags .rail { background: #cfdedd; font-size: 13px; min-height: 22px; line-height: 1.2; }
+#readouts .hot { background: var(--tomato); color: #fff; }
+#readouts dt { white-space: nowrap; }
+/* the tile takes the keyboard's focus, but never a tap: those belong to the drawing underneath */
+#tile { pointer-events: none; border-radius: 10px; }
+
+#about h3 { margin: 0 0 4px; font: 22px/1.1 var(--letters); }
+#about { max-width: min(520px, calc(100vw - 32px)); }
+
+@media (max-width: 1100px) { #tray .tile { font-size: 15px; } }
+@media (max-width: 820px), (max-height: 500px) {
+  #tray { width: 100%; justify-content: safe center; gap: 6px; padding: 4px 8px; }
+  #tray .tile { flex: 1 1 0; min-width: 0; max-width: 78px; min-height: 54px; padding: 4px 2px 5px; font-size: 12.5px; }
+  #tray .tile svg { height: 24px; }
+  #cases { margin-top: 10px; font-size: 14px; }
+  #cases td, #cases th { padding: 2px 4px 3px; }
+  #tags .press { min-height: 28px; padding: 2px 10px; font-size: 14px; }
+  #tags .rail { font-size: 12px; min-height: 18px; padding: 0 6px; }
+}
+/* upright: the numbers fit beside the button that goes back, which leaves more room for the tile */
+@media (max-width: 820px) and (max-aspect-ratio: 1/1) {
+  #readouts { order: 0; width: auto; }
+  .at-mat #card { max-height: 40vh; }
+}
+@media (max-height: 500px) { #tags .rail { display: none; } } /* no room for them, and Look says it too */
+/* a high-contrast theme takes away every background, so these need an edge instead */
+@media (forced-colors: active) { #cases .now td { outline: 2px solid; outline-offset: -2px; } .tile[aria-pressed='true'] { outline: 3px solid; } }
+
+/* from one part of the city to another */
+#districts { display: flex; gap: 6px; }
+#districts [aria-pressed='true'] { background: var(--mustard); box-shadow: 0 3px 0 #0004, inset 0 0 0 2px var(--ink); }
+@media (max-width: 820px) and (max-aspect-ratio: 1/1) { #districts { order: 9; width: 100%; } #districts .chip { flex: 1; } }
+@media (forced-colors: active) { #districts [aria-pressed='true'] { outline: 3px solid; } }

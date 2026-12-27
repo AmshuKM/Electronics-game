@@ -1,0 +1,176 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, test } from 'vitest';
+import page from '../../index.html?raw';
+import { openStore } from '../../../src/save/store';
+import type { Zoom } from '../../../src/scene/zoom';
+import type { Spot } from '../chip/drawing';
+import type { Game } from '../game/game';
+import { emptySave, merge, parse, type Save } from '../save/record';
+import type { CityState } from '../scene/cityView';
+import { between, createApp, type App, type CityStage } from './app';
+
+let city: CityState, mat: Game, cursor: Spot | null, at: string, stored: string | null, refuse: boolean, moving: boolean, app: App, heard: string[], zoomed = 1, middle = 0.5, clock = 0;
+const stage = {
+  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
+  room: { show(state: CityState) { city = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'alarm' },
+  get moving() { return moving; }, go(to: string) { at = to; }, frame() {}, onFrame() {},
+} as unknown as CityStage;
+const storage = { getItem: () => stored, setItem(_: string, to: string) { if (refuse) throw new Error('full'); stored = to; } } as unknown as Storage;
+const kind = { key: 'silent-city', empty: emptySave, parse, merge };
+
+const $ = (id: string) => document.getElementById(id)!;
+const nameOf = (b: Element) => b.getAttribute('aria-label') ?? b.textContent!.trim();
+const find = (name: string) => [...document.querySelectorAll('button')].find(b => !b.closest('[hidden]') && (!b.closest('dialog') || b.closest('dialog')!.open) && nameOf(b).startsWith(name));
+const hit = (...names: string[]) => {
+  for (const name of names) {
+    const b = find(name);
+    if (!b) throw new Error(`no button called ${name} on "${title()}"`);
+    b.focus();
+    b.click();
+  }
+};
+const title = () => $('title').textContent, message = () => $('message').textContent, focused = () => nameOf(document.activeElement!);
+const table = () => [...$('cases').querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent).join('|'));
+const drag = (tool: string, from: Spot, ...to: Spot[]) => { hit(tool); app.down(...from); for (const spot of to) app.move(...spot, false); app.up(); };
+const key = (key: string, more: KeyboardEventInit = {}) => $('tile').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }));
+const load = () => {
+  document.body.innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('</body>')).replace(/<script.*<\/script>/, '');
+  heard = [];
+  app = createApp(stage, { on: true, play(e) { heard.push(e); } }, openStore(storage, kind), () => ++clock);
+};
+
+const RED = 'Draw red strip', BLUE = 'Draw blue wire', GREEN = 'Draw green strip', YELLOW = 'Draw yellow strip', JOINT = 'Put in a joint', RUB = 'Rub out the top layer', LOOK = 'Look at a square';
+const mendLamp = () => { hit('Street lamp', 'Open it'); drag(JOINT, [7, 3]); };
+const mendSign = () => { hit('Shop sign', 'Open it'); drag(RED, [5, 8], [5, 9]); };
+const block = (tool: string, x: number, y: number) => { drag(tool, [x, y], [x + 4, y]); drag(tool, [x + 4, y + 1], [x, y + 1]); };
+const mendBakery = () => { hit('Bakery window', 'Open it'); block(YELLOW, 3, 2); block(GREEN, 3, 7); drag(RUB, [14, 5]); drag(BLUE, [15, 4], [15, 6]); };
+const mendAlarm = () => { hit('Night alarm', 'Open it'); drag(RUB, [10, 3]); drag(RUB, [10, 3]); drag(BLUE, [10, 1], [10, 2]); drag(JOINT, [10, 2]); drag(JOINT, [6, 3]); drag(BLUE, [6, 4], [10, 4]); };
+const makeTram = () => {
+  hit('Tram stop lamp', 'Design it', 'Start me off'); block(YELLOW, 13, 2); block(GREEN, 13, 7); drag(RED, [15, 1], [15, 9]); drag(BLUE, [13, 1], [13, 2]);
+  drag(JOINT, [13, 2]); drag(BLUE, [17, 3], [17, 7]); drag(JOINT, [17, 3]); drag(JOINT, [17, 7]); drag(BLUE, [17, 5], [20, 5]); drag(BLUE, [12, 5], [15, 5]); drag(JOINT, [15, 5]);
+};
+
+beforeEach(() => { stored = null; refuse = moving = false; load(); });
+
+test('the first thing seen is the silent city, with one thing to open', () => {
+  expect(title()).toBe('The city is silent'); expect(city).toEqual({ district: 1, next: 'lamp', awake: [], power: {} });
+  expect($('shelf').hidden).toBe(true); expect(find('Undo')).toBeUndefined();
+  hit('Open the street lamp');
+  expect(at).toBe('mat'); expect(title()).toBe('It should come on at night'); expect(focused()).toBe('It should come on at night');
+  expect(table()).toEqual(['0|1|?', 'Now: 1|0|0, right']); // nobody has tried the other case yet
+});
+
+test('the street lamp can be mended by looking and tapping', () => {
+  hit('Open the street lamp', 'Daylight: 1, day'); expect(title()).toBe('Night, and still dark'); expect(table()).toEqual(['Now: 0|1|0, wrong', '1|0|0, right']);
+  drag(LOOK, [6, 3], [7, 3]); expect(message()).toBe('Blue wire: 0. Under it, yellow strip: 1.');
+  hit('The red strip is in the way'); expect(message()).toContain('already got past it'); expect(focused()).toBe('The red strip is in the way');
+  hit('A joint between the two'); drag(JOINT, [7, 3]);
+  expect(title()).toBe('And there it is'); expect(heard).toContain('lit');
+  hit('Back to the city'); expect(title()).toBe('One light is on'); expect(city).toEqual({ district: 1, next: 'sign', awake: ['lamp'], power: { lamp: 1 } });
+});
+
+test("all five, and the city runs the learner's own drawings", () => {
+  for (const [mend, heading] of [[mendLamp, 'That mended it. How did you know?'], [mendSign, 'That mended it. How did you know?'], [mendBakery, 'That mended it. How did you know?'], [mendAlarm, 'That mended it. How did you know?'], [makeTram, 'Somebody is waiting']] as const) {
+    mend(); expect(title()).toBe(heading); hit('Back to the city');
+  }
+  expect(title()).toBe('Lantern Street is awake'); expect(find('Go to the Drawing Office')).toBeDefined(); expect(city).toMatchObject({ next: null, power: { lamp: 1, sign: 1, bakery: 1, alarm: 0, tram: 0 } });
+  heard = []; hit('Night alarm', 'Open the back door'); expect(city.power.alarm).toBe(1); expect(heard).toContain('bell'); expect(focused()).toBe('Shut the back door');
+  hit('Shut the back door'); expect(city.power.alarm).toBe(0);
+  hit('Tram stop lamp', 'Press a button'); expect(city.power.tram).toBe(1);
+  hit('Street lamp', 'Let the sun up'); expect(city.power.lamp).toBe(0);
+});
+
+const mendTickets = () => { hit('Ticket machine', 'Open it'); drag(GREEN, [9, 1]); drag(JOINT, [9, 1]); };
+test('the other part of the city can be reached at any time, and shows only its own things', () => {
+  hit('The Drawing Office'); expect(title()).toBe('The Drawing Office is shut'); expect(find('Street lamp')).toBeUndefined(); expect(city).toMatchObject({ district: 2, next: 'board' }); expect(find('The Drawing Office')!.getAttribute('aria-pressed')).toBe('true');
+  mendTickets(); hit('Back to the city'); expect(title()).toBe('One chip is mended'); expect(city).toMatchObject({ district: 2, awake: ['tickets'], power: { tickets: 0 } });
+  hit('Ticket machine', 'Put a coin in'); expect(city.power.tickets).toBe(1);
+  hit('Lantern Street'); expect(title()).toBe('The city is silent'); expect(find('Notice board')).toBeUndefined();
+});
+test('the notice board has two answers, and its rules are listed once they have been checked', () => {
+  hit('The Drawing Office', 'Open the notice board', 'Daylight: 1'); expect(table()[0]).toBe('Now: 0|0|1|1, right|0, wrong'); expect($('checks').hidden).toBe(true); expect($('wide').textContent).toBe('11');
+  hit('Check the rules'); expect([...$('checks').children].map(c => c.textContent)).toEqual(['A clear square between neighbours: not yet', 'Red goes past every strip: not yet']);
+});
+test('a jammed machine takes no notice until the power is cut', () => {
+  hit('The Drawing Office', 'Ticket machine', 'Open it'); expect(find('Cut the power')).toBeUndefined();
+  hit('Slot empty'); expect($('heat').textContent).toBe('hot'); hit('Slot empty'); expect(message()).toContain('takes no notice'); expect(title()).toBe('Nothing gets through to it');
+  hit('Cut the power'); expect($('heat').textContent).toBe('cool'); expect(find('Cut the power')).toBeUndefined(); expect(focused()).toBe('What are the strips lying on?');
+});
+test('three inputs, and a table with nothing that it should be', () => {
+  hit('The Drawing Office', 'Library cell', 'Design it', 'Start me off', 'C: 0'); expect(mat.inputs).toEqual([false, false, true]); expect($('cases').querySelectorAll('th')).toHaveLength(4); expect(table()).toHaveLength(8);
+});
+test('zooming in never draws, and a second finger takes back what the first one did', () => {
+  hit('Shop sign', 'Open it', BLUE); app.down(1, 1); expect(mat.drawing).not.toBe(mat.chip.drawing);
+  app.cancel(); app.pinch({ x: 5, y: 5 }, { x: 5, y: 5 }, 2); app.move(4, 4, false); expect(mat.drawing).toBe(mat.chip.drawing); expect(zoomed).toBe(2);
+  hit('Full view'); expect(zoomed).toBe(1); expect(find('Zoom out')).toBeUndefined(); expect(focused()).toBe('Zoom in');
+  hit('Zoom in', 'Back to the city'); expect(zoomed).toBe(1); // and the next chip is seen whole
+});
+test('with Look in hand, one finger moves a mat that is zoomed in', () => {
+  hit('Shop sign', 'Open it', 'Zoom in'); app.down(5, 5); app.move(4, 5, false); app.up(); expect(middle).toBeGreaterThan(0.5); expect(zoomed).toBe(1.5);
+  const { drawing } = mat, was = middle; drag(BLUE, [1, 1], [1, 2]); expect(middle).toBe(was); expect(mat.drawing).not.toBe(drawing); // any other tool draws
+});
+
+test('taking a mended chip apart leaves it awake, and Reset touches only that chip', () => {
+  mendLamp(); hit('Back to the city'); mendSign(); hit('Reset'); expect(title()).toBe('Dark, and hot');
+  hit('Back to the city'); expect(city.power).toEqual({ lamp: 1, sign: 1 });
+  hit('Street lamp', 'Open it again'); expect(mat.word).toBe('works');
+});
+
+test('an unfinished drawing is still there after a reload', () => {
+  hit('Shop sign', 'Open it'); drag(BLUE, [1, 1], [1, 3]); const { drawing } = mat;
+  load(); expect(city.awake).toEqual([]); hit('Shop sign', 'Open it'); expect(mat.drawing).toBe(drawing);
+  hit('Undo'); expect(message()).toContain('nothing to undo'); // only what was drawn since it was opened
+});
+
+test('a stroke stays on the tile, joins up however fast it goes, and ends when the finger lifts', () => {
+  hit('Shop sign', 'Open it', BLUE);
+  app.down(9, 1); app.move(9, 4, false); app.move(50, 50, false); app.up(); app.move(1, 1, false);
+  expect(mat.drawing.split('\n').map(r => r[9]).join('')).toBe('bbbbbb....b'); expect(mat.drawing.split('\n')[1]![1]).toBe('.');
+  hit('Undo'); expect(mat.drawing).toBe(mat.chip.drawing);
+});
+test('nothing is drawn while the view is still moving', () => {
+  hit('Shop sign', 'Open it', BLUE); moving = true; app.down(9, 1); app.move(9, 3, false); expect(mat.drawing).toBe(mat.chip.drawing);
+});
+test('a switch on the mat can be thrown by tapping it', () => { hit('Night alarm', 'Open it'); app.down(1, -5); expect(mat.inputs).toEqual([false, true]); });
+
+test('the tile can be drawn on by keyboard alone', () => {
+  hit('Shop sign', 'Open it', RED); $('tile').focus(); expect(cursor).toEqual([5, 5]); expect($('told').textContent).toBe('Row 6, square 6. Red strip: 1.');
+  for (let i = 0; i < 2; i++) key('ArrowDown');
+  expect($('told').textContent).toContain('A switch, red over green. Its red is 1, so it\'s letting current through.'); expect(mat.drawing).toBe(mat.chip.drawing);
+  key('ArrowDown', { shiftKey: true }); key('ArrowDown', { shiftKey: true });
+  expect(mat.word).toBe('works'); expect(document.activeElement).toBe($('tile'));
+  hit('Undo'); expect(mat.word).toBe('fights'); // the whole run was one stroke
+  $('tile').focus(); for (let i = 0; i < 40; i++) key('ArrowLeft'); expect(cursor).toEqual([0, 9]);
+  key(' '); expect(mat.drawing.split('\n')[9]![0]).toBe('r'); expect($('told').textContent).toBe('Row 10, square 1. Red strip: nothing pulls it, so nobody knows.');
+  $('tile').blur(); expect(cursor).toBeNull();
+});
+
+test('the chip says when it is hot', () => { hit('Shop sign', 'Open it'); expect($('heat').textContent).toBe('cool'); hit('Daylight: 1'); expect($('heat').textContent).toBe('hot'); });
+test('stuck gives two hints, and never moves the story on', () => {
+  hit('Open the street lamp', 'Stuck?'); const first = message(); hit('Stuck?'); expect(message()).not.toBe(first); expect(title()).toBe('It should come on at night');
+});
+test('the same doors are caught giving two answers', () => {
+  hit('Night alarm', 'Open it', 'Front door', 'Back door', 'Back door'); expect(title()).toBe('Same doors, another answer');
+  expect(table()[2]).toBe('Now: 1|0|1|0, left over, wrong');
+  hit('Front door'); expect(table()[2]).toBe('1|0|1|1 and 0, wrong'); expect(heard).toContain('bell');
+});
+
+test('starting over clears every chip, and a browser that will not save says so', () => {
+  mendLamp(); hit('Back to the city', 'Start over'); hit('Start over'); // the second is in the dialog
+  document.querySelector<HTMLButtonElement>('#start-over button:last-child')!.click(); expect(city.awake).toEqual([]);
+  refuse = true; mendLamp(); expect(message()).toContain("won't save"); hit('Back to the city'); expect(city.awake).toEqual(['lamp']);
+});
+test("another tab's work survives", () => {
+  hit('Shop sign', 'Open it'); const other = openStore(storage, kind), was = other.load() as Save, drawing = mat.chip.drawing.replace('1gggg', '1gxgg');
+  other.write({ ...was, chips: { ...was.chips, bakery: { changed: 1, drawing: `${'b'.repeat(19)}`, did: [], step: 'watch' } } }); // the wrong size, so it's dropped when it's read
+  other.write({ ...emptySave, chips: { sign: { changed: 1, drawing, mended: drawing, did: [], step: 'works' } } });
+  hit('Daylight'); hit('Back to the city'); expect(city.awake).toEqual(['sign']);
+});
+
+test('a line between two squares never cuts a corner', () => {
+  for (const to of [[4, 3], [-2, 5], [0, 0], [3, 0]] as Spot[]) {
+    const spots = between([0, 0], to); let was: Spot = [0, 0];
+    for (const s of spots) { expect(Math.abs(s[0] - was[0]) + Math.abs(s[1] - was[1])).toBe(1); was = s; }
+    expect(was).toEqual(to);
+  }
+});

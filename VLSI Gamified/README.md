@@ -1,0 +1,46 @@
+# The silent city
+
+A model city worked by chips that were drawn wrong. You learn how computer chips are designed (VLSI) by drawing on them, seeing what your drawing really does, and waking the city up.
+
+The course has seven districts, from a single switch to sending a finished chip off to be made. All seven are in the [lesson plan](docs/lesson-plan.md). **The first two are built:**
+
+- **Lantern Street:** a street lamp, a shop sign, a bakery window and a night alarm, each with its own fault, then a tram stop lamp that's yours to design. You draw strips of green, yellow, red and blue, and a real circuit is worked out from the drawing.
+- **The Drawing Office:** a notice board, a ticket machine, a fare gate and a news-stand, then a library cell that can be any gate you like. Here a chip is worked out as a factory would make it, so breaking a rule does real harm.
+
+The buildings of the other five stand in the city, dark. Two buttons at the top go from one district to the other, and nothing is locked.
+
+## Run it
+
+It shares one install with the living house, so run these in the folder above this one. You need Node.js 22 or newer.
+
+```
+npm install
+npm run city     # play it at http://localhost:5175
+npm test         # check all three games
+npm run build    # make the finished files in VLSI Gamified/dist/
+```
+
+## Find your way around
+
+- `src/chip` knows nothing about cities or lessons. `drawing.ts` is a chip's drawing, kept as text with one letter for each square. `circuit.ts` reads a circuit out of a drawing, works out what every wire carries, and tries every case. `factory.ts` checks a drawing against the factory's rules, and says what would come out.
+- `src/chips` describes each chip as data: its drawing, its pads, what it ought to do, and its story. `city.ts` lists them, and says what the card in the city shows.
+- `src/game` moves the story on. `src/save` keeps progress in the browser.
+- `src/scene` draws the city and the mat in 3D. `src/ui` is the card, the tools, the labels and drawing by keyboard.
+- The stage, paint, card styling, storage and sound come from the living house, in `../src`.
+
+## Add a chip
+
+Write one file like `src/chips/lamp.ts`, add it to `CHIPS` in `src/chips/city.ts`, and give it a place in `src/scene/cityView.ts` and a model in `src/scene/models.ts`. Any drawing that does what its `want` says counts as mended, so there's no list of right answers to keep.
+
+`src/chips/tram.ts` shows the other kind: a design brief, where nothing is broken. `src/chips/library.ts` is a brief where the learner's own drawing decides what's right.
+
+A chip with a `factory` gets made as well as drawn: its rules are checked, `well` says how many rows deep the well is, and `slot` how wide its strips may be. Add a `plan`, and the roads in the drawing are set beside the ones that were asked for.
+
+In a drawing, `g`, `y`, `r` and `b` are the four colours. A capital has blue on top, `x` and `z` are red crossing green and yellow, and `1`, `2` and `3` are joints from blue down to green, yellow and red.
+
+## Read more
+
+- [Lesson plan](docs/lesson-plan.md)
+- [Lantern Street design](docs/superpowers/specs/2026-12-27-lantern-street-design.md)
+- [Drawing Office design](docs/superpowers/specs/2026-12-27-drawing-office-design.md)
+- [Lantern Street build plan](docs/superpowers/plans/2026-12-27-lantern-street.md)
