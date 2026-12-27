@@ -5,13 +5,14 @@ import { openStore } from '../../../src/save/store';
 import type { Zoom } from '../../../src/scene/zoom';
 import type { Spot } from '../chip/drawing';
 import type { Game } from '../game/game';
+import type { Run } from '../wafer/job';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { CityState } from '../scene/cityView';
 import { between, createApp, type App, type CityStage } from './app';
 
-let city: CityState, mat: Game, cursor: Spot | null, at: string, stored: string | null, refuse: boolean, moving: boolean, app: App, heard: string[], zoomed = 1, middle = 0.5, clock = 0;
+let bench: Run, city: CityState, mat: Game, cursor: Spot | null, at: string, stored: string | null, refuse: boolean, moving: boolean, app: App, heard: string[], zoomed = 1, middle = 0.5, clock = 0;
 const stage = {
-  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
+  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, showRun(run: Run) { bench = run; }, columnAt: (x: number, y: number) => (y === 0 ? x : null), zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
   room: { show(state: CityState) { city = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'alarm' },
   get moving() { return moving; }, go(to: string) { at = to; }, frame() {}, onFrame() {},
 } as unknown as CityStage;
@@ -82,22 +83,22 @@ test("all five, and the city runs the learner's own drawings", () => {
 
 const mendTickets = () => { hit('Ticket machine', 'Open it'); drag(GREEN, [9, 1]); drag(JOINT, [9, 1]); };
 test('the other part of the city can be reached at any time, and shows only its own things', () => {
-  hit('The Drawing Office'); expect(title()).toBe('The Drawing Office is shut'); expect(find('Street lamp')).toBeUndefined(); expect(city).toMatchObject({ district: 2, next: 'board' }); expect(find('The Drawing Office')!.getAttribute('aria-pressed')).toBe('true');
+  hit('Drawing Office'); expect(title()).toBe('The Drawing Office is shut'); expect(find('Street lamp')).toBeUndefined(); expect(city).toMatchObject({ district: 2, next: 'board' }); expect(find('Drawing Office')!.getAttribute('aria-pressed')).toBe('true');
   mendTickets(); hit('Back to the city'); expect(title()).toBe('One chip is mended'); expect(city).toMatchObject({ district: 2, awake: ['tickets'], power: { tickets: 0 } });
   hit('Ticket machine', 'Put a coin in'); expect(city.power.tickets).toBe(1);
   hit('Lantern Street'); expect(title()).toBe('The city is silent'); expect(find('Notice board')).toBeUndefined();
 });
 test('the notice board has two answers, and its rules are listed once they have been checked', () => {
-  hit('The Drawing Office', 'Open the notice board', 'Daylight: 1'); expect(table()[0]).toBe('Now: 0|0|1|1, right|0, wrong'); expect($('checks').hidden).toBe(true); expect($('wide').textContent).toBe('11');
+  hit('Drawing Office', 'Open the notice board', 'Daylight: 1'); expect(table()[0]).toBe('Now: 0|0|1|1, right|0, wrong'); expect($('checks').hidden).toBe(true); expect($('wide').textContent).toBe('11');
   hit('Check the rules'); expect([...$('checks').children].map(c => c.textContent)).toEqual(['A clear square between neighbours: not yet', 'Red goes past every strip: not yet']);
 });
 test('a jammed machine takes no notice until the power is cut', () => {
-  hit('The Drawing Office', 'Ticket machine', 'Open it'); expect(find('Cut the power')).toBeUndefined();
+  hit('Drawing Office', 'Ticket machine', 'Open it'); expect(find('Cut the power')).toBeUndefined();
   hit('Slot empty'); expect($('heat').textContent).toBe('hot'); hit('Slot empty'); expect(message()).toContain('takes no notice'); expect(title()).toBe('Nothing gets through to it');
   hit('Cut the power'); expect($('heat').textContent).toBe('cool'); expect(find('Cut the power')).toBeUndefined(); expect(focused()).toBe('What are the strips lying on?');
 });
 test('three inputs, and a table with nothing that it should be', () => {
-  hit('The Drawing Office', 'Library cell', 'Design it', 'Start me off', 'C: 0'); expect(mat.inputs).toEqual([false, false, true]); expect($('cases').querySelectorAll('th')).toHaveLength(4); expect(table()).toHaveLength(8);
+  hit('Drawing Office', 'Library cell', 'Design it', 'Start me off', 'C: 0'); expect(mat.inputs).toEqual([false, false, true]); expect($('cases').querySelectorAll('th')).toHaveLength(4); expect(table()).toHaveLength(8);
 });
 test('zooming in never draws, and a second finger takes back what the first one did', () => {
   hit('Shop sign', 'Open it', BLUE); app.down(1, 1); expect(mat.drawing).not.toBe(mat.chip.drawing);
@@ -108,6 +109,24 @@ test('zooming in never draws, and a second finger takes back what the first one 
 test('with Look in hand, one finger moves a mat that is zoomed in', () => {
   hit('Shop sign', 'Open it', 'Zoom in'); app.down(5, 5); app.move(4, 5, false); app.up(); expect(middle).toBeGreaterThan(0.5); expect(zoomed).toBe(1.5);
   const { drawing } = mat, was = middle; drag(BLUE, [1, 1], [1, 2]); expect(middle).toBe(was); expect(mat.drawing).not.toBe(drawing); // any other tool draws
+});
+
+test('a recipe is mended with nothing but buttons, and the city keeps it', () => {
+  hit('Foundry'); expect(title()).toBe('The Foundry is cold'); hit('Open the first wafer'); expect($('tray').hidden).toBe(true); expect($('tags').hidden).toBe(true); expect($('recipe').hidden).toBe(false); expect($('steps').textContent).toBe('6');
+  expect(find('Step 4: Etch, no change')!.getAttribute('aria-pressed')).toBe('false'); expect(find('Longer')).toBeUndefined();
+  hit('Step 4'); expect(focused()).toBe('Step 4: Etch, no change'); expect(title()).toBe('The acid did nothing'); expect($('told').textContent).toBe('Etch: this changed nothing.'); expect($('slice-says').textContent).toContain('Lit resist');
+  app.down(9, 0); app.up(); expect(message()).toBe('Lit resist, then glass, then silicon.');
+  hit('The resist was still whole', 'Later'); expect(title()).toBe('Three grooves'); expect(focused()).toBe('Later'); expect(find('Step 5: Etch')!.getAttribute('aria-pressed')).toBe('true'); expect(heard).toContain('lit');
+  expect(table()[0]).toBe('Grooves in the glass|3|3, right'); hit('Back to the city'); expect(title()).toBe('One recipe is right'); expect(city).toMatchObject({ district: 3, next: 'watch', awake: ['first'], power: { first: 1 } });
+  load(); expect(title()).toBe('One recipe is right'); hit('First wafer', 'Open it again'); expect(bench.drawing).toBe('glass resist light develop etch strip'); hit('Back to the city', 'Lantern Street', 'Street lamp', 'Open it'); expect($('recipe').hidden).toBe(true); expect($('tray').hidden).toBe(false);
+});
+test("a mask's landing and a chip's size have buttons of their own", () => {
+  hit('Foundry', "Watchmaker's switch", 'Open it', 'Red lands: true'); expect(find('Red lands: to the right')).toBeDefined(); expect(title()).toBe('A gap beside the red'); expect(table()[2]).toBe('On show: to the right|a switch|a gap, wrong');
+  hit('Back to the city', 'Bargain bin', 'Open it'); expect(find('Undo')!.getAttribute('aria-disabled')).toBe('true'); expect(find('Red lands')).toBeUndefined(); hit('Smaller chips'); expect($('tools').textContent).toContain('Each calculator is 4 chips'); expect(title()).toContain('How did you know');
+  hit('Bigger chips', 'Bigger chips'); expect(bench.cut).toBe(1);
+});
+test('a commission starts from nothing, and cards go in after the one that is picked', () => {
+  hit('Foundry', 'Inverter', 'Design it', 'Print the well', 'Thin glass', 'Lay red'); expect(bench.drawing).toBe('well thin red'); hit('Step 1', 'Grow glass'); expect(bench.drawing).toBe('well glass thin red'); expect($('masks').textContent).toBe('1'); expect($('checks').children).toHaveLength(5);
 });
 
 test('taking a mended chip apart leaves it awake, and Reset touches only that chip', () => {

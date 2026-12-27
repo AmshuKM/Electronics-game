@@ -32,6 +32,11 @@ const PLACES: Record<ChipId, { in: District; at: [number, number, number]; size:
   fare: { in: 2, at: [-1.75, 0.08, 1.0], size: 0.95, label: -0.24, reach: 0.6 },
   news: { in: 2, at: [1.6, 0.02, 1.55], size: 1, label: 1.3, reach: 0.65 },
   library: { in: 2, at: [3.1, 0.2, 0.95], size: 0.8, label: 1.95, reach: 0.6 },
+  first: { in: 3, at: [-1.05, 0.02, 2.15], size: 0.95, label: -0.22, reach: 0.55 },
+  watch: { in: 3, at: [-2.95, 0.14, 0.95], size: 0.85, label: 1.35, reach: 0.55 },
+  roof: { in: 3, at: [0.35, 1.9, 0.05], size: 1.15, label: 1.3, reach: 0.65 },
+  bargain: { in: 3, at: [3.05, 0.02, 1.25], size: 0.95, label: 1.15, reach: 0.6 },
+  inverter: { in: 3, at: [0.35, 0.06, 0.95], size: 1, label: 1.62, reach: 0.6 },
 };
 const IDS = Object.keys(PLACES) as ChipId[], idsIn = (district: District) => IDS.filter(id => PLACES[id].in === district);
 const { lerp } = MathUtils, { sin } = Math;
@@ -117,6 +122,38 @@ function square(world: Group, windows: Material) {
   }
   block(world, 0.95, 0.05, 0.24, wood(), -2.2, 0.26, 2.25); block(world, 0.95, 0.2, 0.04, wood(), -2.2, 0.4, 2.12);
   for (const x of [-2.56, -1.84]) block(world, 0.05, 0.27, 0.2, charcoal(), x, 0, 2.25);
+}
+
+/** The Foundry's yard: a watchmaker's shop, the foundry itself with a wafer-shaped window, and a stall. */
+const yardGround = (world: Group) => base(world, (g, { px, unit, to, area }) => {
+  area('#46585a', -ROUND, -1.35, ROUND * 2, 0.5);
+  area('#7d7466', -ROUND, 0.5, ROUND * 2, 2.55);
+  for (let row = 0; row < 14; row++) for (let i = 0; i < 52; i++) { const x = -ROUND + i * 0.18 + (row % 2) * 0.09, tone = random(); g.fillStyle = tone > 0.66 ? '#8d8373' : tone > 0.33 ? '#857b6c' : '#756c5f'; g.fillRect(to(x) + 2, to(0.5 + row * 0.182) + 2, 0.18 * unit - 4, 0.182 * unit - 4); } // cobbles
+  g.strokeStyle = '#1d262a'; g.lineWidth = 7; for (const z of [1.62, 1.86]) { g.beginPath(); g.moveTo(to(0.35), to(z)); g.lineTo(px, to(z)); g.stroke(); } // rails for the trucks
+});
+function yard(world: Group, windows: Material) {
+  const frame = cream(), pane = (x: number, y: number, z: number, w: number, h: number) => { block(world, w + 0.09, h + 0.09, 0.05, frame, x, y - 0.045, z); add(world, new PlaneGeometry(w, h), windows, x, y + h / 2, z + 0.03); add(world, new BoxGeometry(0.025, h, 0.02), frame, x, y + h / 2, z + 0.035); add(world, new BoxGeometry(w, 0.025, 0.02), frame, x, y + h / 2, z + 0.035); };
+  // the watchmaker's
+  block(world, 1.5, 1.55, 1.1, teal(), -2.9, 0, -0.1); roof(world, 1.7, 0.65, 1.3, enamel(), -2.9, 1.55, -0.1);
+  block(world, 0.75, 0.14, 0.5, stone(), -2.95, 0, 0.92); block(world, 0.4, 0.74, 0.05, frame, -2.38, 0.02, 0.46); block(world, 0.31, 0.66, 0.06, enamel(), -2.38, 0.02, 0.47); add(world, ball(0.025, 10), brass, -2.28, 0.36, 0.53);
+  pane(-3.2, 1, 0.46, 0.34, 0.36); pane(-2.62, 1, 0.46, 0.34, 0.36);
+  // the foundry
+  block(world, 2.7, 1.8, 1.3, brick(), 0.35, 0, -0.2); block(world, 2.84, 0.1, 1.44, stone(), 0.35, 1.8, -0.2);
+  for (const x of [-0.6, 1.3]) pane(x, 0.95, 0.46, 0.42, 0.56);
+  add(world, rod(0.36, 0.36, 0.06, 40), frame, 0.35, 1.42, 0.46).rotation.x = Math.PI / 2; add(world, new CircleGeometry(0.3, 40), windows, 0.35, 1.42, 0.495);
+  for (const i of [-1, 0, 1]) { add(world, new BoxGeometry(0.02, 0.6 - Math.abs(i) * 0.06, 0.02), frame, 0.35 + i * 0.15, 1.42, 0.5); add(world, new BoxGeometry(0.6 - Math.abs(i) * 0.06, 0.02, 0.02), frame, 0.35, 1.42 + i * 0.15, 0.5); }
+  for (const x of [-0.72, 1.42]) add(world, rod(0.13, 0.18, 1.35, 16), brick(), x, 2.5, -0.5);
+  // the stall, with its awning, and a store behind it
+  block(world, 1.4, 1.2, 0.9, stone(), 3.05, 0, -0.15); roof(world, 1.55, 0.5, 1.05, slate(), 3.05, 1.2, -0.15); pane(3.05, 0.5, 0.31, 0.6, 0.42);
+  for (const x of [2.45, 3.65]) add(world, rod(0.025, 0.025, 1.15), charcoal(), x, 0.58, 1.65);
+  const cloth = add(world, new BoxGeometry(1.35, 0.04, 0.95), new MeshStandardMaterial({ map: canvasTexture(256, 64, g => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fbeccb' : '#c98a2c'; g.fillRect(i * 32, 0, 32, 64); } }), roughness: 0.9 }), 3.05, 1.2, 1.2); cloth.rotation.x = 0.16;
+  // a truck of sand, which is where silicon comes from
+  block(world, 0.62, 0.28, 0.42, charcoal(), 1.75, 0.12, 1.74); const sand = add(world, ball(0.27, 18), paint('#dcc48c', { contrast: 0.06 }), 1.75, 0.38, 1.74); sand.scale.set(1.05, 0.5, 0.7);
+  for (const x of [1.55, 1.95]) for (const z of [1.54, 1.94]) add(world, rod(0.08, 0.08, 0.04, 16), brass, x, 0.09, z).rotation.x = Math.PI / 2;
+  for (const [x, z, s] of [[-4, 1.1, 0.75], [-1.62, -0.45, 1.05]] as const) {
+    add(world, rod(0.035 * s, 0.06 * s, 0.6 * s, 10), wood(), x, 0.3 * s, z);
+    for (const [dx, y, dz, r] of [[0, 0.85, 0, 0.32], [0.17, 0.7, 0.08, 0.22], [-0.17, 0.72, -0.04, 0.23]] as const) add(world, ball(r * s, 14), paint('#4f8152', { contrast: 0.09, wobble: 2 }), x + dx * s, y * s, z + dz * s);
+  }
 }
 
 /** Lantern Street. The windows warm up as its chips are mended. */
@@ -214,12 +251,13 @@ function tramCar(world: Group, lit: Material) {
 }
 
 export function createCityView(calm: boolean): CityView {
-  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), world = new Group(), parts: Record<District, Group> = { 1: new Group(), 2: new Group() };
-  scene.add(world, parts[1], parts[2]);
+  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), world = new Group(), parts: Record<District, Group> = { 1: new Group(), 2: new Group(), 3: new Group() };
+  scene.add(world, parts[1], parts[2], parts[3]);
   const windows = new MeshStandardMaterial({ color: '#27414a', emissive: '#ffb84d', emissiveIntensity: 0, roughness: 0.4 }), inTram = windows.clone();
   skyline(world, parts[1]);
   streetGround(parts[1]); street(parts[1], windows);
   squareGround(parts[2]); square(parts[2], windows);
+  yardGround(parts[3]); yard(parts[3], windows);
   const pet = cat(parts[1]), car = tramCar(parts[1], inTram);
   const things = Object.fromEntries(IDS.map(id => { const t = thingFor(id), { at, size, in: part } = PLACES[id]; t.group.position.set(...at); t.group.scale.setScalar(size); parts[part].add(t.group); return [id, t]; })) as Record<ChipId, Thing>;
   const middle = Object.fromEntries(IDS.map(id => [id, new Vector3(...PLACES[id].at).add(new Vector3(0, PLACES[id].size * 0.55, 0.1))])) as Record<ChipId, Vector3>;
@@ -232,7 +270,7 @@ export function createCityView(calm: boolean): CityView {
   moon.shadow.bias = -0.0005;
   moon.shadow.normalBias = 0.02;
   moon.shadow.camera.near = 5;
-  const lights = (['lamp', 'sign', 'bakery', 'tram', 'board', 'library'] as const).map(id => { const light = new PointLight('#ffb768', 0, 0, 2); light.position.copy(middle[id]).add(new Vector3(0.05, id === 'lamp' || id === 'tram' ? 0.25 : -0.1, 0.45)); return { id, light }; });
+  const lights = (['lamp', 'sign', 'bakery', 'tram', 'board', 'library', 'roof', 'inverter'] as const).map(id => { const light = new PointLight('#ffb768', 0, 0, 2); light.position.copy(middle[id]).add(new Vector3(0.05, id === 'lamp' || id === 'tram' ? 0.25 : -0.1, 0.45)); return { id, light }; });
   scene.add(sky, fill, moon, moon.target, ...lights.map(l => l.light));
 
   const beacon = glowSprite(); // draws the eye to the suggested next thing
@@ -251,7 +289,8 @@ export function createCityView(calm: boolean): CityView {
   const power = Object.fromEntries(IDS.map(id => [id, 0])) as Record<ChipId, number>;
 
   function tick(dt: number): ReturnType<View['tick']> {
-    const ringing = (state.power.alarm ?? 0) > 0 || power.alarm > 0, alive = !calm && (state.awake.length > 0 || state.next !== null);
+    const ringing = (state.district === 1 && ((state.power.alarm ?? 0) > 0 || power.alarm > 0)) || (state.district === 3 && power.watch > 0), // or a clock going round
+       alive = !calm && (state.awake.length > 0 || state.next !== null);
     if (!changed && !alive && !ringing) return 'still';
     if (!calm) time += dt;
     const ease = (now: number, goal: number, speed: number) => (calm || first || Math.abs(goal - now) < 0.003 ? goal : now + (goal - now) * (1 - Math.exp(-dt * speed)));
@@ -292,7 +331,7 @@ export function createCityView(calm: boolean): CityView {
     show(to) {
       if (to.district !== state.district) first = true; // another part of the city is as it is, and doesn't wake up while you watch
       state = to;
-      for (const part of [1, 2] as const) parts[part].visible = part === to.district;
+      for (const part of [1, 2, 3] as const) parts[part].visible = part === to.district;
       changed = true;
     },
     towards(id) { by = id; },

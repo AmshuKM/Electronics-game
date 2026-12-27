@@ -9,7 +9,7 @@ import { createSound, NOTES } from '../../src/ui/sound';
 import type { ChipId } from './game/game';
 import { emptySave, merge, parse } from './save/record';
 import { createCityView, type CityView } from './scene/cityView';
-import { createTileView, type TileView } from './scene/tileView';
+import { createBenchView, type BenchView } from './scene/bench';
 import { createApp, type SoundName } from './ui/app';
 
 const NO_3D = "This needs 3D graphics, which this browser can't show. Try a current version of Chrome, Edge, Firefox or Safari.";
@@ -31,7 +31,7 @@ function voice() {
 
 function open() {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const stage = stageFor<TileView, ChipId, CityView>(canvas, calm, createTileView(calm), createCityView(calm));
+  const stage = stageFor<BenchView, ChipId, CityView>(canvas, calm, createBenchView(calm), createCityView(calm));
   const app = createApp(stage, voice(), openStore(storage(), { key: 'silent-city', empty: emptySave, parse, merge }));
 
   let finger: number | null = null; // only one draws at a time

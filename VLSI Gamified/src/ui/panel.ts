@@ -5,9 +5,14 @@ import { button } from '../../../src/ui/panel';
 import { isLoose, isWeak, valueOf, type Level, type Row } from '../chip/circuit';
 import { DISTRICTS, type CityCard } from '../chips/city';
 import { shortChecks, switchesIn } from '../chips/shared';
-import { caseOf, onPaper, outputOf, say, stepOf, type Action, type District, type Game } from '../game/game';
+import { masksIn } from '../chips/inverter';
+import { isWhole, runStep, type Run } from '../wafer/job';
+import { caseOf, onPaper, outputOf, say, stepOf, type Action, type District, type Game, type Check } from '../game/game';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** What the card can ask for, whichever bench it's about. */
+type Shared = Extract<Action, { type: 'undo' | 'cut' | 'choose' | 'stuck' | 'again' }>;
 
 /** Turns "a **bold** word" into <b>, never into raw HTML. */
 export function rich(text: string): Node[] {
@@ -32,7 +37,7 @@ export function reading(g: Game, row: Row): { is: string; right: boolean | null 
   return { is: SHORT[row.level], right: row.ok };
 }
 
-interface Can { send(a: Action): void; leave(): void; does(button: CityCard['buttons'][number]): void; startOver(): void; setSound(on: boolean): void; zoom(times: number): void }
+interface Can { send(a: Shared): void; leave(): void; does(button: CityCard['buttons'][number]): void; startOver(): void; setSound(on: boolean): void; zoom(times: number): void }
 
 export function createPanel({ send, leave, does, startOver, setSound, zoom }: Can) {
   const card = $('card'), title = $('title'), body = $('body'), message = $('message'), choices = $('choices'), checks = $('checks'), cases = $('cases');
@@ -43,7 +48,7 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
   $('zoom-in').addEventListener('click', () => zoom(1.5));
   $('zoom-out').addEventListener('click', () => zoom(1 / 1.5));
   $('full').addEventListener('click', () => zoom(0));
-  const districts = DISTRICTS.map(({ id, name }) => ({ id, b: button(name, 'chip', () => does({ label: name, does: 'go', to: id })) }));
+  const districts = DISTRICTS.map(({ id, name }) => ({ id, b: button(name.replace('The ', ''), 'chip', () => does({ label: name, does: 'go', to: id })) }));
   $('districts').append(...districts.map(d => d.b));
   for (const id of ['start-over', 'about']) {
     const dialog = $<HTMLDialogElement>(id), [close, agree] = dialog.querySelectorAll('button');
@@ -69,9 +74,9 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
     if (hadFocus) ((same && (choices.children[was] as HTMLElement | undefined)) || title).focus({ preventScroll: true });
   }
   /** Shows what belongs in the city or on the mat, and hides the rest, from the keyboard too. */
-  function showPlace(where: 'room' | 'mat') {
-    document.body.classList.toggle('at-mat', where === 'mat');
-    for (const el of document.querySelectorAll<HTMLElement>('[data-in]')) el.hidden = el.dataset.in !== where;
+  function showPlace(where: 'room' | 'mat' | 'wafer') {
+    document.body.classList.toggle('at-mat', where !== 'room');
+    for (const el of document.querySelectorAll<HTMLElement>('[data-in]')) el.hidden = !el.dataset.in!.split(' ').includes(where);
   }
   const put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
   const cell = (tag: 'td' | 'th', text: string, className = '') => { const el = document.createElement(tag); el.textContent = text; if (className) el.className = className; return el; };
@@ -99,7 +104,45 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
     cases.querySelector('tbody')!.replaceChildren(...rows);
   }
 
+  const buttonsOf = (choices: readonly { label: string; leave?: true }[] = []) => choices.map((c, index): [string, () => void] => [c.label, () => (c.leave ? leave() : send({ type: 'choose', index }))]);
+  /** A list of what's right so far, which stays away if there's nothing in it. */
+  function showChecks(list: Check[]) {
+    const done = list.map(c => `${+c.done}${c.says}`).join();
+    checks.hidden = !list.length;
+    if (checks.dataset.done === done) return;
+    checks.dataset.done = done;
+    checks.replaceChildren(...list.map(c => {
+      const item = document.createElement('li');
+      item.className = c.done ? 'done' : '';
+      item.append(c.says, unseen(c.done ? ': yes' : ': not yet'));
+      return item;
+    }));
+  }
+
   return {
+    showRun(g: Run, says: string) {
+      showPlace('wafer');
+      const step = runStep(g), head = document.createElement('tr'), whole = isWhole(g);
+      showCard(`${g.chip.id} ${step.id}`, say(step.title, g), say(step.body, g), '', buttonsOf(step.choices));
+      showChecks(g.chip.brief?.checks(g) ?? []);
+      head.append(...g.chip.heads.map(h => { const th = cell('th', h) as HTMLTableCellElement; th.scope = 'col'; return th; }));
+      cases.classList.remove('many');
+      cases.querySelector('thead')!.replaceChildren(head);
+      cases.querySelector('tbody')!.replaceChildren(...g.rows.map((row, i) => {
+        const tr = document.createElement('tr'), is = cell('td', row.is, row.right === null ? '' : row.right ? 'right' : 'wrong');
+        if (row.right !== null) is.append(unseen(row.right ? ', right' : ', wrong'));
+        tr.append(cell('td', row.name, 'name'), cell('td', row.want), is);
+        if (g.chip.wafer !== 'whole' && g.chip.wafer.slips && i === g.landed) { tr.className = 'now'; tr.cells[0]!.prepend(unseen('On show: ')); }
+        return tr;
+      }));
+      for (const id of ['steps', 'masks']) $(id).parentElement!.hidden = whole;
+      const masks = masksIn(g);
+      put($('steps'), String(g.cards.length));
+      put($('steps').previousElementSibling as HTMLElement, g.cards.length === 1 ? 'step' : 'steps');
+      put($('masks'), String(masks));
+      put($('masks').previousElementSibling as HTMLElement, masks === 1 ? 'mask' : 'masks');
+      put(message, says);
+    },
     showRoom({ title: heading, body: words, note = '', buttons }: CityCard, district: District, says: string) {
       showPlace('room');
       showCard('room', heading, words, note, buttons.map((b, i) => [b.label, () => does(b), !i]));
@@ -109,18 +152,8 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
     showMat(g: Game, says: string) {
       showPlace('mat');
       const step = stepOf(g);
-      showCard(`${g.chip.id} ${step.id}`, say(step.title, g), say(step.body, g), '', [...(g.jammed ? [['Cut the power', () => send({ type: 'cut' })] as [string, () => void]] : []), ...(step.choices ?? []).map((c, index): [string, () => void] => [c.label, () => (c.leave ? leave() : send({ type: 'choose', index }))])]);
-      const list = g.chip.brief?.checks(g) ?? (g.did.has('checked') ? shortChecks(g) : []), done = list.map(c => `${+c.done}${c.says}`).join();
-      checks.hidden = !list.length;
-      if (checks.dataset.done !== done) {
-        checks.dataset.done = done;
-        checks.replaceChildren(...list.map(c => {
-          const item = document.createElement('li');
-          item.className = c.done ? 'done' : '';
-          item.append(c.says, unseen(c.done ? ': yes' : ': not yet'));
-          return item;
-        }));
-      }
+      showCard(`${g.chip.id} ${step.id}`, say(step.title, g), say(step.body, g), '', [...(g.jammed ? [['Cut the power', () => send({ type: 'cut' })] as [string, () => void]] : []), ...buttonsOf(step.choices)]);
+      showChecks(g.chip.brief?.checks(g) ?? (g.did.has('checked') ? shortChecks(g) : []));
       showCases(g);
       put($('heat'), g.now.hot ? 'hot' : 'cool');
       $('heat').parentElement!.classList.toggle('hot', g.now.hot);

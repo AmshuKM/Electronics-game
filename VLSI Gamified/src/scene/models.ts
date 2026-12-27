@@ -5,7 +5,7 @@ import { add, ball, brass, canvasTexture, paint, rod, softBox, strokes, turned }
 import type { Level } from '../chip/circuit';
 import type { ChipId } from '../game/game';
 
-export interface Thing { group: Group; glows?: true; /* it lights up what's round it */ /** power is 0 to 1, and time only moves if things may. */ show(power: number, time: number): void }
+export interface Thing { group: Group; glows?: true; /* it lights up what's round it */ moves?: true; /* it never holds still while it works */ /** power is 0 to 1, and time only moves if things may. */ show(power: number, time: number): void }
 
 /** How brightly a level works what it's joined to. */
 const BRIGHT: Record<Level, number> = { 1: 1, 'kept 1': 1, 'weak 1': 0.4, fight: 0.3, 'weak 0': 0.12, 0: 0, 'kept 0': 0, adrift: 0 };
@@ -178,7 +178,72 @@ function libraryCabinet(): Thing {
   return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.6; light.material.opacity = p * 0.75; } };
 }
 
-const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet };
+/** A finished wafer on a stand, which only shines once there's something on it. */
+function waferOnStand(): Thing {
+  const group = new Group(), face = canvasTexture(256, 256, g => {
+    g.fillStyle = '#51647d'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = `hsl(${(x * 34 + y * 21) % 360} 60% 62%)`; g.fillRect(x * 32 + 3, y * 32 + 3, 26, 26); g.fillStyle = '#ffffff44'; g.fillRect(x * 32 + 6, y * 32 + 6, 12, 5); }
+  }), printed = new MeshStandardMaterial({ map: face, emissive: '#ffffff', emissiveMap: face, emissiveIntensity: 0, roughness: 0.25, metalness: 0.3, transparent: true, opacity: 0 });
+  add(group, softBox(0.62, 0.08, 0.34, 0.03), wood(), 0, 0.04, 0); add(group, softBox(0.08, 0.34, 0.07, 0.02), wood(), 0, 0.2, -0.07);
+  const disc = new Group(); disc.position.set(0, 0.55, 0); disc.rotation.x = Math.PI / 2 - 0.22; group.add(disc);
+  add(disc, rod(0.42, 0.42, 0.03, 56), new MeshStandardMaterial({ color: '#8fa3b8', roughness: 0.2, metalness: 0.6 }));
+  add(disc, new CircleGeometry(0.4, 56), printed, 0, 0.018, 0).rotation.x = -Math.PI / 2;
+  const light = halo(group, 0, 0.56, 0.1, 1.2);
+  return { group, glows: true, show(p) { printed.opacity = p; printed.emissiveIntensity = p * 0.4; light.material.opacity = p * 0.3; } };
+}
+
+/** A shop clock, stopped until its switch works. */
+function shopClock(): Thing {
+  const group = new Group(), face = canvasTexture(256, 256, g => {
+    strokes(g, '#f7ecd0', { count: 90, contrast: 0.02 }); g.strokeStyle = '#17302f'; g.lineCap = 'round';
+    for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6, long = i % 3 ? 10 : 22; g.lineWidth = i % 3 ? 5 : 9; g.beginPath(); g.moveTo(128 + Math.sin(a) * 108, 128 - Math.cos(a) * 108); g.lineTo(128 + Math.sin(a) * (108 - long), 128 - Math.cos(a) * (108 - long)); g.stroke(); }
+  });
+  add(group, turned([[0, 0], [0.24, 0], [0.24, 0.05], [0.1, 0.1], [0.05, 0.16], [0, 0.16]]), charcoal()); add(group, rod(0.04, 0.05, 0.34), brass, 0, 0.28, 0);
+  add(group, rod(0.38, 0.38, 0.14, 40), teal(), 0, 0.74, 0).rotation.x = Math.PI / 2; add(group, new TorusGeometry(0.37, 0.035, 10, 44), brass, 0, 0.74, 0.07);
+  add(group, new CircleGeometry(0.34, 40), new MeshStandardMaterial({ map: face, roughness: 0.7 }), 0, 0.74, 0.073);
+  const hand = (long: number, wide: number) => { const h = new Group(); h.position.set(0, 0.74, 0.085); add(h, new BoxGeometry(wide, long, 0.012), charcoal(), 0, long / 2 - 0.03, 0); group.add(h); return h; }, hour = hand(0.2, 0.035), minute = hand(0.3, 0.024), second = new Group();
+  second.position.set(0, 0.74, 0.1); add(second, new BoxGeometry(0.012, 0.36, 0.008), enamel(), 0, 0.12, 0); add(second, ball(0.028, 12), enamel()); group.add(second);
+  hour.rotation.z = 1; minute.rotation.z = -1.1;
+  return { group, moves: true, show(p, time) { const t = time * p; second.rotation.z = -(Math.floor(t) + Math.min(1, (t % 1) * 7)) * (Math.PI / 30); minute.rotation.z = -1.1 - t * 0.0017 - p * 0.6; } }; // a tick, then a rest
+}
+
+/** Two chimneys with a string of lamps between them. */
+function roofLights(): Thing {
+  const group = new Group(), hot = glass(), bricks = paint('#b0573a', { contrast: 0.06, angle: 0, wobble: 0.1 });
+  for (const x of [-0.5, 0.5]) { add(group, softBox(0.24, 0.72, 0.24, 0.02), bricks, x, 0.36, 0); add(group, softBox(0.3, 0.07, 0.3, 0.02), cream(), x, 0.74, 0); add(group, rod(0.06, 0.075, 0.16, 14), enamel(), x, 0.85, 0); }
+  const sag = (x: number) => 0.62 - (0.25 - x * x) * 0.75;
+  for (let i = 0; i < 10; i++) { const x = -0.45 + i * 0.1, wire = add(group, rod(0.009, 0.009, 0.115, 6), charcoal(), x, (sag(x - 0.05) + sag(x + 0.05)) / 2, 0.14); wire.rotation.z = Math.PI / 2 + Math.atan2(sag(x + 0.05) - sag(x - 0.05), 0.1); }
+  for (const x of [-0.36, -0.18, 0, 0.18, 0.36]) { add(group, rod(0.022, 0.026, 0.04, 10), brass, x, sag(x) - 0.02, 0.14); add(group, ball(0.05, 14), hot, x, sag(x) - 0.08, 0.14); }
+  const light = halo(group, 0, 0.42, 0.2, 1.6);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2.6; light.material.opacity = p * 0.55; } };
+}
+
+/** A bin of thrown away chips, which goes down as there are fewer of them, and a calculator to show for it. */
+function bargainBin(): Thing {
+  const group = new Group(), heap = new Group(), sheet = glass();
+  add(group, softBox(0.66, 0.44, 0.5, 0.03), wood(), -0.22, 0.22, 0); for (const y of [0.12, 0.32]) add(group, softBox(0.69, 0.03, 0.53, 0.01), charcoal(), -0.22, y, 0);
+  for (let i = 0; i < 26; i++) { const chip = add(heap, softBox(0.13, 0.025, 0.13, 0.005), i % 3 ? charcoal() : teal(), Math.sin(i * 2.4) * 0.23 * ((i % 5) / 5 + 0.2), 0.03 + (i % 7) * 0.026, Math.cos(i * 3.1) * 0.17 * ((i % 4) / 4 + 0.2)); chip.rotation.set(i * 0.7 % 0.6, i, i * 0.9 % 0.6); }
+  group.add(heap);
+  const body = new Group(); body.position.set(0.44, 0.3, 0.16); body.rotation.x = -0.2; group.add(body);
+  add(body, softBox(0.36, 0.56, 0.06, 0.02), cream()); add(body, softBox(0.28, 0.12, 0.02, 0.005), sheet, 0, 0.17, 0.035);
+  for (let i = 0; i < 12; i++) add(body, softBox(0.06, 0.055, 0.03, 0.008), i % 4 === 3 ? enamel() : charcoal(), -0.105 + (i % 4) * 0.07, 0.04 - Math.floor(i / 4) * 0.095, 0.035);
+  const light = halo(group, 0.44, 0.48, 0.25, 0.8);
+  return { group, show(p) { heap.position.set(-0.22, 0.42 - p * 0.2, 0); sheet.emissiveIntensity = p * 1.8; light.material.opacity = p * 0.45; } };
+}
+
+/** A furnace, with a door that glows. */
+function furnace(): Thing {
+  const group = new Group(), hot = new MeshStandardMaterial({ color: '#3a2320', emissive: '#ff7a2e', emissiveIntensity: 0, roughness: 0.6 });
+  add(group, softBox(0.94, 0.84, 0.56, 0.04), paint('#b0573a', { contrast: 0.06, angle: 0, wobble: 0.1 }), 0, 0.42, 0); add(group, softBox(1.02, 0.08, 0.64, 0.02), charcoal(), 0, 0.86, 0); add(group, softBox(1.02, 0.07, 0.64, 0.02), charcoal(), 0, 0.035, 0);
+  add(group, rod(0.12, 0.15, 0.5, 18), charcoal(), 0.26, 1.12, -0.08); add(group, rod(0.16, 0.16, 0.06, 18), brass, 0.26, 1.36, -0.08);
+  add(group, softBox(0.58, 0.48, 0.06, 0.03), charcoal(), 0, 0.42, 0.29); add(group, softBox(0.44, 0.34, 0.03, 0.02), hot, 0, 0.42, 0.32);
+  for (const x of [-0.11, 0, 0.11]) add(group, softBox(0.028, 0.36, 0.03, 0.008), charcoal(), x, 0.42, 0.335);
+  add(group, ball(0.035, 12), brass, 0.25, 0.42, 0.34);
+  const light = halo(group, 0, 0.42, 0.45, 1.5);
+  return { group, glows: true, show(p) { hot.emissiveIntensity = p * 2; light.material.opacity = p * 0.6; } };
+}
+
+const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace };
 export const thingFor = (id: ChipId): Thing => MADE[id]();
 
 /** A switch for one of a chip's inputs, thrown to the right when it says 1. */

@@ -1,12 +1,12 @@
 // The saved record: what it holds, how stored text is checked, and how two copies are combined. Nothing here touches the browser.
 import { read } from '../chip/drawing';
-import { CHIPS } from '../chips/city';
-import { fits, isMended, type Game } from '../game/game';
+import { CHIPS, fitsChip } from '../chips/city';
+import { isMended, type Told } from '../game/story';
 
 export interface SavedChip {
   changed: number; // when it last changed, so the newer of two copies wins
   mended?: string; // the latest drawing that worked, which the city runs. Nothing takes it away
-  drawing: string; did: string[]; step: string;
+  drawing: string; did: string[]; step: string; // the drawing is a recipe, for a chip that has one
 }
 export interface Save { version: 1; run: number; sound: boolean; chips: Record<string, SavedChip> } // run: when "Start over" was last pressed
 
@@ -38,7 +38,7 @@ export function merge(a: Save, b: Save): Save {
 }
 
 /** What to keep of a game. Its chip wakes in the city the first time its drawing works. */
-export function pack(g: Game, now: number, was?: SavedChip): SavedChip {
+export function pack(g: Told, now: number, was?: SavedChip): SavedChip {
   const mended = isMended(g) ? g.drawing : was?.mended;
   return { changed: Math.max(now, (was?.changed ?? 0) + 1), drawing: g.drawing, did: [...g.did], step: g.stepId, ...(mended !== undefined && { mended }) }; // a clock can go back
 }
@@ -51,7 +51,7 @@ function readChip(id: string, raw: unknown): SavedChip | null {
   if (!isRecord(raw)) return null;
   const { changed, mended, drawing, did, step } = raw, chip = CHIPS.find(c => c.id === id);
   // one that this version doesn't know may be from a newer one, so it's kept as long as it makes sense
-  const isDrawing = (x: unknown): x is string => typeof x === 'string' && x.length <= LONGEST && (chip ? fits(chip, x) : read(x) !== null);
+  const isDrawing = (x: unknown): x is string => typeof x === 'string' && x.length <= LONGEST && (chip ? fitsChip(chip, x) : read(x) !== null);
   if (!isTime(changed) || !isDrawing(drawing) || !isWord(step) || !Array.isArray(did) || !did.every(isWord)) return null;
   if (mended !== undefined && !isDrawing(mended)) return null;
   return { changed, drawing, did, step, ...(mended !== undefined && { mended }) };

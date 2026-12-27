@@ -1,6 +1,7 @@
 // What the chips have in common: the cards that every story has, and what to say about a drawing that isn't right yet.
 import { roads } from '../chip/factory';
-import type { Check, Choice, Game, Step, Text } from '../game/game';
+import type { Check, Game, Step } from '../game/game';
+import type * as story from '../game/story';
 
 /** A drawing between two rails: only what's in between needs writing out. */
 export const railed = (wide: number, between: string) => ['b'.repeat(wide), between.trim(), 'b'.repeat(wide)].join('\n');
@@ -68,12 +69,12 @@ export function ruleChecks(g: Game): Check[] {
 }
 
 /** The three cards of a prediction: guess, find out, and the answer. */
-export function whatIf({ body, hint, right, wrong, how, howHints, draws, seen, because }: {
-  body: string; hint: string; right: string; wrong: [string, string]; how: string; howHints: [Text, Text];
+export function whatIf<G extends story.Told = Game>({ body, hint, right, wrong, how, howHints, draws, seen, because }: {
+  body: string; hint: string; right: string; wrong: [string, string]; how: string; howHints: [story.Text<G>, story.Text<G>];
   draws?: string; // the drawing to try, for when it's a lot of work, or the learner's own looks nothing like the one this describes
-  seen(g: Game): boolean; because: string;
-}): Step[] {
-  const guesses: Choice[] = [{ label: wrong[0], did: 'guess:wrong' }, { label: right, did: 'guess:right' }, { label: wrong[1], did: 'guess:wrong' }];
+  seen(g: G): boolean; because: string;
+}): story.Step<G>[] {
+  const guesses: story.Choice[] = [{ label: wrong[0], did: 'guess:wrong' }, { label: right, did: 'guess:right' }, { label: wrong[1], did: 'guess:wrong' }];
   return [
     { id: 'guess', title: 'Guess before you look', body, hints: [hint, EITHER_WAY], choices: guesses, done: g => g.did.has('guess:right') || g.did.has('guess:wrong') || seen(g) },
     { id: 'try', title: 'Now find out', body: how, hints: howHints, choices: draws ? [{ label: 'Draw it for me', draws }] : [], done: seen },
@@ -84,18 +85,18 @@ export function whatIf({ body, hint, right, wrong, how, howHints, draws, seen, b
   ];
 }
 
-export const ending = (title: string, how: string): Step => ({
+export const ending = <G extends story.Told = Game>(title: string, how: string, unfound = "follow the wire with Look until it carries something you didn't expect", keeps = 'drawing'): story.Step<G> => ({
   id: 'end', title,
   body: g => `${g.did.has('found') ? how
-    : "You got it going again. Next time, try finding the fault first: follow the wire with Look until it carries something you didn't expect."} The city keeps your working drawing, whatever is on the mat now.`,
+    : `You got it going again. Next time, try finding the fault first: ${unfound}.`} The city keeps your working ${keeps}, whatever is on the mat now.`,
   hints: ['Try building the same thing another way.', PICK],
   choices: [{ label: 'Back to the city', leave: true }, { label: 'Break it again', again: true }],
   done: () => false,
 });
 
-export const early = (what: string): Step => ({
+export const early = <G extends story.Told = Game>(what: string, how = 'put the old drawing back and follow the wire with Look'): story.Step<G> => ({
   id: 'early', title: 'That mended it. How did you know?',
-  body: `${what}, and it counts. To see how you could have been sure, put the old drawing back and follow the wire with Look.`,
+  body: `${what}, and it counts. To see how you could have been sure, ${how}.`,
   hints: ['Try every case in the table.', PICK],
   choices: [{ label: 'Carry on', did: 'early-seen' }, { label: 'Let me see', again: true }],
   done: g => g.did.has('early-seen'),

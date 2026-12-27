@@ -63,3 +63,59 @@
 #districts [aria-pressed='true'] { background: var(--mustard); box-shadow: 0 3px 0 #0004, inset 0 0 0 2px var(--ink); }
 @media (max-width: 820px) and (max-aspect-ratio: 1/1) { #districts { order: 9; width: 100%; } #districts .chip { flex: 1; } }
 @media (forced-colors: active) { #districts [aria-pressed='true'] { outline: 3px solid; } }
+
+/* the Foundry's bench: the recipe as a row of cards, with what can be done to the one that's picked over it, and what can be added under it */
+#recipe { display: grid; gap: 8px; justify-items: center; width: 100%; max-width: 900px; }
+#tools, #adds { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.tool { min-height: 44px; padding: 5px 13px; text-align: center; }
+.tool.on { background: var(--mustard); }
+.tool[aria-disabled='true'] { color: #17302f99; border-color: #17302f66; background: #eceadf; cursor: default; }
+#tools .pill { background: var(--mustard); }
+#cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin: 0; padding: 3px 4px 6px; list-style: none; max-width: 100%; }
+#tray .tile.card, .tile.card { position: relative; width: 80px; min-height: 58px; height: 100%; padding: 6px 4px 6px; border-radius: 12px 10px 13px 9px; font-size: 17px; line-height: 1.05; }
+.card .nth { display: block; font: 700 12px/1 'Atkinson Hyperlegible', sans-serif; color: #17302fb0; margin-bottom: 2px; }
+.card small { display: block; margin-top: 3px; font: 12px/1.1 'Atkinson Hyperlegible', sans-serif; color: #a92a18; }
+.card.idle { background: repeating-linear-gradient(45deg, #fffdf5 0 7px, #f1e6d2 7px 14px); }
+.card[aria-pressed='true'] { background: #fff1c9; }
+#more { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; padding: 7px 12px; border-radius: 20px; background: #fffdf5e6; }
+#after { flex: none; }
+@media (min-width: 821px) and (min-height: 501px) { #more { gap: 6px; } #adds { display: contents; } } /* the label takes its place among them */
+#adds .tool { min-height: 34px; padding: 0 8px; font-size: 14px; border-style: dashed; }
+#adds .mask::before { content: ''; display: inline-block; width: 13px; height: 9px; margin-right: 5px; border: solid var(--ink); border-width: 0 4px; background: linear-gradient(var(--ink) 0 2px, #0000 2px 7px, var(--ink) 7px); }
+
+/* what's on the mat there, in words, and a key to the colours */
+#figure { position: fixed; left: var(--free-x); top: var(--free-y); width: var(--free-width); height: var(--free-height); pointer-events: none; }
+#caption { position: absolute; left: 14px; top: 8px; max-width: calc(100% - 90px); margin: 0; padding: 4px 13px 5px; border-radius: 9px; background: var(--paper); font-size: 15px; line-height: 1.3; }
+#key { position: absolute; left: 12px; right: 12px; bottom: 6px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
+#key li { display: flex; align-items: center; gap: 6px; padding: 1px 10px 2px 6px; border-radius: 12px; background: var(--paper); font-size: 14px; line-height: 1.5; }
+.stuff { width: 18px; height: 12px; border: 1.5px solid var(--ink); border-radius: 3px; background: #3a4f70; }
+.stuff.blue { background: #3f86bd; } .stuff.red { background: #d63f2b; } .stuff.well { background: repeating-linear-gradient(45deg, #6f5f96 0 4px, #8d7eb3 4px 6px); }
+.stuff.glass { background: #b9d8dc; } .stuff.thin { height: 5px; background: #b9d8dc; } .stuff.green { background: radial-gradient(circle, #24451f 1.5px, #5f9e4c 2px) 0 0 / 6px 6px; }
+.stuff.yellow { background: repeating-linear-gradient(45deg, #eeb330 0 3px, #b5831d 3px 5px); } .stuff.resist { background: radial-gradient(circle, #5c3017 1.5px, #a5623a 2px) 0 0 / 6px 6px; } .stuff.lit { background: repeating-linear-gradient(45deg, #f3c9a0 0 3px, #a5623a 3px 4px); }
+.stuff.good { background: #4fa08f; } .stuff.bad { background: linear-gradient(45deg, #0000 44%, #ffd9cf 44% 56%, #0000 56%), linear-gradient(-45deg, #8d3a30 44%, #ffd9cf 44% 56%, #8d3a30 56%); } .stuff.speck { width: 9px; height: 9px; border-radius: 50%; background: #0b0f10; }
+#cases .name { text-align: left; padding-left: 9px; }
+#cases .name ~ td { white-space: nowrap; }
+body:not(.at-mat) #figure { display: none; }
+
+@media (max-width: 820px), (max-height: 500px) {
+  #recipe { gap: 5px; padding: 0 8px; }
+  #tools, #cards, #adds { flex-wrap: nowrap; justify-content: safe center; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  #tools > *, #cards > *, #adds > * { flex: none; }
+  #tools:has(+ [hidden]) { flex-wrap: wrap; }
+  .tool { padding: 4px 10px; font-size: 14px; }
+  .tile.card { width: 70px; min-height: 56px; font-size: 14.5px; padding: 6px 4px; }
+  #more { flex-wrap: nowrap; width: 100%; padding: 4px 8px; }
+  #after { flex: none; font-size: 13px; line-height: 1.1; width: 52px; }
+  #adds .tool { min-height: 40px; }
+  #adds .tool.mask { padding-left: 7px; }
+  #caption { font-size: 13px; left: 8px; top: 2px; padding: 2px 9px 3px; max-width: calc(100% - 16px); }
+  #key { left: 6px; right: 62px; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; pointer-events: auto; } /* the zoom button has that corner */
+  #key li { flex: none; font-size: 12px; padding: 0 7px 0 4px; }
+  #districts .chip { padding: 0 7px; font-size: 14px; }
+}
+@media (max-height: 500px) { /* lying down: what can be done and what can be added share a row, and the slice says for itself what's in it */
+  #recipe { grid-template-columns: 1fr 1fr; }
+  #cards { grid-column: 1 / -1; grid-row: 2; }
+  #tools:has(+ [hidden]) { grid-column: 1 / -1; }
+  #key { display: none; }
+}

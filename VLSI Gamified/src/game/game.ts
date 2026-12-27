@@ -2,32 +2,26 @@
 import { circuitOf, settle, tryAll, valueOf, type Circuit, type Level, type Pad, type Settled, type Trial } from '../chip/circuit';
 import { inspect, type Factory, type Inspection, type Rule } from '../chip/factory';
 import { at, BLUE, draw, GREEN, JOINT, LAYER, read as squaresOf, RED, rub, topOf, YELLOW, type Spot, type Tool } from '../chip/drawing';
+import { follow, isMended, say, stepIn, type Check, type Choice, type Step as Card, type Story, type Text as Of } from './story';
 
-export type ChipId = 'lamp' | 'sign' | 'bakery' | 'alarm' | 'tram' | 'board' | 'tickets' | 'fare' | 'news' | 'library';
-export type District = 1 | 2;
+export type ChipId = 'lamp' | 'sign' | 'bakery' | 'alarm' | 'tram' | 'board' | 'tickets' | 'fare' | 'news' | 'library' | 'first' | 'watch' | 'roof' | 'bargain' | 'inverter';
+export type District = 1 | 2 | 3;
 export type Action =
   | { type: 'draw'; spots: readonly Spot[]; start: boolean } | { type: 'tool'; tool: Tool } | { type: 'input'; index: number }
   | { type: 'cut' } | { type: 'undo' } | { type: 'choose'; index: number } | { type: 'stuck' } | { type: 'again' };
 export type GameEvent = 'press' | 'place' | 'lift' | 'probe' | 'lit' | 'wrong';
 
-export type Text = string | ((g: Game) => string);
-export const say = (text: Text, g: Game): string => (typeof text === 'function' ? text(g) : text);
-export interface Choice {
-  label: string; did?: string; reply?: string; again?: true;
-  draws?: string; // a whole drawing that this puts on the tile
-  leave?: true; // back to the city; the app handles it
-}
-export interface Step { id: string; title: Text; body: Text; hints: [Text, Text]; choices?: Choice[]; done(g: Game): boolean }
-
-export interface Check { says: string; done: boolean }
+export type Text = Of<Game>;
+export type Step = Card<Game>;
+export { isMended, say };
+export type { Check, Choice };
 
 /** A chip is a description: its drawing, its pads, what it ought to do, and its story. */
-export interface Chip {
+export interface Chip extends Story<Game> {
   id: ChipId;
   district: District;
   name: string; // as in "the street lamp"
   note: string; // from whoever lives here
-  drawing: string;
   pads: Pad[]; // the inputs come in the order that they're named below
   inputs: { name: string; says: [low: string, high: string] }[];
   starts: boolean[]; // how the inputs are when it's opened
@@ -42,9 +36,6 @@ export interface Chip {
   /** What to say about each of those words. */
   instead(word: string): string;
   whatIf: string[]; // the words that the prediction at the end leads to, so they aren't given away
-  steps: Step[]; // must include "works", and "mend" if something is broken
-  early?: Step; // shown when it's mended before the fault was found
-  /** For a design brief, where nothing is broken: which card fits, and a list of what the drawing does so far. */
   brief?: { own?: true; step(g: Game): string; checks(g: Game): Check[] }; // own: whatever it does is what it should
   /** Things worth remembering about what the learner has just seen. "found" means they've seen the fault happen. */
   notice(g: Game): string[];
@@ -77,9 +68,8 @@ export interface Game extends Drawn { // tried is what the output has been in ea
 const LONGEST_PAST = 60;
 export const outputOf = (g: Pick<Game, 'circuit' | 'now'>): Level => g.now.levels[g.circuit.pads.find(p => p.pad.is === 'output')!.net] ?? 'adrift';
 export const caseOf = (inputs: boolean[]) => inputs.map(Number).join('');
-export const isMended = (g: Pick<Game, 'word'>) => g.word === 'works';
-export const isDesign = (c: Chip) => !!c.brief;
-export const stepOf = (g: Game): Step => g.chip.steps.find(s => s.id === g.stepId) ?? g.chip.early ?? g.chip.steps[0]!;
+export const isDesign = (c: { brief?: unknown }) => !!c.brief;
+export const stepOf = (g: Game): Step => stepIn(g.chip, g);
 
 const sizeOf = (text: string) => { const rows = text.split('\n'); return { wide: rows[0]!.length, tall: rows.length }; };
 export const sizeFor = (c: Chip) => sizeOf(c.drawing);
@@ -224,28 +214,6 @@ function look(g: Game, spot: Spot): Game {
 function finish(g: Game): Game {
   const did = new Set(g.did);
   for (const fact of g.chip.notice(g)) did.add(fact);
-  const next = { ...g, did: did.size === g.did.size ? g.did : did }, stepId = follow(next);
+  const next = { ...g, did: did.size === g.did.size ? g.did : did }, stepId = follow(g.chip, next);
   return stepId === g.stepId ? next : { ...next, stepId, hint: 0 };
-}
-
-/**
- * Until the chip has been mended, the card follows the drawing, so it may step back.
- * From "works" onwards it only moves forwards.
- */
-function follow(g: Game): string {
-  const { steps, early, brief, drawing } = g.chip, works = steps.findIndex(s => s.id === 'works');
-  let i = steps.findIndex(s => s.id === g.stepId);
-  if (i < works) {
-    if (isMended(g)) {
-      if (early && !g.did.has('found') && !(g.stepId === early.id && early.done(g))) return early.id;
-      i = works;
-    } else if (brief) return brief.step(g);
-    else if (g.drawing !== drawing) return 'mend';
-    else {
-      i = 0;
-      while (i < works - 1 && steps[i]!.done(g)) i++;
-    }
-  }
-  while (i >= works && i < steps.length - 1 && steps[i]!.done(g)) i++;
-  return steps[i]!.id;
 }

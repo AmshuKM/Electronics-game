@@ -116,17 +116,17 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 | 3.1 | First wafer | Comes out blank | Light, resist, developing, etching | 2.1 |
 | 3.2 | Watchmaker's switch | Fails whenever a mask slips | Growing oxide, doping, a gate that lines itself up | 3.1 |
 | 3.3 | Rooftop wires | Break wherever they climb a step | Insulating, polishing flat, joints between floors of wire | 3.1, 3.2 |
-| 3.4 | Bargain bin | Nine in ten are thrown away | Defects, yield, chip size, no two chips alike | 3.3 |
+| 3.4 | Bargain bin | Nine in ten are thrown away | Defects, yield, chip size | 3.3 |
 
 **Commission:** an inverter from a bare wafer, in as few masks as the learner can manage.
 
 **3.1 First wafer.** *Afterwards they can* order the steps that copy a pattern onto silicon. *Fault:* the etch comes before the resist is developed. *What if* the light is left on for too long? The lines come out the wrong width. *Real names:* photolithography, photoresist, mask, develop, etch.
 
-**3.2 Watchmaker's switch.** *Afterwards they can* say why the red strip goes down before the doping. *Fault:* the ends are doped first, so the gate has to land exactly between them. *What if* the mask slips now? The switch still works, because the gate is its own mask. *Real names:* gate oxide, ion implantation, self-aligned gate, annealing.
+**3.2 Watchmaker's switch.** *Afterwards they can* say why the red strip goes down before the doping. *Fault:* the ends are doped first, so the gate has to land exactly between them. *What if* the thin glass is left out? The red touches the silicon, and there's no switch at all. *Real names:* gate oxide, ion implantation, self-aligned gate, annealing.
 
-**3.3 Rooftop wires.** *Afterwards they can* explain why wafers are polished between layers. *Fault:* metal laid over bumps, with no polishing. *What if* it's polished for too long? Wide wires are worn hollow. *Real names:* interlayer dielectric, CMP, via, step coverage, damascene copper, dishing.
+**3.3 Rooftop wires.** *Afterwards they can* explain why wafers are polished between layers. *Fault:* metal laid over bumps, with no polishing. *What if* it's polished for too long? It grinds through to the red strips, and the wire touches them. *Real names:* interlayer dielectric, CMP, contact, via, step coverage.
 
-**3.4 Bargain bin.** *Afterwards they can* work out roughly how many good chips a wafer gives, and what makes it better. *Fault:* one enormous chip, so almost every speck of dust hits one. *What if* it's cut into four? Far more of the wafer survives. *Real names:* defect density, yield, die, binning, process variation, FinFETs as one answer to leakage.
+**3.4 Bargain bin.** *Afterwards they can* work out roughly how many good chips a wafer gives, and what makes it better. *Fault:* one enormous chip, so almost every speck of dust hits one. *Mending it:* cut it into four, and far more of the wafer survives. *What if* it's cut into 64? Hardly any are spoilt, but the saw takes most of the wafer, and it makes fewer calculators. *Real names:* defect density, yield, die, chiplets.
 
 ---
 
@@ -282,6 +282,8 @@ No teacher or working chip designer has reviewed this plan yet, and no beginner 
 
 **The Drawing Office is built** too, with its four chips and its commission ([design](superpowers/specs/2026-12-27-drawing-office-design.md)). It adds a factory that does real harm to a drawing that breaks its rules, a well that has to be tied down, a plan to compare with, and a slot to fit. Three of its experiments changed in the building, so that each could be tried on the tile and not just told. The lessons above say what was built.
 
-**Next is the Foundry**, and it needs a new bench: a slice through a wafer, and the list of steps that makes it. Districts 4 to 7 need two more: a netlist with delays, and enough of Verilog to run.
+**The Foundry is built** as well, with its four jobs and its commission ([design](superpowers/specs/2026-12-27-foundry-design.md)). Its bench is a recipe of steps, run on a slice through a wafer. Two things moved from this plan: the mask that slips is now what's wrong with the watchmaker's switch from the start, and no longer a "what if?", and chips that differ from one another are left for district 7, which tries a design hot and cold.
 
-Nobody but the builder has played either of them. They were tried by mouse, by keyboard, and at phone size, but not on a real phone or with a screen reader.
+**Next is the Power House**, and it needs a third bench: ready-made cells joined by wires with a length, and a clock that says how long a change takes. Districts 5 and 7 use it too. District 6 needs enough of Verilog to run.
+
+The owner has begun to play. No beginner has tried any of it, and no chip designer has checked it. The builder tried it by mouse, by keyboard, and at phone size, but not on a real phone or with a screen reader.
