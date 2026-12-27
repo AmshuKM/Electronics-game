@@ -82,13 +82,13 @@ Built on 27 December 2026. Everything here was measured in Chrome on one compute
 
 | | Limit in the design | Now |
 |---|---|---|
-| The kitchen's download, compressed | 40 KB | 26.0 KB |
+| The kitchen's download, compressed | 40 KB | 26.1 KB |
 | Shapes in the kitchen | 250 | 128 |
 | Triangles in the kitchen | 100,000 | 51,714 |
-| The living room's script | shouldn't grow | 229.1 KB, from 227.0 after step 2 |
+| The living room's script | shouldn't grow | 229.4 KB, from 227.0 after step 2 |
 | The whole game, compressed | 600 KB | 384 KB |
 
-The living room's script grew by 2.1 KB. The notebook, the row that asks for help, the second line on the paper and the finer meter are in the parts of the page that every mat shares.
+The living room's script grew by 2.4 KB. The notebook, the row that asks for help, the second line on the paper and the finer meter are in the parts of the page that every mat shares.
 
 | | Here | Slowed 4 times |
 |---|---|---|
@@ -136,3 +136,10 @@ The living room's script grew by 2.1 KB. The notebook, the row that asks for hel
 - "It multiplies by about 460 every time" was true only against a reading taken before the good resistor went in. The meter shows about 550, because the bridge gives a little less once something is joined to it. The reason on the card, 350 more ohms from the bridge, was wrong as well.
 
 **Why the hunt had missed them:** the judge knew that a part had died and not what of, and some sentences sat in the list of things that are always true. It now keeps a cause for each part, and nine sentences moved from that list to checks of their own. With the old fault put back, it's found within a few walks on three of the mats.
+
+**Found by the check before it went to the owner,** and mended, each with a test that failed first:
+
+- A part's label could lie over the middle of another part's, so a finger lifted the wrong one. On the scale at 360 by 740, "empty" covered most of the "1,000,000" that the card says to lift. Hiding a label is now the last thing that a label may do, and two that are in each other's way move together. `middles.test.ts` lays out ten railed mats, some of them mended or half built, at two widths and 52 heights, with the real camera and with the leads that the stories ask for. The five sizes that were played had missed it.
+- A message that had been put away stayed silent when "Stuck?" was pressed again, in the hallway as well. Words said again on purpose are shown again. One that was put away could also come back by itself, after another had come and gone, and no longer does.
+- 10,000 ohms in the fridge alarm and 1,000,000 in the scale got only "Not yet". They're told what the trial saw, and so is every wrong resistor for whoever is being walked through. Where two parts are alike, a hint says which one it means.
+- The scale's what-if went on asking after the needle had slammed, because nothing looked at the gauge once the slider had stopped. Any light load that takes it to full counts now. At 0.4 kg it's only nearly full, so the card says that isn't quite enough. The answer no longer says that the gauge doesn't measure any more: under 0.4 kg it still does.
