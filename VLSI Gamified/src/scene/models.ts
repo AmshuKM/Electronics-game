@@ -1,7 +1,7 @@
 // The things that the chips work. Each stands on the origin, about one unit tall, and is used both on the mat and in the city.
-import { BoxGeometry, CircleGeometry, DoubleSide, Group, MeshStandardMaterial, PlaneGeometry, TorusGeometry, type Object3D, type Sprite } from 'three';
+import { BoxGeometry, CircleGeometry, ConeGeometry, DoubleSide, Group, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, TorusGeometry, type Object3D, type Sprite } from 'three';
 import { glowSprite } from '../../../src/scene/models';
-import { add, ball, brass, canvasTexture, paint, rod, softBox, strokes, turned } from '../../../src/scene/paint';
+import { add, ball, brass, canvasTexture, paint, rod, softBox, steel, strokes, turned } from '../../../src/scene/paint';
 import type { Level } from '../chip/circuit';
 import type { ChipId } from '../game/game';
 
@@ -308,7 +308,70 @@ function tramSignal(): Thing {
   return { group, show(p) { arm.rotation.z = p * 0.85; stop.emissiveIntensity = 1 - p; go.emissiveIntensity = p * 1.6; light.material.opacity = p * 0.5; } };
 }
 
-const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace, bell: tramBell, crier: townCrier, line: linePole, market: teaStall, signal: tramSignal };
+/** A clock's face, with hours marked but no hands. */
+const clockFace = () => new MeshStandardMaterial({ roughness: 0.7, emissive: '#ffe2ae', emissiveIntensity: 0, map: canvasTexture(256, 256, g => {
+  strokes(g, '#f7ecd0', { count: 90, contrast: 0.02 }); g.strokeStyle = '#17302f'; g.lineCap = 'round';
+  for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6, long = i % 3 ? 12 : 26; g.lineWidth = i % 3 ? 6 : 11; g.beginPath(); g.moveTo(128 + Math.sin(a) * 108, 128 - Math.cos(a) * 108); g.lineTo(128 + Math.sin(a) * (108 - long), 128 - Math.cos(a) * (108 - long)); g.stroke(); }
+}) });
+/** A pair of hands. It hands back a way to set them, in hours. */
+function hands(parent: Object3D, x: number, y: number, z: number, size: number): (hours: number) => void {
+  const [hour, minute] = [0.55, 0.85].map((long, i) => { const h = new Group(); h.position.set(x, y, z + i * 0.004); add(h, new BoxGeometry(size * (i ? 0.075 : 0.11), size * long, 0.006), charcoal(), 0, size * long * 0.42, 0); parent.add(h); return h; });
+  return hours => { hour!.rotation.z = -(hours / 12) * Math.PI * 2; minute!.rotation.z = -hours * Math.PI * 2; };
+}
+
+/** A coat stand. The coat is only there while somebody remembers it. */
+function coatStand(): Thing {
+  const group = new Group(), cloth = new MeshStandardMaterial({ color: '#c93826', roughness: 0.85, transparent: true, opacity: 0 });
+  add(group, turned([[0, 0], [0.24, 0], [0.22, 0.05], [0.05, 0.09], [0, 0.09]]), wood()); add(group, rod(0.026, 0.034, 1.1), wood(), 0, 0.6, 0); add(group, ball(0.05, 14), brass, 0, 1.17, 0);
+  for (let i = 0; i < 4; i++) { const peg = add(group, rod(0.014, 0.018, 0.22, 8), brass, Math.cos(i * 1.57 + 0.5) * 0.1, 1.06, Math.sin(i * 1.57 + 0.5) * 0.1); peg.rotation.set(Math.sin(i * 1.57 + 0.5) * 0.9, 0, -Math.cos(i * 1.57 + 0.5) * 0.9); }
+  const coat = add(group, turned([[0.05, 0.62], [0.13, 0.55], [0.17, 0.3], [0.23, 0], [0.21, 0], [0.04, 0.5]], 24), cloth, 0.12, 0.4, 0.1); coat.scale.z = 0.62; coat.castShadow = false;
+  const ticket = add(group, softBox(0.15, 0.1, 0.01, 0.004), cream(), -0.2, 0.86, 0.06); ticket.rotation.z = 0.15;
+  return { group, show(p) { cloth.opacity = p; coat.visible = p > 0.02; } };
+}
+
+/** Three arms on a post, that go round a third of a turn for each person. */
+function turnstilePost(): Thing {
+  const group = new Group(), arms = new Group();
+  add(group, softBox(0.34, 0.86, 0.5, 0.05), teal(), -0.24, 0.43, 0); add(group, softBox(0.4, 0.06, 0.56, 0.02), cream(), -0.24, 0.88, 0); add(group, softBox(0.12, 0.86, 0.5, 0.03), teal(), 0.56, 0.43, 0); add(group, softBox(0.17, 0.06, 0.56, 0.02), cream(), 0.56, 0.88, 0); add(group, softBox(1.08, 0.04, 0.62, 0.015), charcoal(), 0.13, 0.02, 0);
+  arms.position.set(-0.05, 0.62, 0); group.add(arms); add(arms, ball(0.075, 16), brass);
+  for (let i = 0; i < 3; i++) { const arm = add(arms, rod(0.024, 0.024, 0.5, 12), steel, Math.cos(i * 2.094) * 0.25 * 0.9, Math.sin(i * 2.094) * 0.25, 0); arm.rotation.z = i * 2.094 - Math.PI / 2; }
+  const face = add(group, new CircleGeometry(0.09, 20), glass(), -0.24, 0.7, 0.256);
+  return { group, moves: true, show(p, time) { const t = time * 0.8 * p; arms.rotation.z = (Math.floor(t) + Math.min(1, (t % 1) * 3)) * 2.094; (face.material as MeshStandardMaterial).emissiveIntensity = p * 1.5; } };
+}
+
+/** The tower itself, whose hands only go round once it can count to twelve. */
+function clockTower(): Thing {
+  const group = new Group(), face = clockFace(), stones = paint('#d9d2bd', { contrast: 0.05 }), slates = paint('#2c5560', { contrast: 0.07, angle: 0.2 });
+  add(group, softBox(0.36, 0.72, 0.36, 0.015), stones, 0, 0.36, 0); add(group, softBox(0.42, 0.035, 0.42, 0.01), cream(), 0, 0.5, 0); add(group, softBox(0.42, 0.04, 0.42, 0.01), cream(), 0, 0.74, 0);
+  add(group, new ConeGeometry(0.29, 0.3, 4), slates, 0, 0.91, 0).rotation.y = Math.PI / 4; add(group, ball(0.018, 10), brass, 0, 1.07, 0);
+  for (const side of [0, 1]) { const f = add(group, new CircleGeometry(0.125, 36), face, side ? 0.183 : 0, 0.62, side ? 0 : 0.183), ring = add(group, new TorusGeometry(0.128, 0.01, 8, 36), brass, side ? 0.183 : 0, 0.62, side ? 0 : 0.183); if (side) f.rotation.y = ring.rotation.y = Math.PI / 2; }
+  add(group, softBox(0.1, 0.17, 0.02, 0.006), teal(), 0, 0.085, 0.182); for (const y of [0.27, 0.4]) add(group, softBox(0.05, 0.08, 0.012, 0.004), charcoal(), 0, y, 0.18);
+  const set = hands(group, 0, 0.62, 0.187, 0.13), light = halo(group, 0, 0.62, 0.24, 0.5);
+  return { group, glows: true, moves: true, show(p, time) { set(p ? 11.4 + time * 0.05 * p : 4.35); face.emissiveIntensity = p * 0.55; light.material.opacity = p * 0.4; } };
+}
+
+/** The station's clock, on a post, with its name under it. */
+function stationClock(): Thing {
+  const group = new Group(), face = clockFace(), board = new MeshStandardMaterial({ roughness: 0.7, map: canvasTexture(256, 64, g => { strokes(g, '#1d6a68', { count: 40, contrast: 0.02 }); g.fillStyle = '#fbeccb'; g.font = '42px "Londrina Solid", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STATION', 128, 34); }) });
+  add(group, turned([[0, 0], [0.2, 0], [0.18, 0.06], [0.06, 0.1], [0, 0.1]]), charcoal()); add(group, rod(0.035, 0.045, 0.7), charcoal(), 0, 0.42, 0);
+  add(group, rod(0.29, 0.29, 0.13, 40), enamel(), 0, 0.98, 0).rotation.x = Math.PI / 2; add(group, new TorusGeometry(0.285, 0.026, 10, 44), brass, 0, 0.98, 0.065); add(group, new CircleGeometry(0.26, 40), face, 0, 0.98, 0.068);
+  add(group, softBox(0.56, 0.15, 0.05, 0.015), teal(), 0, 0.6, 0.03); add(group, new PlaneGeometry(0.52, 0.13), board, 0, 0.6, 0.057);
+  const set = hands(group, 0, 0.98, 0.075, 0.27), light = halo(group, 0, 0.98, 0.16, 1);
+  return { group, glows: true, moves: true, show(p, time) { set(p ? 11.4 + time * 0.05 * p : 7.7); face.emissiveIntensity = p * 0.5; light.material.opacity = p * 0.4; } };
+}
+
+/** An adding machine, with its roll of paper going round while it keeps up. */
+function addingMachine(): Thing {
+  const group = new Group(), handle = new Group(), tape = canvasTexture(64, 128, g => { g.fillStyle = '#fffdf5'; g.fillRect(0, 0, 64, 128); g.fillStyle = '#17302f'; g.font = '700 15px sans-serif'; g.textAlign = 'right'; ['12', '7', '15', '9', '11', '8', '13', '6'].forEach((n, i) => g.fillText(n, 54, 15 + i * 16)); });
+  tape.wrapT = RepeatWrapping;
+  add(group, softBox(0.8, 0.28, 0.66, 0.05), charcoal(), 0, 0.15, 0); const top = add(group, softBox(0.76, 0.3, 0.44, 0.05), enamel(), 0, 0.4, -0.08); top.rotation.x = 0.18;
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) add(group, rod(0.034, 0.038, 0.04, 14), i === 5 ? enamel() : cream(), -0.28 + i * 0.112, 0.31, 0.12 + row * 0.085);
+  const roll = add(group, rod(0.07, 0.07, 0.36, 22), cream(), 0, 0.64, -0.16); roll.rotation.z = Math.PI / 2; const paper = add(group, new PlaneGeometry(0.32, 0.3), new MeshStandardMaterial({ map: tape, roughness: 0.9, side: DoubleSide }), 0, 0.76, -0.09); paper.rotation.x = -0.25;
+  handle.position.set(0.42, 0.34, 0); group.add(handle); add(handle, rod(0.02, 0.02, 0.32, 10), steel, 0.03, 0.16, 0); add(handle, ball(0.048, 14), brass, 0.03, 0.34, 0);
+  return { group, moves: true, show(p, time) { handle.rotation.x = p * (0.35 + Math.sin(time * 5) * 0.35); tape.offset.y = -p * Math.floor(time * 1.6) / 8; roll.rotation.x = p * time; } };
+}
+
+const MADE: Record<ChipId, () => Thing> = { lamp: streetLamp, sign: shopSign, bakery: bakeryWindow, alarm: alarmBell, tram: tramLamp, board: noticeBoard, tickets: ticketMachine, fare: fareGate, news: newsStand, library: libraryCabinet, first: waferOnStand, watch: shopClock, roof: roofLights, bargain: bargainBin, inverter: furnace, bell: tramBell, crier: townCrier, line: linePole, market: teaStall, signal: tramSignal, coats: coatStand, turnstile: turnstilePost, tower: clockTower, station: stationClock, adder: addingMachine };
 export const thingFor = (id: ChipId): Thing => MADE[id]();
 
 /** A switch for one of a chip's inputs, thrown to the right when it says 1. */

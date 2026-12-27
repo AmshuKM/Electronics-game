@@ -5,7 +5,7 @@ import { pinched, WHOLE } from '../../../src/scene/zoom';
 import type { Store } from '../../../src/save/store';
 import { circuitOf, settle, valueOf } from '../chip/circuit';
 import type { Spot } from '../chip/drawing';
-import { chip, chipsIn, cityCard, isAwake, isJob, isPower, startsIn, suggested, type AnyChip, type CityCard } from '../chips/city';
+import { chip, chipsIn, cityCard, isAwake, isClock, isJob, isPower, startsIn, suggested, type AnyChip, type CityCard } from '../chips/city';
 import { describe, isMended, outputOf, play, resume, start, sizeFor, type Action, type ChipId, type District, type Game, type GameEvent } from '../game/game';
 import { emptySave, merge, pack, type Save } from '../save/record';
 import type { CityView } from '../scene/cityView';
@@ -13,11 +13,13 @@ import { brightness } from '../scene/models';
 import type { BenchView } from '../scene/bench';
 import { playRun, resumeRun, startRun, type Run, type RunAction } from '../wafer/job';
 import { playPlan, resumePlan, startPlan, type Plan, type PlanAction } from '../power/plan';
+import { playTurn, resumeTurn, startTurn, type Turn, type TurnAction } from '../clock/turn';
 import { createPanel } from './panel';
 import { createPlan } from './plan';
 import { createRecipe } from './recipe';
 import { createTags, createThings } from './tags';
 import { createTray } from './tray';
+import { createTurn } from './turn';
 
 export type CityStage = Stage<BenchView, CityView, ChipId>;
 export type SoundName = GameEvent | 'bell';
@@ -41,11 +43,12 @@ const WONT_SAVE = "This browser won't save your progress, so it will be gone whe
 const STARTED_OVER = 'The city was started over in another tab, so this is back to how you first found it.';
 const DAWN = [0, 0.08, 0.16, 0.24, 0.32, 1]; // how light it is, for each chip that's awake: halfway there is a muddy colour
 
-type Open = Game | Run | Plan;
-const isRun = (g: Open): g is Run => 'cards' in g, isPlan = (g: Open): g is Plan => 'places' in g;
+type Open = Game | Run | Plan | Turn;
+const isRun = (g: Open): g is Run => 'cards' in g, isPlan = (g: Open): g is Plan => 'places' in g, isTurn = (g: Open): g is Turn => 'pieces' in g;
 /** Whether it's a chip on a tile, which can be drawn on. */
-const isGame = (g: Open): g is Game => !isRun(g) && !isPlan(g);
+const isGame = (g: Open): g is Game => !isRun(g) && !isPlan(g) && !isTurn(g);
 function begin(c: AnyChip, was?: { drawing: string; did: string[]; step: string }): Open {
+  if (isClock(c)) return was ? resumeTurn(c, was) : startTurn(c);
   if (isPower(c)) return was ? resumePlan(c, was) : startPlan(c);
   if (isJob(c)) return was ? resumeRun(c, was) : startRun(c);
   return was ? resume(c, was) : start(c);
@@ -88,9 +91,9 @@ export function createApp(stage: CityStage, sound: { on: boolean; play(e: SoundN
     if (latest !== 'newer') save = merge(latest, save);
   }
 
-  function send(action: Action | RunAction | PlanAction) {
+  function send(action: Action | RunAction | PlanAction | TurnAction) {
     if (!open) return;
-    const was = open, game = open = isRun(open) ? playRun(open, action as RunAction) : isPlan(open) ? playPlan(open, action as PlanAction) : play(open, action as Action), { id } = game.chip;
+    const was = open, game = open = isRun(open) ? playRun(open, action as RunAction) : isPlan(open) ? playPlan(open, action as PlanAction) : isTurn(open) ? playTurn(open, action as TurnAction) : play(open, action as Action), { id } = game.chip;
     said = null;
     if (game.drawing !== was.drawing || game.stepId !== was.stepId || game.did.size !== was.did.size) {
       warning = '';
@@ -180,13 +183,13 @@ export function createApp(stage: CityStage, sound: { on: boolean; play(e: SoundN
   function worked(id: ChipId): number | undefined {
     const mended = save.chips[id]?.mended, it = chip(id);
     if (mended === undefined) return undefined;
-    if (isJob(it) || isPower(it)) return 1;
+    if (isJob(it) || isPower(it) || isClock(it)) return 1;
     const { pads, usually, visit } = it;
     const circuit = circuitOf(mended, pads);
     return brightness(outputOf({ circuit, now: settle(circuit, visiting.has(id) ? visit.inputs : usually) }));
   }
 
-  const panel = createPanel({ send, leave, does, startOver, setSound, zoom(times) { const free = panel.free(); setZoom(times ? pinched(zoom, free, middle(free), middle(free), times) : WHOLE); } }), tray = createTray(send), recipe = createRecipe(send), plan = createPlan(send), told = document.getElementById('told')!;
+  const panel = createPanel({ send, leave, does, startOver, setSound, zoom(times) { const free = panel.free(); setZoom(times ? pinched(zoom, free, middle(free), middle(free), times) : WHOLE); } }), tray = createTray(send), recipe = createRecipe(send), plan = createPlan(send), turn = createTurn(send), told = document.getElementById('told')!;
   const tags = createTags(stage, index => send({ type: 'input', index }), {
     draw: (spots, begins) => send({ type: 'draw', spots, start: begins }),
     at(spot) {
@@ -207,6 +210,10 @@ export function createApp(stage: CityStage, sound: { on: boolean; play(e: SoundN
       stage.mat.showPlan(open);
       panel.showPlan(open, says);
       plan.show(open);
+    } else if (open && isTurn(open)) {
+      stage.mat.showTurn(open);
+      panel.showTurn(open, says);
+      turn.show(open);
     } else if (open) {
       stage.mat.show(open, cursor);
       tray.show(open);
@@ -229,7 +236,7 @@ export function createApp(stage: CityStage, sound: { on: boolean; play(e: SoundN
         if (column !== null) send({ type: 'tap', x: column });
         return;
       }
-      if (isPlan(open)) {
+      if (isPlan(open) || isTurn(open)) {
         const at = stage.mat.placeAt(x, y);
         if (at !== null) send({ type: 'pick', at });
         return;
@@ -271,7 +278,7 @@ export function createApp(stage: CityStage, sound: { on: boolean; play(e: SoundN
       const id = stage.room.pick(x, y);
       if (id) pick(id);
     },
-    over: (x, y) => !stage.moving && (open ? (isRun(open) ? stage.mat.columnAt(x, y) !== null : isPlan(open) ? stage.mat.placeAt(x, y) !== null : stage.mat.spotAt(x, y) !== null || stage.mat.leverAt(x, y) !== null) : stage.room.pick(x, y) !== null),
+    over: (x, y) => !stage.moving && (open ? (isRun(open) ? stage.mat.columnAt(x, y) !== null : isPlan(open) || isTurn(open) ? stage.mat.placeAt(x, y) !== null : stage.mat.spotAt(x, y) !== null || stage.mat.leverAt(x, y) !== null) : stage.room.pick(x, y) !== null),
     free: panel.free,
   };
 }

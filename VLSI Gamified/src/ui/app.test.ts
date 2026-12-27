@@ -5,15 +5,16 @@ import { openStore } from '../../../src/save/store';
 import type { Zoom } from '../../../src/scene/zoom';
 import type { Spot } from '../chip/drawing';
 import type { Game } from '../game/game';
+import type { Turn } from '../clock/turn';
 import type { Plan } from '../power/plan';
 import type { Run } from '../wafer/job';
 import { emptySave, merge, parse, type Save } from '../save/record';
 import type { CityState } from '../scene/cityView';
 import { between, createApp, type App, type CityStage } from './app';
 
-let bench: Run, plan: Plan, city: CityState, mat: Game, cursor: Spot | null, at: string, stored: string | null, refuse: boolean, moving: boolean, app: App, heard: string[], zoomed = 1, middle = 0.5, clock = 0;
+let bench: Run, plan: Plan, turn: Turn, city: CityState, mat: Game, cursor: Spot | null, at: string, stored: string | null, refuse: boolean, moving: boolean, app: App, heard: string[], zoomed = 1, middle = 0.5, clock = 0;
 const stage = {
-  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, showRun(run: Run) { bench = run; }, showPlan(to: Plan) { plan = to; }, placeAt: (x: number, y: number) => (y === 0 ? x : null), columnAt: (x: number, y: number) => (y === 0 ? x : null), zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
+  mat: { show(g: Game, c: Spot | null) { mat = g; cursor = c; }, showRun(run: Run) { bench = run; }, showPlan(to: Plan) { plan = to; }, showTurn(to: Turn) { turn = to; }, placeAt: (x: number, y: number) => (y === 0 ? x : null), columnAt: (x: number, y: number) => (y === 0 ? x : null), zoom(to: Zoom) { zoomed = to.by; middle = to.x; }, where: () => ({ x: 0, y: 0 }), frame: () => ({ x: 0, y: 0, width: 1, height: 1 }), leverAt: (x: number, y: number) => (y === -5 ? x : null), spotAt: (x: number, y: number) => { const rows = mat.drawing.split('\n'); return rows[y]?.[x] ? [x, y] : null; } }, // a square is a pixel here
   room: { show(state: CityState) { city = state; }, where: () => ({ x: 0, y: 0 }), pick: () => 'alarm' },
   get moving() { return moving; }, go(to: string) { at = to; }, frame() {}, onFrame() {},
 } as unknown as CityStage;
@@ -136,6 +137,11 @@ test('a line is put right with nothing but buttons', () => {
 test('the market is run from the same bench, a stall at a time', () => {
   hit('Power House', 'Night market', 'Open it', 'Run the night'); expect($('caption').textContent).toBe('The battery is flat at 12:10 am.'); hit('The clocks of stalls that are shut');
   for (const stall of ['Soup', 'Fish', 'Flowers', 'Tea']) hit(stall, 'Power off when shut'); hit('Books'); expect(find('Always on')!.getAttribute('aria-pressed')).toBe('true'); hit('Clock off when shut'); expect(title()).toBe('Still open at dawn'); expect($('journey').children).toHaveLength(13);
+});
+test('a clock is put right with nothing but buttons', () => {
+  hit('Clock Tower'); expect(title()).toBe('The Clock Tower has stopped'); hit('Open the cloakroom', 'Run it', 'Something to top it up', 'Small loop'); expect($('turn').hidden).toBe(false); expect($('plan').hidden).toBe(true); expect(title()).toBe('It remembers'); expect(focused()).toBe('Small loop, weaker than the writer'); expect($('beat').parentElement!.hidden).toBe(true);
+  hit('Back to the city', 'Tower clock', 'Open it', 'Run it', 'Doing half of it', 'Piece 3: Work, takes 4 ticks', 'Add a flip-flop'); expect(title()).toBe('Twelve strikes, all of them right'); expect(turn.at).toBe(3); expect($('beat').textContent).toBe('8'); expect([...$('chart').children].filter((_, i) => !(i % 2)).map(c => c.textContent)).toEqual(['Clock', 'Goes in', 'Comes out', 'At the end']);
+  expect(find('Take out')!.getAttribute('aria-disabled')).toBe('false'); app.down(0, 0); app.up(); expect(turn.at).toBe(0); expect(find('Take out')!.getAttribute('aria-disabled')).toBe('true'); hit('Back to the city'); expect(city).toMatchObject({ district: 5, next: 'turnstile', power: { coats: 1, tower: 1 } });
 });
 test('one bench of cards never leaves its words on the other', () => {
   hit('Foundry', 'First wafer', 'Open it'); const says = $('caption').textContent, slice = $('slice-says').textContent; hit('Back to the city', 'Power House', 'Tram bell', 'Open it'); expect($('caption').textContent).not.toBe(says);

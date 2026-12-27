@@ -41,6 +41,11 @@ const PLACES: Record<ChipId, { in: District; at: [number, number, number]; size:
   crier: { in: 4, at: [-1.5, 0.02, 2.0], size: 0.95, label: -0.2, reach: 0.6 },
   line: { in: 4, at: [0.55, 0.02, 1.0], size: 1, label: 1.4, reach: 0.6 },
   market: { in: 4, at: [1.6, 0.02, 1.95], size: 0.95, label: -0.22, reach: 0.65 },
+  coats: { in: 5, at: [-3.15, 0.1, 1.0], size: 0.95, label: 1.4, reach: 0.6 },
+  turnstile: { in: 5, at: [1.75, 0.04, 1.25], size: 0.95, label: -0.22, reach: 0.65 },
+  tower: { in: 5, at: [-0.65, 0, -0.35], size: 3.5, label: 3.35, reach: 0.95 },
+  station: { in: 5, at: [3.15, 0.1, 1.1], size: 1, label: 1.5, reach: 0.6 },
+  adder: { in: 5, at: [-1.2, 0.34, 1.75], size: 0.85, label: -0.5, reach: 0.6 },
   signal: { in: 4, at: [3.2, 0.5, 0.65], size: 0.95, label: 1.5, reach: 0.6 },
 };
 const IDS = Object.keys(PLACES) as ChipId[], idsIn = (district: District) => IDS.filter(id => PLACES[id].in === district);
@@ -200,6 +205,38 @@ function powerYard(world: Group, windows: Material) {
   }
 }
 
+/** The square under the Clock Tower: the hours laid out in the paving, a cloakroom, a bank and a station. */
+const towerGround = (world: Group) => base(world, (g, { px, unit, to, area }) => {
+  area('#46585a', -ROUND, -1.35, ROUND * 2, 0.5);
+  area('#a39a86', -ROUND, 0.5, ROUND * 2, 2.55);
+  g.strokeStyle = '#6f6a5a44'; g.lineWidth = 3;
+  for (let n = -ROUND; n < ROUND; n += 0.36) { g.beginPath(); g.moveTo(to(n), to(0.5)); g.lineTo(to(n), to(3.05)); g.stroke(); }
+  for (let n = 0.86; n < 3; n += 0.36) { g.beginPath(); g.moveTo(0, to(n)); g.lineTo(px, to(n)); g.stroke(); }
+  const x = to(0.35), z = to(2), r = 0.92 * unit;
+  g.fillStyle = '#c9bfa6'; g.beginPath(); g.arc(x, z, r * 1.12, 0, 7); g.fill();
+  g.strokeStyle = '#1d6a68'; g.lineWidth = 12; g.beginPath(); g.arc(x, z, r * 1.12, 0, 7); g.stroke();
+  g.lineCap = 'round';
+  for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; g.lineWidth = i % 3 ? 9 : 17; g.beginPath(); g.moveTo(x + Math.sin(a) * r, z - Math.cos(a) * r); g.lineTo(x + Math.sin(a) * r * (i % 3 ? 0.88 : 0.76), z - Math.cos(a) * r * (i % 3 ? 0.88 : 0.76)); g.stroke(); }
+  g.strokeStyle = '#a5b1b3'; g.lineWidth = 5; for (const n of [-0.42, -0.16]) { g.beginPath(); g.moveTo(to(1.6), to(n)); g.lineTo(px, to(n)); g.stroke(); }
+});
+function towerSquare(world: Group, windows: Material) {
+  const frame = cream(), pane = (x: number, y: number, z: number, w: number, h: number) => { block(world, w + 0.09, h + 0.09, 0.05, frame, x, y - 0.045, z); add(world, new PlaneGeometry(w, h), windows, x, y + h / 2, z + 0.03); add(world, new BoxGeometry(0.025, h, 0.02), frame, x, y + h / 2, z + 0.035); add(world, new BoxGeometry(w, 0.025, 0.02), frame, x, y + h / 2, z + 0.035); };
+  // the theatre, where the cloakroom is
+  block(world, 1.7, 1.35, 1.1, enamel(), -3.0, 0, -0.1); roof(world, 1.85, 0.55, 1.25, slate(), -3.0, 1.35, -0.1); block(world, 1.5, 0.1, 0.62, stone(), -3.05, 0, 0.85);
+  for (const x of [-3.55, -2.45]) pane(x, 0.5, 0.46, 0.34, 0.5); block(world, 0.52, 0.86, 0.05, frame, -3.0, 0.08, 0.46); block(world, 0.42, 0.78, 0.06, teal(), -3.0, 0.08, 0.47);
+  // two wings for the tower to stand between
+  for (const [x, w] of [[-1.62, 0.72], [0.45, 0.92]] as const) { block(world, w, 1.05, 0.95, stone(), x, 0, -0.35); block(world, w + 0.1, 0.09, 1.05, cream(), x, 1.05, -0.35); pane(x, 0.4, 0.13, w * 0.5, 0.42); }
+  // the station, with a canopy, and a train that's waiting for the right time
+  block(world, 1.75, 1, 0.7, brick(), 2.75, 0, 0.3); roof(world, 1.95, 0.42, 0.95, slate(), 2.75, 1, 0.3); for (const x of [2.25, 3.25]) pane(x, 0.42, 0.66, 0.4, 0.4); block(world, 1.9, 0.09, 0.75, stone(), 2.75, 0, 1.0);
+  for (const [x, w, h] of [[2.35, 0.62, 0.34], [3.05, 0.62, 0.34]] as const) { block(world, w, h, 0.34, teal(), x, 0.12, -0.29); block(world, w * 0.86, 0.09, 0.28, windows, x, 0.3, -0.29); }
+  // a table for the adding machine
+  block(world, 0.95, 0.05, 0.7, wood(), -1.2, 0.29, 1.75); for (const x of [-1.6, -0.8]) for (const z of [1.47, 2.03]) add(world, rod(0.025, 0.03, 0.29, 8), wood(), x, 0.145, z);
+  for (const [x, z, s] of [[-2.15, 2.55, 0.7], [2.6, 2.25, 0.75], [1.35, -0.55, 1]] as const) {
+    add(world, rod(0.035 * s, 0.06 * s, 0.6 * s, 10), wood(), x, 0.3 * s, z);
+    for (const [dx, y, dz, r] of [[0, 0.85, 0, 0.32], [0.17, 0.7, 0.08, 0.22], [-0.17, 0.72, -0.04, 0.23]] as const) add(world, ball(r * s, 14), paint('#4f8152', { contrast: 0.09, wobble: 2 }), x + dx * s, y * s, z + dz * s);
+  }
+}
+
 /** Lantern Street. The windows warm up as its chips are mended. */
 function street(world: Group, windows: Material) {
   const frame = cream(), door = (x: number, z: number, m: Material, y = 0.06) => { block(world, 0.42, 0.78, 0.05, frame, x, y, z); block(world, 0.32, 0.7, 0.06, m, x, y, z + 0.01); add(world, ball(0.025, 10), brass, x + 0.1, y + 0.36, z + 0.06); };
@@ -237,14 +274,14 @@ function street(world: Group, windows: Material) {
   add(world, new BoxGeometry(0.09, 0.016, 0.02), dark, -2.02, 0.36, 1.385);
 }
 
-/** The districts that are still to come. The Drawing Office and the Power House are here too, as they look from the others. */
-function skyline(world: Group, office: Group, power: Group) {
+/** The districts that are still to come. The Drawing Office, the Power House and the Clock Tower are here too, as they look from the others. */
+function skyline(world: Group, office: Group, power: Group, clock: Group) {
   const pane = (x: number, y: number, z: number, w = 0.16, h = 0.24) => add(world, new PlaneGeometry(w, h), dark, x, y, z);
   // the clock tower
-  block(world, 0.92, 2.9, 0.92, far(), -2.35, 0, -2.35); block(world, 1.08, 0.12, 1.08, farther(), -2.35, 2.05, -2.35); block(world, 1.08, 0.12, 1.08, farther(), -2.35, 2.9, -2.35);
-  roof(world, 1.02, 1.1, 1.02, farRoof(), -2.35, 3.02, -2.35);
-  add(world, new CircleGeometry(0.32, 32), paint('#8fa5a6', { contrast: 0.03 }), -2.35, 2.52, -1.885); add(world, new TorusGeometry(0.33, 0.03, 8, 40), farther(), -2.35, 2.52, -1.88);
-  for (const [turn, long] of [[0.5, 0.2], [2.2, 0.26]] as const) { const hand = add(world, new BoxGeometry(0.025, long, 0.01), dark, -2.35 + sin(turn) * long * 0.5, 2.52 + Math.cos(turn) * long * 0.5, -1.875); hand.rotation.z = -turn; }
+  block(clock, 0.92, 2.9, 0.92, far(), -2.35, 0, -2.35); block(clock, 1.08, 0.12, 1.08, farther(), -2.35, 2.05, -2.35); block(clock, 1.08, 0.12, 1.08, farther(), -2.35, 2.9, -2.35);
+  roof(clock, 1.02, 1.1, 1.02, farRoof(), -2.35, 3.02, -2.35);
+  add(clock, new CircleGeometry(0.32, 32), paint('#8fa5a6', { contrast: 0.03 }), -2.35, 2.52, -1.885); add(clock, new TorusGeometry(0.33, 0.03, 8, 40), farther(), -2.35, 2.52, -1.88);
+  for (const [turn, long] of [[0.5, 0.2], [2.2, 0.26]] as const) { const hand = add(clock, new BoxGeometry(0.025, long, 0.01), dark, -2.35 + sin(turn) * long * 0.5, 2.52 + Math.cos(turn) * long * 0.5, -1.875); hand.rotation.z = -turn; }
   // the town hall
   block(world, 1.9, 1.35, 1, farther(), -0.35, 0, -2.75); block(world, 2.02, 0.1, 1.12, far(), -0.35, 1.35, -2.75);
   add(world, rod(0.5, 0.54, 0.4, 24), far(), -0.35, 1.65, -2.75); add(world, new SphereGeometry(0.52, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), farRoof(), -0.35, 1.84, -2.75); add(world, rod(0.02, 0.03, 0.42, 8), farther(), -0.35, 2.52, -2.75);
@@ -295,14 +332,15 @@ function tramCar(world: Group, lit: Material) {
 }
 
 export function createCityView(calm: boolean): CityView {
-  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), world = new Group(), parts: Record<District, Group> = { 1: new Group(), 2: new Group(), 3: new Group(), 4: new Group() }, powerAway = new Group();
-  scene.add(world, powerAway, ...Object.values(parts));
+  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 1, 300), world = new Group(), parts: Record<District, Group> = { 1: new Group(), 2: new Group(), 3: new Group(), 4: new Group(), 5: new Group() }, powerAway = new Group(), clockAway = new Group();
+  scene.add(world, powerAway, clockAway, ...Object.values(parts));
   const windows = new MeshStandardMaterial({ color: '#27414a', emissive: '#ffb84d', emissiveIntensity: 0, roughness: 0.4 }), inTram = windows.clone();
-  skyline(world, parts[1], powerAway);
+  skyline(world, parts[1], powerAway, clockAway);
   streetGround(parts[1]); street(parts[1], windows);
   squareGround(parts[2]); square(parts[2], windows);
   yardGround(parts[3]); yard(parts[3], windows);
   powerGround(parts[4]); powerYard(parts[4], windows);
+  towerGround(parts[5]); towerSquare(parts[5], windows);
   const pet = cat(parts[1]), car = tramCar(parts[1], inTram);
   const things = Object.fromEntries(IDS.map(id => { const t = thingFor(id), { at, size, in: part } = PLACES[id]; t.group.position.set(...at); t.group.scale.setScalar(size); parts[part].add(t.group); return [id, t]; })) as Record<ChipId, Thing>;
   const middle = Object.fromEntries(IDS.map(id => [id, new Vector3(...PLACES[id].at).add(new Vector3(0, PLACES[id].size * 0.55, 0.1))])) as Record<ChipId, Vector3>;
@@ -315,7 +353,7 @@ export function createCityView(calm: boolean): CityView {
   moon.shadow.bias = -0.0005;
   moon.shadow.normalBias = 0.02;
   moon.shadow.camera.near = 5;
-  const lights = (['lamp', 'sign', 'bakery', 'tram', 'board', 'library', 'roof', 'inverter', 'line', 'market'] as const).map(id => { const light = new PointLight('#ffb768', 0, 0, 2); light.position.copy(middle[id]).add(new Vector3(0.05, id === 'lamp' || id === 'tram' ? 0.25 : -0.1, 0.45)); return { id, light }; });
+  const lights = (['lamp', 'sign', 'bakery', 'tram', 'board', 'library', 'roof', 'inverter', 'line', 'market', 'station'] as const).map(id => { const light = new PointLight('#ffb768', 0, 0, 2); light.position.copy(middle[id]).add(new Vector3(0.05, id === 'lamp' || id === 'tram' ? 0.25 : -0.1, 0.45)); return { id, light }; });
   scene.add(sky, fill, moon, moon.target, ...lights.map(l => l.light));
 
   const beacon = glowSprite(); // draws the eye to the suggested next thing
@@ -334,7 +372,7 @@ export function createCityView(calm: boolean): CityView {
   const power = Object.fromEntries(IDS.map(id => [id, 0])) as Record<ChipId, number>;
 
   function tick(dt: number): ReturnType<View['tick']> {
-    const ringing = (state.district === 1 && ((state.power.alarm ?? 0) > 0 || power.alarm > 0)) || (state.district === 3 && power.watch > 0) || (state.district === 4 && power.bell + power.crier > 0), // or a clock going round
+    const ringing = (state.district === 1 && ((state.power.alarm ?? 0) > 0 || power.alarm > 0)) || (state.district === 3 && power.watch > 0) || (state.district === 4 && power.bell + power.crier > 0) || (state.district === 5 && power.turnstile + power.tower + power.station + power.adder > 0), // or a clock going round
        alive = !calm && (state.awake.length > 0 || state.next !== null);
     if (!changed && !alive && !ringing) return 'still';
     if (!calm) time += dt;
@@ -376,8 +414,9 @@ export function createCityView(calm: boolean): CityView {
     show(to) {
       if (to.district !== state.district) first = true; // another part of the city is as it is, and doesn't wake up while you watch
       state = to;
-      for (const part of [1, 2, 3, 4] as const) parts[part].visible = part === to.district;
+      for (const part of [1, 2, 3, 4, 5] as const) parts[part].visible = part === to.district;
       powerAway.visible = to.district !== 4;
+      clockAway.visible = to.district !== 5;
       changed = true;
     },
     towards(id) { by = id; },

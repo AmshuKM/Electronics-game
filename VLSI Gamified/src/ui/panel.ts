@@ -7,6 +7,7 @@ import { DISTRICTS, type CityCard } from '../chips/city';
 import { shortChecks, switchesIn } from '../chips/shared';
 import { masksIn } from '../chips/inverter';
 import { stepIn, type Playing } from '../game/story';
+import type { Turn } from '../clock/turn';
 import type { Plan } from '../power/plan';
 import { isWhole, type Run } from '../wafer/job';
 import { caseOf, onPaper, outputOf, say, stepOf, type Action, type District, type Game, type Check } from '../game/game';
@@ -76,7 +77,7 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
     if (hadFocus) ((same && (choices.children[was] as HTMLElement | undefined)) || title).focus({ preventScroll: true });
   }
   /** Shows what belongs in the city or on the mat, and hides the rest, from the keyboard too. */
-  function showPlace(where: 'room' | 'mat' | 'wafer' | 'power') {
+  function showPlace(where: 'room' | 'mat' | 'wafer' | 'power' | 'clock') {
     document.body.classList.toggle('at-mat', where !== 'room');
     for (const el of document.querySelectorAll<HTMLElement>('[data-in]')) el.hidden = !el.dataset.in!.split(' ').includes(where);
   }
@@ -133,6 +134,7 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
       const tr = document.createElement('tr'), is = cell('td', row.is, row.right === null ? '' : row.right ? 'right' : 'wrong');
       if (row.right !== null) is.append(unseen(row.right ? ', right' : ', wrong'));
       tr.append(cell('td', row.name, 'name'), cell('td', row.want), is);
+      if (row.is.length > 16) tr.className = 'long';
       if (i === shows) { tr.className = 'now'; tr.cells[0]!.prepend(unseen('On show: ')); }
       return tr;
     }));
@@ -150,6 +152,12 @@ export function createPanel({ send, leave, does, startOver, setSound, zoom }: Ca
       put($('steps').previousElementSibling as HTMLElement, g.cards.length === 1 ? 'step' : 'steps');
       put($('masks'), String(masks));
       put($('masks').previousElementSibling as HTMLElement, masks === 1 ? 'mask' : 'masks');
+    },
+    showTurn(g: Turn, says: string) {
+      showPlace('clock');
+      showJob(g, g.chip.id, says, -1);
+      $('beat').parentElement!.hidden = !g.beat;
+      put($('beat'), String(g.beat));
     },
     showPlan(g: Plan, says: string) {
       showPlace('power');

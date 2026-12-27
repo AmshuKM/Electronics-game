@@ -11,13 +11,14 @@
   <canvas id="mat" aria-hidden="true"></canvas>
   <header id="top">
     <h1>The silent city</h1>
-    <button type="button" class="chip" id="back" data-in="mat wafer power" aria-label="Back to the city"><span class="long">Back to the city</span><span class="short">Back</span></button>
-    <dl id="readouts" data-in="mat wafer power">
+    <button type="button" class="chip" id="back" data-in="mat wafer power clock" aria-label="Back to the city"><span class="long">Back to the city</span><span class="short">Back</span></button>
+    <dl id="readouts" data-in="mat wafer power clock">
       <div data-in="mat"><dt>chip is</dt><dd id="heat"></dd></div>
       <div data-in="mat"><dt>switches</dt><dd id="switches"></dd></div>
       <div data-in="mat"><dt>wide</dt><dd id="wide"></dd></div>
       <div data-in="wafer"><dt>steps</dt><dd id="steps"></dd></div>
       <div data-in="wafer"><dt>masks</dt><dd id="masks"></dd></div>
+      <div data-in="clock"><dt>ticks a beat</dt><dd id="beat"></dd></div>
       <div data-in="power"><dt>ticks</dt><dd id="ticks"></dd></div>
       <div data-in="power"><dt>energy</dt><dd id="energy"></dd></div>
     </dl>
@@ -26,19 +27,19 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6l4.9 4v-13l-4.9 4z" fill="currentColor"/><path class="waves" d="M15.5 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="muted" d="M16 9.5l5 5m0-5l-5 5"/></svg>
       <span>Sound on</span>
     </button>
-    <button type="button" class="chip" id="again" data-in="mat wafer power">Reset</button>
+    <button type="button" class="chip" id="again" data-in="mat wafer power clock">Reset</button>
     <button type="button" class="chip" id="ask-about" data-in="room">About and privacy</button>
     <button type="button" class="chip" id="ask-start-over" data-in="room">Start over</button>
   </header>
   <main>
-    <div id="zoom" data-in="mat wafer power"><button type="button" class="chip" id="full" hidden>Full view</button><button type="button" class="chip" id="zoom-out" aria-label="Zoom out" hidden>&minus;</button><button type="button" class="chip" id="zoom-in" aria-label="Zoom in">+</button></div>
+    <div id="zoom" data-in="mat wafer power clock"><button type="button" class="chip" id="full" hidden>Full view</button><button type="button" class="chip" id="zoom-out" aria-label="Zoom out" hidden>&minus;</button><button type="button" class="chip" id="zoom-in" aria-label="Zoom in">+</button></div>
     <p id="announce" class="unseen" role="status" aria-live="polite"></p>
     <p id="told" class="unseen" role="status" aria-live="polite"></p>
     <section id="things" class="labels" data-in="room" aria-label="The city"></section>
     <section id="tags" class="labels" data-in="mat" aria-label="The mat">
       <div id="tile" role="application" tabindex="0"></div>
     </section>
-    <section id="shelf" data-in="mat wafer power" aria-label="Tools">
+    <section id="shelf" data-in="mat wafer power clock" aria-label="Tools">
       <div id="tray" data-in="mat">
         <button type="button" class="tile" id="undo"><svg viewBox="0 0 58 50" aria-hidden="true" fill="none" stroke="#17302f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8 10 19l12 11M11 19h22a12 12 0 0 1 0 24H20"/></svg>Undo</button>
       </div>
@@ -52,8 +53,13 @@
         <ol id="places" aria-label="The line"></ol>
         <div id="levers"></div>
       </div>
+      <div id="turn" data-in="clock">
+        <div id="chart" aria-hidden="true"></div>
+        <ol id="pieces" aria-label="The pieces"></ol>
+        <div id="knobs"></div>
+      </div>
     </section>
-    <section id="figure" data-in="wafer power" aria-label="What's on the mat">
+    <section id="figure" data-in="wafer power clock" aria-label="What's on the mat">
       <p id="caption" aria-hidden="true"></p>
       <ul id="key" aria-hidden="true"></ul>
       <p id="slice-says" class="unseen"></p>
@@ -63,11 +69,11 @@
         <h2 id="title" tabindex="-1"></h2>
         <p id="note"></p>
         <p id="body"></p>
-        <ul id="checks" data-in="mat wafer power" aria-label="Your drawing so far"></ul>
+        <ul id="checks" data-in="mat wafer power clock" aria-label="Your drawing so far"></ul>
         <p id="message" role="status" aria-live="polite"></p>
         <div id="choices"></div>
-        <button type="button" id="stuck" data-in="mat wafer power">Stuck?</button>
-        <table id="cases" data-in="mat wafer power" aria-label="Every case"><thead></thead><tbody></tbody></table>
+        <button type="button" id="stuck" data-in="mat wafer power clock">Stuck?</button>
+        <table id="cases" data-in="mat wafer power clock" aria-label="Every case"><thead></thead><tbody></tbody></table>
       </section>
     </div>
   </main>
@@ -87,6 +93,7 @@
     <p>At the Drawing Office, chips are worked out as a factory might make them. There, a broken rule always does harm, and a chip without taps jams at the first jolt. On real chips both are a matter of luck, which is why nobody takes the risk.</p>
     <p>At the Foundry, a recipe has a dozen steps at most. A real one has many hundreds, with a lot of cleaning, heating and measuring in between. The layers are drawn far taller than they are, too, or you'd never see them.</p>
     <p>At the Power House, a gate passes on just what it's given. Most real ones turn it round, so they're used in pairs. The time it all takes is a first estimate, the kind that a designer would make on the back of an envelope.</p>
+    <p>At the Clock Tower, every flip-flop hears the beat at the same moment. On a real chip some hear it a little later, and that causes trouble of its own. And the turnstile's people never get squashed. A real latch would have lost some of them.</p>
     <div class="answers"><button type="button" class="choice">Close</button></div>
   </dialog>
   <script type="module" src="./src/main.ts"></script>

@@ -203,7 +203,8 @@ test('the city goes from one district to the next, and locks neither', () => {
   const foundry: ChipId[] = ['first', 'watch', 'roof', 'bargain', 'inverter']; expect(startsIn(mended([...street, ...office]))).toBe(3);
   expect(cityCard(mended([...street, ...office]), 2, null, new Set()).buttons).toEqual([{ label: 'Go to the Foundry', does: 'go', to: 3 }]);
   const house: ChipId[] = ['bell', 'crier', 'line', 'market', 'signal']; expect(cityCard(mended([...street, ...office, ...foundry]), 3, null, new Set()).buttons).toEqual([{ label: 'Go to the Power House', does: 'go', to: 4 }]);
-  expect(cityCard(mended([...street, ...office, ...foundry, ...house]), 4, null, new Set()).body).toContain("hasn't been built yet");
+  const tower: ChipId[] = ['coats', 'turnstile', 'tower', 'station', 'adder']; expect(cityCard(mended([...street, ...office, ...foundry, ...house]), 4, null, new Set()).buttons).toEqual([{ label: 'Go to the Clock Tower', does: 'go', to: 5 }]);
+  expect(cityCard(mended([...street, ...office, ...foundry, ...house, ...tower]), 5, null, new Set()).body).toContain("hasn't been built yet"); expect(cityCard(mended(tower.slice(0, 4)), 5, null, new Set()).body).toContain('missing: an adding machine');
   expect(cityCard(mended(['bell']), 4, null, new Set()).title).toBe('One thing is on time'); expect(cityCard(mended(['bell', 'crier']), 4, null, new Set()).title).toBe('Two things are on time');
   expect(cityCard(mended(foundry), 3, 'watch', new Set())).toMatchObject({ body: "It's made by your recipe.", buttons: [{ label: 'Open it again' }] });
   expect(suggested(emptySave, 2)).toBe('board'); expect(cityCard(emptySave, 2, 'fare', new Set()).buttons[0]!.label).toBe('Open it');

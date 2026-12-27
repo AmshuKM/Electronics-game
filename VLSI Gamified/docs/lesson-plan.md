@@ -20,7 +20,7 @@ Status: written 27 December 2026. The owner asked for the plan first and the bui
 
 Every reading comes from a simulator, never from a script. Nothing is locked, "Stuck?" never counts, and there are no streaks.
 
-## The five benches
+## The six benches
 
 A chip is made of different things at different heights, so the learner's tools change as they climb.
 
@@ -29,7 +29,8 @@ A chip is made of different things at different heights, so the learner's tools 
 | **Drawing** | Strips of green, yellow, red and blue on a tile of silicon | The strips themselves, square by square | Districts 1 and 2 |
 | **Recipe** | A slice through a wafer, layer by layer | The list of steps that makes it | District 3 |
 | **Line** | Gates in a row, joined by wires with a length | How big they are, how many, and the voltage | District 4 |
-| **Netlist** | Ready-made cells, joined up, with a clock | Which cells, and what joins them | District 5, and 7.4 |
+| **Netlist** | Ready-made cells, joined up, with a clock | Which cells, and what joins them | 7.4 |
+| **Clock** | Pieces in a row, keeping to a beat, with a chart of what happens when | The pieces, where the flip-flops go, and the beat | District 5 |
 | **Verilog** | A block with inputs, outputs and a clock | The code | District 6 |
 
 District 7 lays out blocks and power on the drawing bench, at the scale of a whole chip.
@@ -156,24 +157,24 @@ The four colours aren't decoration. They're the usual ones in textbook drawings 
 
 ## District 5. The Clock Tower: remembering, and keeping time
 
-*A loop that remembers, and a beat that keeps millions of gates in step.* Bench: netlist, with a clock.
+*A loop that remembers, and a beat that keeps millions of gates in step.* Bench: clock.
 
 | | Chip | What's wrong | New ideas | Builds on |
 |---|---|---|---|---|
 | 5.1 | Cloakroom | Forgets which coat is whose | Loops that hold, latches, memory cells | 1.4, 4.1 |
 | 5.2 | Turnstile | One push lets three people through | See-through latches, edges, flip-flops | 5.1 |
 | 5.3 | Tower clock | Wrong at noon, but only when it's hurried | The slowest path, setup, splitting work into stages | 4.2, 5.2 |
-| 5.4 | Two towers | Disagree now and then, for no reason anybody can find | Hold, skew, crossing between clocks, metastability | 5.2, 5.3 |
+| 5.4 | Station clock | Disagrees with the tower now and then, for no reason anybody can find | Crossing between clocks, metastability | 5.2, 5.3 |
 
 **Commission:** an adding machine that keeps up with the clock.
 
 **5.1 Cloakroom.** *Afterwards they can* say what one bit of memory is made of. *Fault:* the loop is open, so the bit lives on a wire and leaks away. *What if* the loop is stronger than whatever writes to it? Then nothing new can ever be written. *Real names:* bistable loop, latch, SRAM cell, DRAM cell and refresh, sense amplifier.
 
-**5.2 Turnstile.** *Afterwards they can* tell a latch from a flip-flop by watching it. *Fault:* latches in a row, all open together, so one value runs through all of them. *What if* two latches take turns? That is a flip-flop. *Real names:* transparency, master and slave, edge-triggered, race-through.
+**5.2 Turnstile.** *Afterwards they can* tell a latch from a flip-flop by watching it. *Fault:* latches in a row, all open together, so one value runs through all of them. *Mending it:* make two of them take turns, and that is a flip-flop. *What if* the clock is slowed instead? Even more get through. *Real names:* transparency, master and slave, edge-triggered, race-through.
 
-**5.3 Tower clock.** *Afterwards they can* find the critical path and work out the highest clock speed. *Fault:* too much logic between two flip-flops. *What if* a flip-flop is put halfway? Nearly twice the speed, and the answer comes one beat later. *Real names:* setup time, critical path, slack, static timing analysis, pipelining, retiming, latency.
+**5.3 Tower clock.** *Afterwards they can* find the critical path and work out the highest clock speed. *Fault:* too much logic between two flip-flops. *Mending it:* put a flip-flop halfway. That's nearly twice the speed, and the answer comes one beat later. *What if* it's cut between every piece? It can't go twice as fast again, because the slowest piece and the flip-flops themselves set the pace. *Real names:* setup time, critical path, slack, static timing analysis, pipelining, latency.
 
-**5.4 Two towers.** *Afterwards they can* say why slowing the clock mends one kind of fault and not another. *Fault:* a signal crosses from one clock to another through a single flip-flop. *What if* a second one is added? Failures become very rare, but never impossible. *Real names:* hold time, clock skew, metastability, synchroniser, MTBF, clock domain crossing.
+**5.4 Station clock.** *Afterwards they can* say why slowing the clock mends one kind of fault and not another. *Fault:* a signal crosses from one clock to another through a single flip-flop. *Mending it:* add a second one, and failures become very rare. *What if* there's a third? Rarer still, but never impossible. *Real names:* metastability, synchroniser, MTBF, clock domain crossing.
 
 ---
 
@@ -287,6 +288,8 @@ No teacher or working chip designer has reviewed this plan yet, and no beginner 
 
 **The Power House is built** too, with its four jobs and its commission ([design](superpowers/specs/2026-12-27-power-house-design.md)). Its bench is a line of gates with sizes and lengths, and it shows how long a change takes to get along it. Crosstalk and shielding are left for later, because nothing runs side by side here.
 
-**Next is the Clock Tower**, where things remember. It needs loops and a clock, which a single line hasn't got, so its bench is a new one that can borrow this one's sums. District 6 needs enough of Verilog to run.
+**The Clock Tower is built** as well, with its four jobs and its commission ([design](superpowers/specs/2026-12-27-clock-tower-design.md)). Its bench has a chart of what happens when, as engineers use. Skew and hold time are named there, but mending them waits for district 7's clock trees.
+
+**Next is the Town Hall**, where chips are described in words. It needs an editor and enough of Verilog to run, which is the biggest new piece left.
 
 The owner has begun to play. No beginner has tried any of it, and no chip designer has checked it. The builder tried it by mouse, by keyboard, and at phone size, but not on a real phone or with a screen reader.
